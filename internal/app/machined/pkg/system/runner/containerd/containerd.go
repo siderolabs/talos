@@ -12,15 +12,18 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/containerd/cgroups/v3"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/contrib/seccomp"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/containerd/errdefs"
+	"golang.org/x/sys/unix"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -97,17 +100,8 @@ func (c *containerdRunner) Open() error {
 		}
 	}
 
-	// See if there's previous container/snapshot to clean up
-	var oldcontainer containerd.Container
-
-	if oldcontainer, err = c.client.LoadContainer(c.ctx, c.args.ID); err == nil {
-		if err = oldcontainer.Delete(c.ctx, containerd.WithSnapshotCleanup); err != nil {
-			return fmt.Errorf("error deleting old container instance: %w", err)
-		}
-	}
-
-	if err = c.client.SnapshotService("").Remove(c.ctx, c.args.ID); err != nil && !errdefs.IsNotFound(err) {
-		return fmt.Errorf("error cleaning up stale snapshot: %w", err)
+	if err = c.deleteOldContainer(); err != nil {
+		return err
 	}
 
 	// Create the container.
@@ -124,6 +118,25 @@ func (c *containerdRunner) Open() error {
 	}
 
 	opened = true
+
+	return nil
+}
+
+// deleteOldContainer deletes the container (with its task and snapshot) left by a previous instance of the service.
+func (c *containerdRunner) deleteOldContainer() error {
+	if oldcontainer, err := c.client.LoadContainer(c.ctx, c.args.ID); err == nil {
+		if err = c.deleteTask(oldcontainer); err != nil {
+			return fmt.Errorf("error deleting old task instance: %w", err)
+		}
+
+		if err = oldcontainer.Delete(c.ctx, containerd.WithSnapshotCleanup); err != nil {
+			return fmt.Errorf("error deleting old container instance: %w", err)
+		}
+	}
+
+	if err := c.client.SnapshotService("").Remove(c.ctx, c.args.ID); err != nil && !errdefs.IsNotFound(err) {
+		return fmt.Errorf("error cleaning up stale snapshot: %w", err)
+	}
 
 	return nil
 }
@@ -166,30 +179,10 @@ func (c *containerdRunner) Run(ctx context.Context, eventSink events.Recorder, o
 		err    error
 	)
 
-	// attempt to clean up a task if it already exists
-	task, err = c.container.Task(c.ctx, nil)
-	if err == nil {
-		var s <-chan containerd.ExitStatus
-
-		s, err = task.Wait(c.ctx)
-		if err != nil {
-			return status, fmt.Errorf("failed to wait for the task %q: %w", c.args.ID, err)
-		}
-
-		err = task.Kill(c.ctx, syscall.SIGKILL, containerd.WithKillAll)
-		if err != nil && !errdefs.IsNotFound(err) {
-			return status, fmt.Errorf("failed to kill the task %q: %w", c.args.ID, err)
-		}
-
-		select {
-		case <-s:
-		case <-ctx.Done():
-			return status, nil
-		}
-
-		if _, err = task.Delete(c.ctx); err != nil {
-			return status, fmt.Errorf("failed to clean up task %q: %w", c.args.ID, err)
-		}
+	// a previous run of this runner might have left its task behind (e.g. it could not be deleted
+	// while containerd was down)
+	if err = c.deleteTask(c.container); err != nil {
+		return status, fmt.Errorf("failed to clean up task %q: %w", c.args.ID, err)
 	}
 
 	logID := c.opts.LogID
@@ -228,25 +221,20 @@ func (c *containerdRunner) Run(ctx context.Context, eventSink events.Recorder, o
 		w = io.MultiWriter(w, log.Writer())
 	}
 
-	r, err := c.StdinReader()
-	if err != nil {
-		return status, fmt.Errorf("failed to create stdin reader: %w", err)
-	}
-
-	creator := cio.NewCreator(cio.WithStreams(r, w, w))
-
 	// Create the task and start it.
-	task, err = c.container.NewTask(c.ctx, creator)
+	task, err = c.newTask(w)
 	if err != nil {
-		return status, fmt.Errorf("failed to create task: %q: %w", c.args.ID, err)
+		return status, err
 	}
 
-	if r != nil {
+	if c.stdinCloser != nil {
 		// See https://github.com/containerd/containerd/issues/4489.
 		go c.stdinCloser.WaitAndClose(c.ctx, task)
 	}
 
-	defer task.Delete(c.ctx) //nolint:errcheck
+	// the task is killed first if it is still there: after it was stopped through its cgroup, containerd
+	// might not have seen it exit yet, and refuses to delete a running task
+	defer c.deleteTask(c.container) //nolint:errcheck
 
 	if err = task.Start(c.ctx); err != nil {
 		return status, fmt.Errorf("failed to start task: %q: %w", c.args.ID, err)
@@ -319,52 +307,49 @@ taskWaitLoop:
 		}
 	}
 
-	// graceful stop the task
-	eventSink(
-		events.StateStopping,
-		"Sending SIGTERM to task %s (PID %d, container %s)",
-		task.ID(),
-		pid,
-		c.container.ID(),
-	)
-
-	if err = task.Kill(c.ctx, syscall.SIGTERM, containerd.WithKillAll); err != nil {
-		return status, fmt.Errorf("error sending SIGTERM: %w", err)
-	}
-
-	statusC, err := task.Wait(c.ctx)
-	if err != nil {
-		return status, fmt.Errorf("failed waiting for task after SIGTERM: %w", err)
-	}
-
-	select {
-	case <-statusC:
-		// stopped process exited
-		return status, nil
-	case <-time.After(c.opts.GracefulShutdownTimeout):
-		// kill the process
-		eventSink(
-			events.StateStopping,
-			"Sending SIGKILL to task %s (PID %d, container %s)",
-			task.ID(),
-			pid,
-			c.container.ID(),
-		)
-
-		if err = task.Kill(c.ctx, syscall.SIGKILL, containerd.WithKillAll); err != nil {
-			return status, fmt.Errorf("error sending SIGKILL: %w", err)
-		}
-	}
-
-	// Bounded, because SIGKILL is not the end of every story: a task stuck in uninterruptible sleep
-	// never reaps, and waiting for it forever would hold up whatever is driving the stop.
-	select {
-	case <-statusC:
-	case <-time.After(constants.TaskKillWaitTimeout):
-		return status, fmt.Errorf("task %q did not exit after SIGKILL", c.args.ID)
+	if err = c.stop(task, pid, eventSink); err != nil {
+		return status, err
 	}
 
 	return status, logW.Close()
+}
+
+// newTask creates the task of the container with its output going to w, trying once more if that fails.
+//
+// containerd can lose track of the task of a previous run while leaving its runc state behind: when
+// containerd starts while the shim of the stopped task is still handling the exit, it fails to clean up
+// the shim, and drops it along with its bundle, which the runc state can't be deleted without. Creating
+// the task then fails with "container with given ID already exists", and that failure cleans up the runc
+// state, so the second attempt succeeds rather than leaving the service to wait for a restart.
+func (c *containerdRunner) newTask(w io.Writer) (containerd.Task, error) {
+	var err error
+
+	for attempt := range 2 {
+		if attempt > 0 {
+			log.Printf("failed to create task %q, trying once more: %v", c.args.ID, err)
+
+			if err = c.deleteTask(c.container); err != nil {
+				return nil, fmt.Errorf("failed to clean up task %q: %w", c.args.ID, err)
+			}
+		}
+
+		// stdin is read again for every attempt, as a failed attempt might have consumed some of it
+		var r io.Reader
+
+		r, err = c.StdinReader()
+		if err != nil {
+			return nil, fmt.Errorf("failed to create stdin reader: %w", err)
+		}
+
+		var task containerd.Task
+
+		task, err = c.container.NewTask(c.ctx, cio.NewCreator(cio.WithStreams(r, w, w)))
+		if err == nil {
+			return task, nil
+		}
+	}
+
+	return nil, fmt.Errorf("failed to create task: %q: %w", c.args.ID, err)
 }
 
 // resolvePID translates the PID of the task, as containerd reports it, into the PID namespace of
@@ -386,6 +371,207 @@ func (c *containerdRunner) resolvePID(task containerd.Task) (int32, error) {
 	}
 
 	return containerpid.ResolveTask(c.ctx, c.client, cgroupPath, task)
+}
+
+// stop stops the task: SIGTERM first, then SIGKILL once the graceful shutdown timeout expires.
+//
+// The task is stopped through containerd, but containerd doesn't have the last word: it might be
+// restarting at the same time (a configuration change restarts both CRI and kubelet), and then a
+// signal is not delivered, or the wait for the exit is cut short, while the task keeps running
+// under its shim. So the task is only stopped once its cgroup has no processes left, and whatever
+// containerd couldn't stop is signaled directly through the cgroup.
+func (c *containerdRunner) stop(task containerd.Task, pid int32, eventSink events.Recorder) error {
+	gracefulDeadline := time.Now().Add(c.opts.GracefulShutdownTimeout)
+
+	terminated, err := c.stopTask(task, pid, eventSink, gracefulDeadline)
+
+	cgroupDir, ok := c.cgroupDir()
+	if !ok || errors.Is(err, errTaskNotKilled) {
+		// nothing more to do: either there is no cgroup to check, or SIGKILL was delivered and
+		// waited for, and signaling the processes again would not make them exit any sooner
+		return err
+	}
+
+	if err != nil {
+		eventSink(events.StateStopping, "Failed to stop task %s through containerd, stopping it through its cgroup: %s", task.ID(), err)
+	}
+
+	return c.stopCgroup(cgroupDir, !terminated, gracefulDeadline, eventSink)
+}
+
+// errTaskNotKilled is returned when the task does not exit after SIGKILL.
+var errTaskNotKilled = errors.New("task did not exit after SIGKILL")
+
+// stopTask stops the task through containerd, and reports whether SIGTERM was delivered.
+func (c *containerdRunner) stopTask(task containerd.Task, pid int32, eventSink events.Recorder, gracefulDeadline time.Time) (bool, error) {
+	eventSink(
+		events.StateStopping,
+		"Sending SIGTERM to task %s (PID %d, container %s)",
+		task.ID(),
+		pid,
+		c.container.ID(),
+	)
+
+	statusC, err := task.Wait(c.ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed waiting for task: %w", err)
+	}
+
+	// While containerd is down, its client keeps on dialing it rather than failing right away, which must
+	// not hold the task past the graceful shutdown timeout.
+	if err = killTask(c.ctx, task, syscall.SIGTERM, gracefulDeadline); err != nil {
+		return false, fmt.Errorf("error sending SIGTERM: %w", err)
+	}
+
+	gracefulTimer := time.NewTimer(time.Until(gracefulDeadline))
+	defer gracefulTimer.Stop()
+
+	exited, err := waitExit(statusC, gracefulTimer.C)
+	if err != nil {
+		return true, fmt.Errorf("failed waiting for task after SIGTERM: %w", err)
+	}
+
+	if exited {
+		return true, nil
+	}
+
+	eventSink(
+		events.StateStopping,
+		"Sending SIGKILL to task %s (PID %d, container %s)",
+		task.ID(),
+		pid,
+		c.container.ID(),
+	)
+
+	// Bounded, because SIGKILL is not the end of every story: a task stuck in uninterruptible sleep
+	// never reaps, and waiting for it forever would hold up whatever is driving the stop.
+	killDeadline := time.Now().Add(constants.TaskKillWaitTimeout)
+
+	if err = killTask(c.ctx, task, syscall.SIGKILL, killDeadline); err != nil {
+		return true, fmt.Errorf("error sending SIGKILL: %w", err)
+	}
+
+	killTimer := time.NewTimer(time.Until(killDeadline))
+	defer killTimer.Stop()
+
+	exited, err = waitExit(statusC, killTimer.C)
+	if err != nil {
+		return true, fmt.Errorf("failed waiting for task after SIGKILL: %w", err)
+	}
+
+	if !exited {
+		return true, fmt.Errorf("%w: %q", errTaskNotKilled, c.args.ID)
+	}
+
+	return true, nil
+}
+
+// killTask sends the signal to all processes of the task, giving up at the deadline.
+func killTask(ctx context.Context, task containerd.Task, signal syscall.Signal, deadline time.Time) error {
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+
+	return task.Kill(ctx, signal, containerd.WithKillAll)
+}
+
+// stopCgroup stops the processes left in the cgroup of the task: SIGTERM first (if terminate is
+// set), then SIGKILL to whatever is still running at the graceful deadline.
+//
+// It is a no-op when the cgroup is already empty, which is the case when containerd stopped the task.
+func (c *containerdRunner) stopCgroup(cgroupDir string, terminate bool, gracefulDeadline time.Time, eventSink events.Recorder) error {
+	if terminate {
+		signaled, err := cgroup.SignalProcesses(cgroupDir, unix.SIGTERM)
+		if err != nil {
+			return fmt.Errorf("error sending SIGTERM to the processes of task %q: %w", c.args.ID, err)
+		}
+
+		if len(signaled) > 0 {
+			eventSink(events.StateStopping, "Sent SIGTERM to %d process(es) in cgroup %s", len(signaled), cgroupDir)
+		}
+	}
+
+	gracefulCtx, gracefulCancel := context.WithDeadline(c.ctx, gracefulDeadline)
+	defer gracefulCancel()
+
+	err := cgroup.WaitUnpopulated(gracefulCtx, cgroupDir)
+	if err == nil {
+		return nil
+	}
+
+	if gracefulCtx.Err() == nil {
+		return fmt.Errorf("error waiting for the processes of task %q: %w", c.args.ID, err)
+	}
+
+	killCtx, killCancel := context.WithTimeout(c.ctx, constants.TaskKillWaitTimeout)
+	defer killCancel()
+
+	killed, err := cgroup.KillProcesses(killCtx, cgroupDir)
+	if len(killed) > 0 {
+		eventSink(events.StateStopping, "Sent SIGKILL to %d process(es) in cgroup %s", len(killed), cgroupDir)
+	}
+
+	if err != nil {
+		return fmt.Errorf("error killing the processes of task %q: %w", c.args.ID, err)
+	}
+
+	return nil
+}
+
+// cgroupDir returns the cgroup directory of the task, if the task has a cgroup of its own.
+//
+// Only cgroup v2 is supported, as cgroup v1 is legacy and only in container mode.
+func (c *containerdRunner) cgroupDir() (string, bool) {
+	if c.opts.CgroupPath == "" || cgroups.Mode() != cgroups.Unified {
+		return "", false
+	}
+
+	return filepath.Join(constants.CgroupMountPath, cgroup.Path(c.opts.CgroupPath)), true
+}
+
+// waitExit waits for the task to exit until timeout fires, and reports whether it did.
+//
+// An interrupted wait stream (containerd restarting) is an error, not an exit: the task keeps
+// running under its shim, and containerd just can't tell.
+func waitExit(statusC <-chan containerd.ExitStatus, timeout <-chan time.Time) (bool, error) {
+	select {
+	case taskStatus, ok := <-statusC:
+		if !ok {
+			return false, errTaskWaitClosed
+		}
+
+		if err := taskStatus.Error(); err != nil {
+			return false, err
+		}
+
+		return true, nil
+	case <-timeout:
+		return false, nil
+	}
+}
+
+// deleteTask kills and deletes the task of the container, if there is one.
+//
+// A task can be left behind by a previous run which lost track of it, e.g. when containerd was
+// restarting while the task was being stopped. The container can't be deleted, nor a new task
+// created, while the old task exists, so the service could never start again.
+func (c *containerdRunner) deleteTask(container containerd.Container) error {
+	ctx, cancel := context.WithTimeout(c.ctx, constants.TaskKillWaitTimeout)
+	defer cancel()
+
+	task, err := container.Task(ctx, nil)
+	if err != nil {
+		if errdefs.IsNotFound(err) {
+			return nil
+		}
+
+		return err
+	}
+
+	if _, err = task.Delete(ctx, containerd.WithProcessKill); err != nil && !errdefs.IsNotFound(err) {
+		return err
+	}
+
+	return nil
 }
 
 func retryTaskWait(status containerd.ExitStatus, ok bool) (bool, error) {

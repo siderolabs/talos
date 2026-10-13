@@ -384,7 +384,11 @@ func (svcrunner *ServiceRunner) run(ctx context.Context, runnr runner.Runner) er
 
 	select {
 	case <-ctx.Done():
-		<-errCh
+		// The service was asked to stop, so how it ended is not a failure of the service. A failure to
+		// stop it still must not go unnoticed, as the service might be left running.
+		if err := <-errCh; err != nil && !errors.Is(err, context.Canceled) {
+			svcrunner.UpdateState(ctx, events.StateStopping, "Error stopping service: %s", err)
+		}
 	case err := <-errCh:
 		if err != nil {
 			return fmt.Errorf("error running service: %w", err)

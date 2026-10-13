@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
+	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -35,9 +37,11 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	"github.com/siderolabs/talos/pkg/machinery/config/types/cri"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
 	runtimecfg "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
 
@@ -152,6 +156,102 @@ func (suite *KubeletSuite) TestCPUManagerPolicyChange() {
 	// with strict CPU reservation, kubelet refuses to load the previous state (which includes the reserved CPUs in the default cpuset),
 	// so Talos should have removed it before starting kubelet
 	suite.assertCPUManagerState(nodeCtx, "static", onlineCPUs.Difference(reservedCPUs))
+}
+
+// TestRestartAcrossCRIRestart rolls out configuration changes which restart CRI and kubelet at the same
+// time, as rolling out a CRI customization together with a kubelet setting does.
+//
+// Kubelet runs in the CRI containerd, so it gets stopped while containerd is going down: SIGTERM not
+// delivered, or the wait for the exit cut short, used to leave the old kubelet running while reported
+// as stopped, and the new one failing to start until a reboot ("cannot delete running task kubelet").
+//
+// Both controllers react to the same configuration change on the node, so the two stops overlap
+// closely, but whether kubelet is caught by containerd going down is down to timing: the change is
+// rolled out a few times (and once more by the cleanup) to make that very likely.
+func (suite *KubeletSuite) TestRestartAcrossCRIRestart() {
+	nodeType := machine.TypeWorker
+
+	if suite.BGPCLOSEnabled {
+		// keep the CRI restarts away from the worker used by the BGP CLOS tests
+		nodeType = machine.TypeControlPlane
+	}
+
+	node := suite.RandomDiscoveredNodeInternalIP(nodeType)
+	nodeCtx := client.WithNode(suite.ctx, node)
+
+	cfg, err := suite.ReadConfigFromNode(nodeCtx)
+	suite.Require().NoError(err)
+
+	const kubeletSetting = "registryPullQPS"
+
+	if _, ok := cfg.K8sKubeletConfig().ExtraConfig()[kubeletSetting]; ok {
+		suite.T().Skipf("%s is already set on node %s", kubeletSetting, node)
+	}
+
+	originalBytes, err := cfg.Bytes()
+	suite.Require().NoError(err)
+
+	restartEvents := []string{"Stopping", "Finished", "Starting", "Waiting", "Preparing", "Running"}
+
+	// restoring the configuration restarts CRI and kubelet at the same time once again
+	criSince := suite.LatestServiceEventTimestamp(suite.ctx, node, "cri")
+
+	suite.RestoreMachineConfigOnCleanup(node, originalBytes, func(cleanupCtx context.Context) {
+		suite.AssertServiceEventsInOrder(cleanupCtx, node, "cri", criSince, restartEvents)
+		suite.AssertServiceEventsInOrder(cleanupCtx, node, "kubelet", criSince, restartEvents)
+	})
+
+	const rollouts = 3
+
+	for i := range rollouts {
+		oldPID := suite.kubeletPID(nodeCtx)
+
+		criSince = suite.LatestServiceEventTimestamp(suite.ctx, node, "cri")
+		kubeletSince := suite.LatestServiceEventTimestamp(suite.ctx, node, "kubelet")
+
+		suite.T().Logf("rollout %d on %s: restarting CRI and kubelet (PID %d)", i+1, node, oldPID)
+
+		// any change to the CRI configuration restarts CRI
+		criCustomization := cri.NewCRICustomizationConfigV1Alpha1("kubelet-restart-test")
+		criCustomization.CustomizationContent = fmt.Sprintf("[plugins.\"io.containerd.cri.v1.images\"]\n  max_concurrent_downloads = %d", 4+i)
+
+		suite.PatchMachineConfig(
+			nodeCtx,
+			criCustomization,
+			kubeletExtraConfigPatch(cfg.K8sKubeletConfig(), map[string]any{kubeletSetting: 10 + i}),
+		)
+
+		suite.AssertServiceEventsInOrder(suite.ctx, node, "cri", criSince, restartEvents)
+		suite.AssertServiceEventsInOrder(suite.ctx, node, "kubelet", kubeletSince, restartEvents)
+
+		// kubelet reported as stopped must really be: the old kubelet is gone, not left running beside the new one
+		suite.EventuallyWithT(func(collect *assert.CollectT) {
+			assert.NotEqual(collect, oldPID, suite.kubeletPID(nodeCtx), "kubelet PID is not updated")
+
+			resp, err := suite.Client.Processes(nodeCtx)
+			if !assert.NoError(collect, err) {
+				return
+			}
+
+			for _, msg := range resp.Messages {
+				for _, process := range msg.Processes {
+					assert.NotEqual(collect, oldPID, process.Pid, "the old kubelet (PID %d) is still running: %s", oldPID, process.Args)
+				}
+			}
+		}, time.Minute, time.Second)
+	}
+}
+
+// kubeletPID returns the PID of the kubelet service, or 0 if it is not known.
+func (suite *KubeletSuite) kubeletPID(nodeCtx context.Context) int32 {
+	pid, err := safe.StateGet[*runtimeres.ServicePID](nodeCtx, suite.Client.State(), runtimeres.NewServicePID("kubelet").Metadata())
+	if err != nil {
+		suite.Require().True(state.IsNotFoundError(err), "failed to get the kubelet PID: %s", err)
+
+		return 0
+	}
+
+	return pid.TypedSpec().PID
 }
 
 // patchKubeletExtraConfig patches the extra kubelet configuration on the node and waits for kubelet

@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,6 +23,7 @@ import (
 	"github.com/containerd/cgroups/v3/cgroup1"
 	"github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/google/uuid"
@@ -34,6 +37,7 @@ import (
 	containerdrunner "github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/containerd"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
+	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
@@ -65,6 +69,8 @@ type ContainerdSuite struct {
 	runnerCancel        context.CancelFunc
 	containerdWg        sync.WaitGroup
 	containerdAddress   string
+	containerdArgs      *runner.Args
+	containerdCgroup    string
 
 	containerID string
 
@@ -111,7 +117,7 @@ func (suite *ContainerdSuite) SetupSuite() {
 	suite.Require().NoError(os.MkdirAll(constants.EtcCRIConfdPath, 0o755))
 	suite.Require().NoError(os.WriteFile(filepath.Join(constants.EtcCRIConfdPath, "cri.toml"), nil, 0o644))
 
-	args := &runner.Args{
+	suite.containerdArgs = &runner.Args{
 		ID: "containerd",
 		ProcessArgs: []string{
 			"/bin/containerd",
@@ -121,23 +127,9 @@ func (suite *ContainerdSuite) SetupSuite() {
 			"--config", constants.CRIContainerdConfig,
 		},
 	}
+	suite.containerdCgroup = "/" + suite.T().Name()
 
-	suite.runnerCtx, suite.runnerCancel = context.WithCancel(context.Background())
-
-	suite.containerdRunner = process.NewRunner(
-		false,
-		args,
-		runner.WithLoggingManager(suite.loggingManager),
-		runner.WithEnv([]string{constants.EnvPathWithBin}),
-		runner.WithCgroupPath("/"+suite.T().Name()),
-	)
-	suite.Require().NoError(suite.containerdRunner.Open())
-
-	suite.containerdWg.Go(func() {
-		defer suite.containerdRunner.Close() //nolint:errcheck
-
-		suite.containerdRunner.Run(suite.runnerCtx, MockEventSink, nil) //nolint:errcheck
-	})
+	suite.startContainerd()
 
 	suite.client, err = containerd.New(suite.containerdAddress)
 	suite.Require().NoError(err)
@@ -149,6 +141,44 @@ func (suite *ContainerdSuite) SetupSuite() {
 
 	suite.image, err = suite.client.Pull(ctx, busyboxImage, containerd.WithPullUnpack)
 	suite.Require().NoError(err)
+}
+
+func (suite *ContainerdSuite) startContainerd() {
+	suite.runnerCtx, suite.runnerCancel = context.WithCancel(context.Background())
+
+	containerdRunner := process.NewRunner(
+		false,
+		suite.containerdArgs,
+		runner.WithLoggingManager(suite.loggingManager),
+		runner.WithEnv([]string{constants.EnvPathWithBin}),
+		runner.WithCgroupPath(suite.containerdCgroup),
+	)
+	suite.Require().NoError(containerdRunner.Open())
+
+	suite.containerdRunner = containerdRunner
+	runnerCtx := suite.runnerCtx
+
+	suite.containerdWg.Go(func() {
+		defer containerdRunner.Close() //nolint:errcheck
+
+		containerdRunner.Run(runnerCtx, MockEventSink, nil) //nolint:errcheck
+	})
+}
+
+// restartContainerd stops and starts containerd again, as a CRI restart does on a node: running tasks survive under their shims.
+//
+// It also starts containerd again after it was stopped.
+func (suite *ContainerdSuite) restartContainerd() {
+	suite.runnerCancel()
+	suite.containerdWg.Wait()
+
+	suite.startContainerd()
+
+	suite.Require().Eventually(func() bool {
+		serving, err := suite.client.IsServing(context.Background())
+
+		return err == nil && serving
+	}, 30*time.Second, 100*time.Millisecond)
 }
 
 func (suite *ContainerdSuite) SetupTest() {
@@ -420,6 +450,209 @@ func (suite *ContainerdSuite) TestStopSigKill() {
 
 	runCancel()
 	suite.Assert().NoError(<-done)
+}
+
+// newTaskCgroup creates a cgroup for a task, and returns its path (relative to the cgroup root) and its directory.
+func (suite *ContainerdSuite) newTaskCgroup() (string, string) {
+	if cgroups.Mode() != cgroups.Unified {
+		suite.T().Skip("stopping a task through its cgroup requires cgroupsv2")
+	}
+
+	cgroupPath := "/talos-test-" + suite.containerID
+	cgroupDir := filepath.Join(constants.CgroupMountPath, cgroupPath)
+
+	suite.Require().NoError(os.Mkdir(cgroupDir, 0o755))
+
+	// see SetupSuite: under the buildkit runner, the cgroup has to be threaded
+	suite.Require().NoError(os.WriteFile(filepath.Join(cgroupDir, "cgroup.type"), []byte("threaded"), 0o644))
+
+	suite.T().Cleanup(func() {
+		if err := os.Remove(cgroupDir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			suite.Assert().NoError(err)
+		}
+	})
+
+	return cgroupPath, cgroupDir
+}
+
+// startRunner runs the runner in the background, and waits for its task to start.
+func (suite *ContainerdSuite) startRunner(r runner.Runner) (context.CancelFunc, <-chan error) {
+	runCtx, runCancel := context.WithCancel(context.Background())
+	suite.T().Cleanup(runCancel)
+
+	started := make(chan struct{})
+	done := make(chan error, 1)
+
+	go func() {
+		_, runErr := r.Run(runCtx, MockEventSink, func(int32) { close(started) })
+
+		done <- runErr
+	}()
+
+	select {
+	case <-started:
+	case err := <-done:
+		suite.FailNow("runner exited before the task started", "%v", err)
+	case <-time.After(time.Minute):
+		suite.FailNow("task did not start")
+	}
+
+	return runCancel, done
+}
+
+// assertCgroupEmpty asserts that no process is left running in the cgroup (if it still exists).
+func (suite *ContainerdSuite) assertCgroupEmpty(cgroupDir string) {
+	processes, err := cgroup.ListProcesses(cgroupDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+
+	suite.Require().NoError(err)
+	suite.Assert().Empty(processes, "the runner reported the task as stopped while its processes are still running")
+}
+
+// TestStopAcrossContainerdRestart stops a task while containerd restarts: SIGTERM is delivered, but the wait for
+// the exit is cut short by containerd going away, so the task is killed through its cgroup.
+func (suite *ContainerdSuite) TestStopAcrossContainerdRestart() {
+	cgroupPath, cgroupDir := suite.newTaskCgroup()
+
+	r := containerdrunner.NewRunner(
+		false, &runner.Args{
+			ID:          suite.containerID,
+			ProcessArgs: []string{"/bin/sh", "-c", "trap -- '' SIGTERM; while :; do sleep 1; done"},
+		},
+		runner.WithLoggingManager(suite.loggingManager),
+		runner.WithNamespace(suite.containerdNamespace),
+		runner.WithContainerImage(busyboxImage),
+		runner.WithGracefulShutdownTimeout(5*time.Second),
+		runner.WithContainerdAddress(suite.containerdAddress),
+		runner.WithCgroupPath(cgroupPath),
+	)
+
+	suite.Require().NoError(r.Open())
+
+	defer func() { suite.Assert().NoError(r.Close()) }()
+
+	runCancel, done := suite.startRunner(r)
+
+	// the task ignores SIGTERM, so the runner is still waiting for it to exit when containerd goes away
+	runCancel()
+	time.Sleep(100 * time.Millisecond)
+
+	suite.restartContainerd()
+
+	select {
+	case err := <-done:
+		suite.Require().NoError(err)
+	case <-time.After(time.Minute):
+		suite.FailNow("runner did not stop")
+	}
+
+	suite.assertCgroupEmpty(cgroupDir)
+}
+
+// TestStopWhileContainerdDown stops a task while containerd is down: SIGTERM can't be sent through containerd,
+// so it is sent through the cgroup of the task, and the next instance of the service cleans up the task left
+// in containerd.
+func (suite *ContainerdSuite) TestStopWhileContainerdDown() {
+	cgroupPath, cgroupDir := suite.newTaskCgroup()
+
+	newRunner := func(args ...string) runner.Runner {
+		return containerdrunner.NewRunner(
+			false, &runner.Args{
+				ID:          suite.containerID,
+				ProcessArgs: args,
+			},
+			runner.WithLoggingManager(suite.loggingManager),
+			runner.WithNamespace(suite.containerdNamespace),
+			runner.WithContainerImage(busyboxImage),
+			runner.WithGracefulShutdownTimeout(time.Minute),
+			runner.WithContainerdAddress(suite.containerdAddress),
+			runner.WithCgroupPath(cgroupPath),
+		)
+	}
+
+	// the task exits on SIGTERM (as the init of its PID namespace, it has to handle it explicitly)
+	r := newRunner("/bin/sh", "-c", "trap 'exit 0' SIGTERM; while :; do sleep 1; done")
+
+	suite.Require().NoError(r.Open())
+
+	runCancel, done := suite.startRunner(r)
+
+	suite.runnerCancel()
+	suite.containerdWg.Wait()
+
+	stopStart := time.Now()
+
+	runCancel()
+
+	select {
+	case err := <-done:
+		suite.Require().NoError(err)
+	case <-time.After(time.Minute):
+		suite.FailNow("runner did not stop")
+	}
+
+	// well within the graceful shutdown timeout: the task exited on SIGTERM rather than waiting for SIGKILL
+	suite.Assert().Less(time.Since(stopStart), 30*time.Second)
+
+	suite.assertCgroupEmpty(cgroupDir)
+
+	suite.restartContainerd()
+
+	// Whether the container can be deleted here is up to timing: the task couldn't be deleted while
+	// containerd was down, which leaves the container in place, unless containerd cleaned up the task as it
+	// restarted (with no processes left, its shim reads as leaked); and the client of the runner might
+	// still be backing off from the restart, failing to connect. Either way the next instance has to cope.
+	if err := r.Close(); err != nil {
+		suite.T().Logf("closing the runner: %v", err)
+	}
+
+	// the next instance of the service deletes the task left behind (if any)
+	r = newRunner("/bin/sh", "-c", "exit 0")
+
+	suite.Require().NoError(r.Open())
+
+	defer func() { suite.Assert().NoError(r.Close()) }()
+
+	suite.assertRunSucceeds(r)
+}
+
+func (suite *ContainerdSuite) TestOpenDeletesStaleTask() {
+	ctx := namespaces.WithNamespace(context.Background(), suite.containerdNamespace)
+
+	// a task left running by a previous instance of the service which lost track of it
+	container, err := suite.client.NewContainer(
+		ctx,
+		suite.containerID,
+		containerd.WithNewSnapshot(suite.containerID, suite.image),
+		containerd.WithNewSpec(
+			oci.WithImageConfig(suite.image),
+			oci.WithProcessArgs("/bin/sh", "-c", "trap -- '' SIGTERM; while :; do sleep 1; done"),
+		),
+	)
+	suite.Require().NoError(err)
+
+	task, err := container.NewTask(ctx, cio.NullIO)
+	suite.Require().NoError(err)
+	suite.Require().NoError(task.Start(ctx))
+
+	r := containerdrunner.NewRunner(
+		false, &runner.Args{
+			ID:          suite.containerID,
+			ProcessArgs: []string{"/bin/sh", "-c", "exit 0"},
+		},
+		runner.WithLoggingManager(suite.loggingManager),
+		runner.WithNamespace(suite.containerdNamespace),
+		runner.WithContainerImage(busyboxImage),
+		runner.WithContainerdAddress(suite.containerdAddress),
+	)
+
+	suite.Require().NoError(r.Open())
+
+	defer func() { suite.Assert().NoError(r.Close()) }()
+
+	suite.assertRunSucceeds(r)
 }
 
 func (suite *ContainerdSuite) TestContainerStdin() {

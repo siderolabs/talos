@@ -565,6 +565,43 @@ func (suite *ServiceRunnerSuite) TestRunFail() {
 	}, sr)
 }
 
+func (suite *ServiceRunnerSuite) TestStopFail() {
+	runner := &MockRunner{exitCh: make(chan error), stopErr: errors.New("task is still running")}
+	svc := &MockService{runner: runner}
+	sr := system.NewServiceRunner(system.Services(newRuntime(suite.T())), svc, newRuntime(suite.T()))
+
+	errCh := make(chan error)
+
+	go func() {
+		errCh <- sr.Run()
+	}()
+
+	suite.Require().NoError(retry.Constant(time.Minute, retry.WithUnits(10*time.Millisecond)).Retry(func() error {
+		if sr.AsProto().State != events.StateRunning.String() {
+			return retry.ExpectedErrorf("service should be running")
+		}
+
+		return nil
+	}))
+
+	sr.Shutdown()
+
+	// the service was asked to stop, so it is not failed, but the stop error is reported
+	suite.Assert().NoError(<-errCh)
+
+	suite.assertStateSequence([]events.ServiceState{
+		events.StateStarting,
+		events.StatePreparing,
+		events.StatePreparing,
+		events.StateRunning,
+		events.StateStopping,
+	}, sr)
+
+	history := sr.GetEventHistory(1)
+	suite.Require().Len(history, 1)
+	suite.Assert().Equal("Error stopping service: task is still running", history[0].Message)
+}
+
 func (suite *ServiceRunnerSuite) TestFullFlowRestart() {
 	sr := system.NewServiceRunner(system.Services(newRuntime(suite.T())), &MockService{
 		condition: conditions.None(),

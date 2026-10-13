@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -119,35 +120,150 @@ func TestKillProcessesFake(t *testing.T) {
 	})
 }
 
-// TestKillProcessesKernel exercises KillProcesses against a real cgroup v2 directory.
+func TestSignalProcesses(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing", func(t *testing.T) {
+		t.Parallel()
+
+		signaled, err := cgroup.SignalProcesses(filepath.Join(t.TempDir(), "missing"), syscall.SIGTERM)
+		require.NoError(t, err)
+		assert.Empty(t, signaled)
+	})
+
+	t.Run("signaled", func(t *testing.T) {
+		t.Parallel()
+
+		running := exec.CommandContext(t.Context(), "sleep", "3600")
+		require.NoError(t, running.Start())
+
+		// a process which exits before it is signaled is skipped
+		exited := exec.CommandContext(t.Context(), "true")
+		require.NoError(t, exited.Run())
+
+		dir := t.TempDir()
+		writeFakeCgroup(t, dir, strconv.Itoa(exited.Process.Pid)+"\n"+strconv.Itoa(running.Process.Pid)+"\n", "")
+
+		signaled, err := cgroup.SignalProcesses(dir, syscall.SIGTERM)
+		require.NoError(t, err)
+		assert.Len(t, signaled, 2)
+
+		err = running.Wait()
+
+		var exitErr *exec.ExitError
+
+		require.ErrorAs(t, err, &exitErr)
+		assert.Equal(t, syscall.SIGTERM, exitErr.Sys().(syscall.WaitStatus).Signal()) //nolint:forcetypeassert
+	})
+}
+
+func TestWaitUnpopulated(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing", func(t *testing.T) {
+		t.Parallel()
+
+		require.NoError(t, cgroup.WaitUnpopulated(t.Context(), filepath.Join(t.TempDir(), "missing")))
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		writeFakeCgroup(t, dir, "", "populated 0\nfrozen 0\n")
+
+		require.NoError(t, cgroup.WaitUnpopulated(t.Context(), dir))
+	})
+
+	t.Run("emptied", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		writeFakeCgroup(t, dir, "1\n", "populated 1\nfrozen 0\n")
+
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+
+			// replaced atomically: os.WriteFile truncates first, and the poller could read an empty file
+			tmp := filepath.Join(dir, "cgroup.events.tmp")
+
+			os.WriteFile(tmp, []byte("populated 0\nfrozen 0\n"), 0o644) //nolint:errcheck
+			os.Rename(tmp, filepath.Join(dir, "cgroup.events"))         //nolint:errcheck
+		}()
+
+		require.NoError(t, cgroup.WaitUnpopulated(t.Context(), dir))
+	})
+
+	t.Run("populated", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		writeFakeCgroup(t, dir, "1\n", "populated 1\nfrozen 0\n")
+
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		defer cancel()
+
+		require.ErrorIs(t, cgroup.WaitUnpopulated(ctx, dir), context.DeadlineExceeded)
+	})
+}
+
+// kernelTestDir returns the cgroup v2 directory the kernel tests may use, or skips the test.
 //
-// It runs only when TALOS_CGROUP_KILL_TEST_DIR names a delegated, otherwise unused cgroup
+// It is named by TALOS_CGROUP_KILL_TEST_DIR, which should be a delegated, otherwise unused cgroup
 // the test may create child cgroups in and start processes in.
-func TestKillProcessesKernel(t *testing.T) {
+func kernelTestDir(t *testing.T) string {
+	t.Helper()
+
 	dir := os.Getenv("TALOS_CGROUP_KILL_TEST_DIR")
 	if dir == "" {
 		t.Skip("TALOS_CGROUP_KILL_TEST_DIR is not set")
 	}
 
-	child := filepath.Join(dir, "kill-test", "nested")
-	require.NoError(t, os.MkdirAll(child, 0o755))
+	return dir
+}
+
+// mkCgroups creates the cgroups (parents first), and removes them on cleanup.
+func mkCgroups(t *testing.T, dirs ...string) {
+	t.Helper()
+
+	for _, dir := range dirs {
+		require.NoError(t, os.Mkdir(dir, 0o755))
+	}
 
 	t.Cleanup(func() {
-		assert.NoError(t, os.Remove(child))
-		assert.NoError(t, os.Remove(filepath.Dir(child)))
+		for _, dir := range slices.Backward(dirs) {
+			assert.NoError(t, os.Remove(dir))
+		}
 	})
+}
 
-	cgroupFD, err := os.Open(child)
+// startStuckProcesses starts a process ignoring SIGTERM in the cgroup, which forks a child, as a stuck
+// workload would, and waits for both to be in the cgroup.
+//
+// A process can't be started in a threaded cgroup, so it is started in the parent cgroup and moved
+// before it forks, as runc does.
+func startStuckProcesses(t *testing.T, cgroupDir string, threaded bool) <-chan error {
+	t.Helper()
+
+	startDir := cgroupDir
+	if threaded {
+		startDir = filepath.Dir(cgroupDir)
+	}
+
+	cgroupFD, err := os.Open(startDir)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { cgroupFD.Close() }) //nolint:errcheck
 
-	// a process ignoring SIGTERM, which forks a child, as a stuck workload would
-	cmd := exec.CommandContext(t.Context(), "sh", "-c", "trap '' TERM; sleep 3600 & wait")
+	// the child is forked once the shell reads a line
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", "trap '' TERM; read -r _; sleep 3600 & wait")
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		UseCgroupFD: true,
 		CgroupFD:    int(cgroupFD.Fd()),
 	}
+
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
 
 	require.NoError(t, cmd.Start())
 
@@ -155,12 +271,31 @@ func TestKillProcessesKernel(t *testing.T) {
 
 	go func() { waitErr <- cmd.Wait() }()
 
+	if threaded {
+		require.NoError(t, os.WriteFile(filepath.Join(cgroupDir, "cgroup.procs"), []byte(strconv.Itoa(cmd.Process.Pid)), 0o644))
+	}
+
+	_, err = stdin.Write([]byte("\n"))
+	require.NoError(t, err)
+
 	// wait for the shell to fork sleep
 	require.Eventually(t, func() bool {
-		processes, err := cgroup.ListProcesses(dir)
+		processes, err := cgroup.ListProcesses(cgroupDir)
 
 		return err == nil && len(processes) == 2
 	}, 5*time.Second, 10*time.Millisecond)
+
+	return waitErr
+}
+
+// TestKillProcessesKernel exercises KillProcesses against a real cgroup v2 directory.
+func TestKillProcessesKernel(t *testing.T) {
+	dir := kernelTestDir(t)
+
+	child := filepath.Join(dir, "kill-test", "nested")
+	mkCgroups(t, filepath.Dir(child), child)
+
+	waitErr := startStuckProcesses(t, child, false)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -172,6 +307,32 @@ func TestKillProcessesKernel(t *testing.T) {
 	for _, process := range killed {
 		assert.Equal(t, child, process.Cgroup)
 	}
+
+	remaining, err := cgroup.ListProcesses(dir)
+	require.NoError(t, err)
+	assert.Empty(t, remaining)
+
+	require.Error(t, <-waitErr, "the shell must be killed")
+}
+
+// TestKillProcessesKernelThreaded exercises KillProcesses against a threaded cgroup, which can't be
+// killed with cgroup.kill.
+func TestKillProcessesKernelThreaded(t *testing.T) {
+	dir := kernelTestDir(t)
+
+	child := filepath.Join(dir, "kill-test-threaded", "nested")
+	mkCgroups(t, filepath.Dir(child), child)
+
+	require.NoError(t, os.WriteFile(filepath.Join(child, "cgroup.type"), []byte("threaded"), 0o644))
+
+	waitErr := startStuckProcesses(t, child, true)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	killed, err := cgroup.KillProcesses(ctx, child)
+	require.NoError(t, err)
+	require.Len(t, killed, 2)
 
 	remaining, err := cgroup.ListProcesses(dir)
 	require.NoError(t, err)

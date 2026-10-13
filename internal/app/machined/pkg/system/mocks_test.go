@@ -102,6 +102,9 @@ func (m *MockHealthcheckedService) HealthSettings(runtime.Runtime) *health.Setti
 
 type MockRunner struct {
 	exitCh chan error
+
+	// stopErr is returned when the runner is stopped
+	stopErr error
 }
 
 func (m *MockRunner) Open() error {
@@ -121,7 +124,7 @@ func (m *MockRunner) Run(ctx context.Context, eventSink events.Recorder, _ runne
 	case err := <-m.exitCh:
 		return status, err
 	case <-ctx.Done():
-		return status, nil
+		return status, m.stopErr
 	}
 }
 
