@@ -15,14 +15,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	kubeletconfig "k8s.io/kubelet/config/v1beta1"
 	"k8s.io/utils/cpuset"
-)
 
-// CPU manager policy names (see k8s.io/kubernetes/pkg/kubelet/cm/cpumanager).
-const (
-	CPUManagerPolicyNone   = "none"
-	CPUManagerPolicyStatic = "static"
-
-	strictCPUReservationOption = "strict-cpu-reservation"
+	"github.com/siderolabs/talos/pkg/machinery/kubelet"
 )
 
 // CPUManagerConfig is the subset of the kubelet configuration which affects the CPU manager state.
@@ -47,14 +41,14 @@ func CPUManagerConfigFromKubelet(cfg *kubeletconfig.KubeletConfiguration) (CPUMa
 	}
 
 	result := CPUManagerConfig{
-		Policy:       cmp.Or(cfg.CPUManagerPolicy, CPUManagerPolicyNone),
+		Policy:       cmp.Or(cfg.CPUManagerPolicy, kubelet.CPUManagerPolicyNone),
 		ReservedCPUs: reservedCPUs,
 	}
 
-	if value, ok := cfg.CPUManagerPolicyOptions[strictCPUReservationOption]; ok {
+	if value, ok := cfg.CPUManagerPolicyOptions[kubelet.CPUManagerPolicyOptionStrictCPUReservation]; ok {
 		result.StrictCPUReservation, err = strconv.ParseBool(value)
 		if err != nil {
-			return CPUManagerConfig{}, fmt.Errorf("failed to parse %s policy option %q: %w", strictCPUReservationOption, value, err)
+			return CPUManagerConfig{}, fmt.Errorf("failed to parse %s policy option %q: %w", kubelet.CPUManagerPolicyOptionStrictCPUReservation, value, err)
 		}
 	}
 
@@ -119,7 +113,7 @@ func ValidateCPUManagerState(raw []byte, cfg CPUManagerConfig, machine Machine) 
 		return fmt.Errorf("policy changed from %q to %q", checkpoint.PolicyName, cfg.Policy)
 	}
 
-	if cfg.Policy != CPUManagerPolicyStatic {
+	if cfg.Policy != kubelet.CPUManagerPolicyStatic {
 		return nil // only the static policy validates the state
 	}
 

@@ -522,7 +522,7 @@ func (CPUPartitionConfigV1Alpha1) Doc() *encoder.Doc {
 	doc := &encoder.Doc{
 		Type:        "CPUPartitionConfig",
 		Comments:    [3]string{"" /* encoder.HeadComment */, "CPUPartitionConfig is a CPU partition config document." /* encoder.LineComment */, "" /* encoder.FootComment */},
-		Description: "CPUPartitionConfig is a CPU partition config document.\nCPUPartitionConfig declares the host CPUs each fixed Talos workload root may run on.\n\nThe roots are `init`, `system`, `podruntime`, `kubepods`, `taloscontainers` and\n`virtualMachines`. A root left out of the document is unrestricted; a root listed in\nthe document must name at least one CPU. Roots may overlap each other.\n\nThe document does not require virtual machines: omit `virtualMachines` to partition\nthe host services and Kubernetes pods of an ordinary node.\n\nThe virtual machine root may be divided into named, pairwise disjoint slices. An\nexclusive slice must not overlap any other root, and every other root must then be\nbounded explicitly.\n\nIn container mode the document is validated but declares no policy.\n",
+		Description: "CPUPartitionConfig is a CPU partition config document.\nCPUPartitionConfig declares the host CPUs each fixed Talos workload root may run on.\n\nThe roots are `init`, `system`, `podruntime`, `kubepods`, `taloscontainers` and\n`virtualMachines`. A root left out of the document is unrestricted; a root listed in\nthe document must name at least one CPU. Roots may overlap each other.\n\nThe document does not require virtual machines: omit `virtualMachines` to partition\nthe host services and Kubernetes pods of an ordinary node.\n\nThe virtual machine root may be divided into named, pairwise disjoint slices. An\nexclusive slice must not overlap any other root, and every other root must then be\nbounded explicitly. An exclusive slice must not name CPUs isolated with the `isolcpus`\nkernel argument: the kernel refuses to make it a partition root, so the policy fails.\n\nThe policy is applied once at boot, before the workloads it governs start, and never\nre-applied. Adding, changing or removing the document takes effect after the next\nreboot; apply and patch print a warning saying so. Talos does not watch or repair the\nCPU masks afterwards, and never restarts or moves running processes, pods or virtual\nmachines.\n\nEvery root must name only CPUs online at boot. If a CPU is offline at boot, for example\nafter SMT is disabled or the machine is resized, the whole policy fails: the kubelet,\nTalos containers and virtual machines are not started until the document is fixed and\nthe node is rebooted. The Talos API stays available.\n\nBounding `kubepods` switches the kubelet to the `static` CPU manager policy with\n`reservedSystemCPUs` set to the online CPUs outside `kubepods`, so at least one online\nCPU must stay outside `kubepods`.\n\nIn container mode the document is validated but declares no policy.\n",
 		Fields: []encoder.Doc{
 			{
 				Type:   "Meta",
@@ -673,8 +673,8 @@ func (CPUPartitionSlice) Doc() *encoder.Doc {
 				Name:        "name",
 				Type:        "string",
 				Note:        "",
-				Description: "Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` is reserved.",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` is reserved." /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` and `cgroup` are reserved.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` and `cgroup` are reserved." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
 				Name:        "cpus",

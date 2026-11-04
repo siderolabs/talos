@@ -13,6 +13,7 @@ import (
 	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/k8s/internal/kubeletstate"
+	"github.com/siderolabs/talos/pkg/machinery/kubelet"
 )
 
 func TestCPUManagerConfigFromKubelet(t *testing.T) {
@@ -29,19 +30,19 @@ func TestCPUManagerConfigFromKubelet(t *testing.T) {
 		{
 			name: "defaults",
 			expected: kubeletstate.CPUManagerConfig{
-				Policy:       kubeletstate.CPUManagerPolicyNone,
+				Policy:       kubelet.CPUManagerPolicyNone,
 				ReservedCPUs: cpuset.New(),
 			},
 		},
 		{
 			name: "reserved by quantity",
 			cfg: kubeletconfig.KubeletConfiguration{
-				CPUManagerPolicy: kubeletstate.CPUManagerPolicyStatic,
+				CPUManagerPolicy: kubelet.CPUManagerPolicyStatic,
 				KubeReserved:     map[string]string{"cpu": "100m", "memory": "1Gi"},
 				SystemReserved:   map[string]string{"cpu": "1500m"},
 			},
 			expected: kubeletstate.CPUManagerConfig{
-				Policy:          kubeletstate.CPUManagerPolicyStatic,
+				Policy:          kubelet.CPUManagerPolicyStatic,
 				ReservedCPUs:    cpuset.New(),
 				NumReservedCPUs: 2,
 			},
@@ -49,13 +50,13 @@ func TestCPUManagerConfigFromKubelet(t *testing.T) {
 		{
 			name: "reserved explicitly",
 			cfg: kubeletconfig.KubeletConfiguration{
-				CPUManagerPolicy:        kubeletstate.CPUManagerPolicyStatic,
-				CPUManagerPolicyOptions: map[string]string{"strict-cpu-reservation": "true", "full-pcpus-only": "true"},
+				CPUManagerPolicy:        kubelet.CPUManagerPolicyStatic,
+				CPUManagerPolicyOptions: map[string]string{kubelet.CPUManagerPolicyOptionStrictCPUReservation: "true", "full-pcpus-only": "true"},
 				ReservedSystemCPUs:      "0,2,16,18",
 				KubeReserved:            map[string]string{"cpu": "100m"},
 			},
 			expected: kubeletstate.CPUManagerConfig{
-				Policy:               kubeletstate.CPUManagerPolicyStatic,
+				Policy:               kubelet.CPUManagerPolicyStatic,
 				StrictCPUReservation: true,
 				ReservedCPUs:         cpuset.New(0, 2, 16, 18),
 				NumReservedCPUs:      4,
@@ -71,7 +72,7 @@ func TestCPUManagerConfigFromKubelet(t *testing.T) {
 		{
 			name: "invalid policy option",
 			cfg: kubeletconfig.KubeletConfiguration{
-				CPUManagerPolicyOptions: map[string]string{"strict-cpu-reservation": "yes"},
+				CPUManagerPolicyOptions: map[string]string{kubelet.CPUManagerPolicyOptionStrictCPUReservation: "yes"},
 			},
 			expectedError: `failed to parse strict-cpu-reservation policy option "yes"`,
 		},
@@ -115,7 +116,7 @@ func TestValidateCPUManagerState(t *testing.T) {
 
 	staticConfig := func(reserved cpuset.CPUSet, strict bool) kubeletstate.CPUManagerConfig {
 		return kubeletstate.CPUManagerConfig{
-			Policy:               kubeletstate.CPUManagerPolicyStatic,
+			Policy:               kubelet.CPUManagerPolicyStatic,
 			StrictCPUReservation: strict,
 			ReservedCPUs:         reserved,
 			NumReservedCPUs:      reserved.Size(),
@@ -124,7 +125,7 @@ func TestValidateCPUManagerState(t *testing.T) {
 
 	byQuantityConfig := func(num int, strict bool) kubeletstate.CPUManagerConfig {
 		return kubeletstate.CPUManagerConfig{
-			Policy:               kubeletstate.CPUManagerPolicyStatic,
+			Policy:               kubelet.CPUManagerPolicyStatic,
 			StrictCPUReservation: strict,
 			ReservedCPUs:         cpuset.New(),
 			NumReservedCPUs:      num,
@@ -132,7 +133,7 @@ func TestValidateCPUManagerState(t *testing.T) {
 	}
 
 	noneConfig := kubeletstate.CPUManagerConfig{
-		Policy:       kubeletstate.CPUManagerPolicyNone,
+		Policy:       kubelet.CPUManagerPolicyNone,
 		ReservedCPUs: cpuset.New(),
 	}
 
@@ -198,6 +199,18 @@ func TestValidateCPUManagerState(t *testing.T) {
 			name:  "static, reserved CPUs changed but still in the default set",
 			state: `{"policyName":"static","defaultCpuSet":"0-1,4-7","entries":{"pod1":{"c1":"2","c2":"3"}},"checksum":1}`,
 			cfg:   staticConfig(cpuset.New(0, 1, 4, 5), false),
+		},
+		{
+			name:          "static, same number of reserved CPUs moved onto assigned CPUs",
+			state:         `{"policyName":"static","defaultCpuSet":"0-1,4-7","entries":{"pod1":{"c1":"2","c2":"3"}},"checksum":1}`,
+			cfg:           staticConfig(cpuset.New(2, 3), false),
+			expectedError: `not all reserved CPUs "2-3" are present in the default cpuset "0-1,4-7"`,
+		},
+		{
+			name:          "strict, same number of reserved CPUs moved",
+			state:         `{"policyName":"static","defaultCpuSet":"2-7","checksum":1}`,
+			cfg:           staticConfig(cpuset.New(6, 7), true),
+			expectedError: `strictly reserved CPUs "6-7" are present in the default cpuset "2-7"`,
 		},
 		{
 			name:          "static, reserved CPUs assigned to a container",

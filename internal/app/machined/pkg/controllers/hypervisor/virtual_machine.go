@@ -32,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
@@ -168,6 +169,12 @@ func (ctrl *VirtualMachineController) Inputs() []controller.Input {
 			Type:      hypervisor.VirtualMachineLifecycleType,
 			ID:        optional.Some(hypervisor.VirtualMachineLifecycleID),
 			Kind:      controller.InputStrong,
+		},
+		{
+			Namespace: runtimeres.NamespaceName,
+			Type:      runtimeres.CPUPartitionStatusType,
+			ID:        optional.Some(runtimeres.CPUPartitionStatusID),
+			Kind:      controller.InputWeak,
 		},
 	}
 }

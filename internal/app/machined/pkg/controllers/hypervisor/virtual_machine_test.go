@@ -307,6 +307,7 @@ type VirtualMachineDomainSuite struct {
 
 func (s *VirtualMachineDomainSuite) SetupTest() {
 	s.DefaultSuite.SetupTest()
+	ctest.CPUPartitionReady(&s.DefaultSuite)
 	s.Require().NoError(s.Runtime().RegisterController(&hypervisorctrl.VirtualMachineProfileSpecController{}))
 	s.client = &domainClient{
 		domains:         make(map[string]libvirtdomain.Domain),

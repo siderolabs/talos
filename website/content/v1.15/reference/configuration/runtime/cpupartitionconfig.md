@@ -12,7 +12,23 @@ description: |
 
     The virtual machine root may be divided into named, pairwise disjoint slices. An
     exclusive slice must not overlap any other root, and every other root must then be
-    bounded explicitly.
+    bounded explicitly. An exclusive slice must not name CPUs isolated with the `isolcpus`
+    kernel argument: the kernel refuses to make it a partition root, so the policy fails.
+
+    The policy is applied once at boot, before the workloads it governs start, and never
+    re-applied. Adding, changing or removing the document takes effect after the next
+    reboot; apply and patch print a warning saying so. Talos does not watch or repair the
+    CPU masks afterwards, and never restarts or moves running processes, pods or virtual
+    machines.
+
+    Every root must name only CPUs online at boot. If a CPU is offline at boot, for example
+    after SMT is disabled or the machine is resized, the whole policy fails: the kubelet,
+    Talos containers and virtual machines are not started until the document is fixed and
+    the node is rebooted. The Talos API stays available.
+
+    Bounding `kubepods` switches the kubelet to the `static` CPU manager policy with
+    `reservedSystemCPUs` set to the online CPUs outside `kubepods`, so at least one online
+    CPU must stay outside `kubepods`.
 
     In container mode the document is validated but declares no policy.
 title: CPUPartitionConfig
@@ -68,7 +84,7 @@ virtualMachines:
     cpus: 4-7 # Host CPUs of the virtual machine root, as a Linux CPU list.
     # Named, pairwise disjoint subsets of `cpus`.
     slices:
-        - name: database # Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` is reserved.
+        - name: database # Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` and `cgroup` are reserved.
           cpus: 6-7 # Host CPUs of the slice, as a Linux CPU list within the virtual machine root.
           exclusive: true # Keep the slice's CPUs out of every other root.
 {{< /highlight >}}
@@ -202,7 +218,7 @@ CPUPartitionSlice is one named subset of the virtual machine root.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
-|`name` |string |Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` is reserved. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+|`name` |string |Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` and `cgroup` are reserved. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 name: database
 {{< /highlight >}}</details> | |
 |`cpus` |string |Host CPUs of the slice, as a Linux CPU list within the virtual machine root. <details><summary>Show example(s)</summary>{{< highlight yaml >}}

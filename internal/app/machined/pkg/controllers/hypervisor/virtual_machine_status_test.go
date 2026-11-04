@@ -28,6 +28,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
@@ -45,6 +46,7 @@ type VirtualMachineStatusSuite struct {
 
 func (s *VirtualMachineStatusSuite) SetupTest() {
 	s.DefaultSuite.SetupTest()
+	ctest.CPUPartitionReady(&s.DefaultSuite)
 	s.Require().NoError(s.Runtime().RegisterController(&hypervisorctrl.VirtualMachineProfileSpecController{}))
 	s.openErr.Store(nil)
 	s.opens.Store(0)
@@ -1516,4 +1518,19 @@ func (s *VirtualMachineStatusSuite) TestHostPlacementStatus() {
 			return nil
 		})
 	s.assertStatus(name, "running", hypervisorhelpers.VirtualMachineStageReady, "")
+}
+
+// A machine waiting for the CPU partition policy of the boot is pending; a failed policy is an error,
+// since only a fixed document and a reboot clear it.
+func (s *VirtualMachineStatusSuite) TestCPUPartitionStatus() {
+	ctest.SetCPUPartition(&s.DefaultSuite, runtimeres.CPUPartitionStatusSpec{})
+	s.Create(newRenderableSpec("vm1", "running"))
+	s.start()
+
+	s.assertStatus("vm1", "unknown", hypervisorhelpers.VirtualMachineStagePending,
+		`virtual machine "vm1": CPU partition policy of the boot is not applied yet`)
+
+	ctest.SetCPUPartition(&s.DefaultSuite, runtimeres.CPUPartitionStatusSpec{Error: `root kubepods: CPUs "8-15" are offline`})
+	s.assertStatus("vm1", "unknown", hypervisorhelpers.VirtualMachineStageError,
+		`virtual machine "vm1": CPU placement unavailable: CPU partition policy of the boot failed: root kubepods: CPUs "8-15" are offline`)
 }

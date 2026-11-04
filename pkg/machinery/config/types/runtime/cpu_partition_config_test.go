@@ -258,6 +258,7 @@ func TestCPUPartitionConfigValidate(t *testing.T) {
 						{SliceName: "database", SliceCPUs: "4"},
 						{SliceName: "database", SliceCPUs: "5"},
 						{SliceName: "empty", SliceCPUs: ""},
+						{SliceName: "cgroup", SliceCPUs: "6"},
 					},
 				}
 
@@ -269,7 +270,8 @@ func TestCPUPartitionConfigValidate(t *testing.T) {
 				`virtualMachines.slices[2]: name "data base": name can only contain ASCII letters, digits and hyphens` + "\n" +
 				`virtualMachines.slices[3]: name "` + strings.Repeat("a", 64) + `" must be 63 characters or fewer` + "\n" +
 				`virtualMachines.slices[5]: duplicate slice name "database"` + "\n" +
-				"virtualMachines.slices[6].cpus is required",
+				"virtualMachines.slices[6].cpus is required\n" +
+				`virtualMachines.slices[7]: name "cgroup" is reserved`,
 		},
 		{
 			name: "exclusive slice requires every other root",

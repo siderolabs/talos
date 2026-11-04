@@ -46,9 +46,15 @@ var kubeletSELinuxMounts = []specs.Mount{
 	{Type: "bind", Destination: "/usr/share/containers/selinux", Source: "/usr/share/containers/selinux", Options: []string{"bind", "ro"}},
 }
 
+// cpuReservationFlags are the kubelet flags the CPU partition policy of the boot overrides while it bounds kubepods.
+var cpuReservationFlags = []string{"cpu-manager-policy", "reserved-cpus", "system-reserved-cgroup", "kube-reserved-cgroup"}
+
 // KubeletSpecController renders manifests based on templates and config/secrets.
 type KubeletSpecController struct {
 	V1Alpha1Mode v1alpha1runtime.Mode
+
+	// cpuPartitionWarning is the last CPU partition warning logged: reconciles repeat it until reboot.
+	cpuPartitionWarning string
 }
 
 // Name implements controller.Controller interface.
@@ -57,6 +63,8 @@ func (ctrl *KubeletSpecController) Name() string {
 }
 
 // Inputs implements controller.Controller interface.
+//
+//nolint:dupl
 func (ctrl *KubeletSpecController) Inputs() []controller.Input {
 	return []controller.Input{
 		{
@@ -89,6 +97,12 @@ func (ctrl *KubeletSpecController) Inputs() []controller.Input {
 			ID:        optional.Some(runtimeres.WorkloadMemorySpecID),
 			Kind:      controller.InputWeak,
 		},
+		{
+			Namespace: runtimeres.NamespaceName,
+			Type:      runtimeres.CPUPartitionStatusType,
+			ID:        optional.Some(runtimeres.CPUPartitionStatusID),
+			Kind:      controller.InputWeak,
+		},
 	}
 }
 
@@ -105,7 +119,7 @@ func (ctrl *KubeletSpecController) Outputs() []controller.Output {
 // Run implements controller.Controller interface.
 //
 //nolint:gocyclo,cyclop
-func (ctrl *KubeletSpecController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
+func (ctrl *KubeletSpecController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -211,9 +225,60 @@ func (ctrl *KubeletSpecController) Run(ctx context.Context, r controller.Runtime
 			args["image-credential-provider-config"] = argsbuilder.Value{constants.KubeletCredentialProviderConfig}
 		}
 
+		cpuPartition, failure, err := runtimeres.ReadyCPUPartitionStatus(ctx, r)
+		if err != nil {
+			return err
+		}
+
+		if cpuPartition == nil {
+			if failure != "" {
+				ctrl.warnCPUPartition(logger, "waiting for the CPU partition policy of the boot", failure)
+			}
+
+			continue
+		}
+
+		reservedCPUs := cpuPartition.KubeletReservedCPUs
+
+		if reservedCPUs != "" {
+			// Machine configuration validation follows the policy as written, which takes effect at the
+			// next boot: until then the policy of this boot overrides the settings which conflict with it.
+			reservationArgs := maps.Map(cfgSpec.ExtraArgs, func(flag string, v k8s.ArgValues) (string, []string) { return flag, v.Values })
+
+			if err = kubelet.ValidateCPUReservationConfiguration(cfgSpec.ExtraConfig, reservationArgs); err != nil {
+				ctrl.warnCPUPartition(logger, "kubelet configuration conflicts with the CPU partition policy of the boot, overriding it until reboot", err.Error())
+			}
+
+			for flag, values := range args {
+				name := strings.ReplaceAll(flag, "_", "-")
+
+				switch {
+				case name == "enforce-node-allocatable":
+					// The flag overrides the configuration file, and enforcing a reservation needs its cgroup.
+					if values = withoutReservationEnforcement(values); len(values) == 0 {
+						delete(args, flag)
+					} else {
+						args[flag] = values
+					}
+				case slices.Contains(cpuReservationFlags, name):
+					delete(args, flag)
+				}
+			}
+		}
+
 		kubeletConfig, err := NewKubeletConfiguration(cfgSpec, kubeletVersion, memory)
 		if err != nil {
 			return fmt.Errorf("error creating kubelet configuration: %w", err)
+		}
+
+		// Under the static policy the kubelet leaves the kubepods cpuset alone: under none it writes
+		// every online CPU into it on each start.
+		if reservedCPUs != "" {
+			kubeletConfig.CPUManagerPolicy = kubelet.CPUManagerPolicyStatic
+			kubeletConfig.ReservedSystemCPUs = reservedCPUs
+			// The kubelet refuses reservedSystemCPUs with a reserved cgroup, and enforcing a reservation needs its cgroup.
+			kubeletConfig.SystemReservedCgroup, kubeletConfig.KubeReservedCgroup = "", ""
+			kubeletConfig.EnforceNodeAllocatable = slices.DeleteFunc(kubeletConfig.EnforceNodeAllocatable, isReservationEnforcement)
 		}
 
 		// If our platform is container, we cannot rely on the ability to change kernel parameters.
@@ -509,4 +574,37 @@ func NewKubeletConfiguration(
 	config.ResolverConfig = new(constants.PodResolvConfPath)
 
 	return config, nil
+}
+
+// warnCPUPartition logs a CPU partition warning once: it holds until reboot.
+func (ctrl *KubeletSpecController) warnCPUPartition(logger *zap.Logger, msg, warning string) {
+	if warning == ctrl.cpuPartitionWarning {
+		return
+	}
+
+	ctrl.cpuPartitionWarning = warning
+
+	logger.Warn(msg, zap.String("error", warning))
+}
+
+func isReservationEnforcement(enforced string) bool {
+	switch strings.TrimSpace(enforced) {
+	case "system-reserved", "system-reserved-compressible", "kube-reserved", "kube-reserved-compressible":
+		return true
+	default:
+		return false
+	}
+}
+
+// withoutReservationEnforcement drops the reserved cgroup enforcement from enforce-node-allocatable values.
+func withoutReservationEnforcement(values argsbuilder.Value) argsbuilder.Value {
+	var kept argsbuilder.Value
+
+	for _, value := range values {
+		if enforced := slices.DeleteFunc(strings.Split(value, ","), isReservationEnforcement); len(enforced) > 0 {
+			kept = append(kept, strings.Join(enforced, ","))
+		}
+	}
+
+	return kept
 }

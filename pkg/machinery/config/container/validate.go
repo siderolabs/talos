@@ -6,7 +6,9 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"slices"
@@ -16,6 +18,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/hashicorp/go-multierror"
 	"github.com/siderolabs/gen/xslices"
+	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/pkg/machinery/config"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
@@ -29,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
 
 // ValidateAsClient validates the config in the client context (outside of Talos).
@@ -169,9 +173,117 @@ func (container *Container) runtimeValidate(ctx context.Context, st state.State,
 		multiErr = multierror.Append(multiErr, err)
 	}
 
+	cpuWarnings, err := container.runtimeValidateCPUPartition(ctx, st, mode)
+	if err != nil {
+		multiErr = multierror.Append(multiErr, err)
+	}
+
 	warnings = append(warnings, workloadWarnings...)
+	warnings = append(warnings, cpuWarnings...)
 
 	return warnings, multiErr.ErrorOrNil()
+}
+
+// runtimeValidateCPUPartition warns when the bounded roots do not fit the online CPUs, and when the
+// policy differs from the one the node booted with: it only takes effect after a reboot. A policy
+// which does not fit is a warning because runtime validation also runs on the saved configuration at
+// boot, where an error would keep the machine from loading it; the CPU partition status reports the
+// failure instead.
+func (container *Container) runtimeValidateCPUPartition(ctx context.Context, st state.State, mode validation.RuntimeMode) ([]string, error) {
+	if mode.InContainer() {
+		return nil, nil
+	}
+
+	declared := ProjectCPUPartition(container.CPUPartitionConfig())
+
+	warnings, err := validateCPUPartitionOnline(ctx, st, &declared)
+	if err != nil {
+		return nil, err
+	}
+
+	boot, err := safe.StateGetByID[*runtime.CPUPartitionSpec](ctx, st, runtime.CPUPartitionSpecID)
+	if err != nil {
+		if state.IsNotFoundError(err) {
+			return warnings, nil
+		}
+
+		return nil, err
+	}
+
+	if maps.Equal(boot.TypedSpec().Roots, declared.Roots) && slices.Equal(boot.TypedSpec().Slices, declared.Slices) {
+		return warnings, nil
+	}
+
+	return append(warnings, "CPUPartitionConfig: the CPU partition policy changes take effect only after a reboot"), nil
+}
+
+func validateCPUPartitionOnline(ctx context.Context, st state.State, spec *runtime.CPUPartitionSpecSpec) ([]string, error) {
+	if len(spec.Roots) == 0 {
+		return nil, nil
+	}
+
+	topology, err := safe.StateGetByID[*hardware.NUMATopology](ctx, st, hardware.NUMATopologyID)
+	if err != nil {
+		if state.IsNotFoundError(err) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	if err = CheckCPUPartitionOnline(spec, topology.TypedSpec().OnlineCPUSet()); err != nil {
+		return []string{fmt.Sprintf("CPUPartitionConfig: %s", err)}, nil
+	}
+
+	return nil, nil
+}
+
+// CheckCPUPartitionOnline requires every bounded root to name online CPUs only, and an online CPU
+// outside a bounded kubepods root: the kubelet static CPU manager policy refuses to start without a
+// reserved CPU. Slices stay within their root, so the roots cover them; an invalid list is left to
+// the document validation.
+func CheckCPUPartitionOnline(spec *runtime.CPUPartitionSpecSpec, online cpuset.CPUSet) error {
+	var errs error
+
+	for _, root := range slices.Sorted(maps.Keys(spec.Roots)) {
+		bound, err := cpuset.Parse(spec.Roots[root])
+		if err != nil {
+			continue
+		}
+
+		if offline := bound.Difference(online); !offline.IsEmpty() {
+			errs = errors.Join(errs, fmt.Errorf("root %s: CPUs %q are offline", root, offline))
+		}
+
+		if root == constants.CgroupKubepods && online.Difference(bound).IsEmpty() {
+			errs = errors.Join(errs, fmt.Errorf("root kubepods: CPUs %q leave no online CPU outside kubepods, "+
+				"which the kubelet static CPU manager policy requires", bound))
+		}
+	}
+
+	return errs
+}
+
+// ProjectCPUPartition is the CPUPartitionSpec a CPU partition configuration declares; nil declares no
+// policy. CPU lists are canonical and slices sorted by name, so equal policies project equal specs.
+func ProjectCPUPartition(partition configconfig.CPUPartitionConfig) runtime.CPUPartitionSpecSpec {
+	if partition == nil {
+		return runtime.CPUPartitionSpecSpec{}
+	}
+
+	spec := runtime.CPUPartitionSpecSpec{Roots: map[string]string{}}
+
+	for root, cpus := range partition.Roots() {
+		spec.Roots[string(root)] = cpus
+	}
+
+	for _, slice := range partition.Slices() {
+		spec.Slices = append(spec.Slices, runtime.CPUPartitionSliceSpec{Name: slice.Name(), CPUs: slice.CPUs(), Exclusive: slice.Exclusive()})
+	}
+
+	slices.SortFunc(spec.Slices, func(a, b runtime.CPUPartitionSliceSpec) int { return strings.Compare(a.Name, b.Name) })
+
+	return spec
 }
 
 // runtimeValidateWorkloadResources resolves WorkloadResourceConfig, or its defaults without the document, against
@@ -427,10 +539,20 @@ func (container *Container) validateContainer(mode validation.RuntimeMode) ([]st
 		errs = multierror.Append(errs, err)
 	}
 
+	if err := container.validateCPUPartitionKubelet(mode); err != nil {
+		errs = multierror.Append(errs, err)
+	}
+
 	// Pools remain runtime dependencies. Libraries are only provisioning sources:
 	// copy controllers report missing sources or adopt existing copies without them.
 	if err := validateVirtualMachinePoolReferences(container); err != nil {
 		errs = multierror.Append(errs, err)
+	}
+
+	if !mode.InContainer() {
+		if err := validateVirtualMachineCPUSlices(container); err != nil {
+			errs = multierror.Append(errs, err)
+		}
 	}
 
 	// KubeSpan requires a cluster identity, provided either by the deprecated .cluster.id/.cluster.secret
@@ -554,6 +676,28 @@ func (container *Container) validateWorkloadResourceKubelet(mode validation.Runt
 	default:
 		return roots
 	}
+}
+
+// validateCPUPartitionKubelet rejects user reserved CPUs while the CPU partition policy bounds kubepods,
+// which derives them. It checks the configuration as written; the running kubelet follows the
+// policy captured at boot until a reboot.
+func (container *Container) validateCPUPartitionKubelet(mode validation.RuntimeMode) error {
+	if mode.InContainer() || !container.kubeletEligible() {
+		return nil
+	}
+
+	partition := container.CPUPartitionConfig()
+	if partition == nil {
+		return nil
+	}
+
+	if _, bounded := partition.Roots()[constants.CgroupKubepods]; !bounded {
+		return nil
+	}
+
+	kubeletConfig := container.K8sKubeletConfig()
+
+	return kubelet.ValidateCPUReservationConfiguration(kubeletConfig.ExtraConfig(), kubeletConfig.ExtraArgs())
 }
 
 // kubeletEligible mirrors the inputs the kubelet configuration controller requires before it renders anything.

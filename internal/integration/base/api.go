@@ -326,6 +326,16 @@ func (apiSuite *APISuite) AssertRebooted(ctx context.Context, node string, reboo
 	}
 }
 
+// WaitForKubernetesAPI waits until the Kubernetes API lists the nodes again, as after a control plane
+// reboot where no cluster state is available to check the cluster health with.
+func (apiSuite *APISuite) WaitForKubernetesAPI(ctx context.Context, timeout time.Duration) {
+	apiSuite.Require().NoError(retry.Constant(timeout, retry.WithUnits(5*time.Second)).RetryWithContext(ctx, func(ctx context.Context) error {
+		_, err := discoverNodesK8s(ctx, apiSuite.Client, &apiSuite.TalosSuite)
+
+		return retry.ExpectedError(err)
+	}), "the Kubernetes API did not come back")
+}
+
 // AssertRebootedNoChecks waits for node to be rebooted without waiting for cluster to become healthy afterwards.
 func (apiSuite *APISuite) AssertRebootedNoChecks(ctx context.Context, node string, rebootFunc func(nodeCtx context.Context) error, timeout time.Duration) {
 	// timeout for single node Reset

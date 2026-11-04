@@ -20,6 +20,7 @@ import (
 	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/k8s/internal/kubeletstate"
+	"github.com/siderolabs/talos/pkg/machinery/kubelet"
 )
 
 func TestDiscoverMachine(t *testing.T) {
@@ -55,8 +56,8 @@ func TestCleanup(t *testing.T) {
 
 	staticConfig := func(reservedCPUs, reservedMemory string) *kubeletconfig.KubeletConfiguration {
 		return &kubeletconfig.KubeletConfiguration{
-			CPUManagerPolicy:        kubeletstate.CPUManagerPolicyStatic,
-			CPUManagerPolicyOptions: map[string]string{"strict-cpu-reservation": "true"},
+			CPUManagerPolicy:        kubelet.CPUManagerPolicyStatic,
+			CPUManagerPolicyOptions: map[string]string{kubelet.CPUManagerPolicyOptionStrictCPUReservation: "true"},
 			ReservedSystemCPUs:      reservedCPUs,
 			MemoryManagerPolicy:     kubeletconfig.StaticMemoryManagerPolicy,
 			ReservedMemory: []kubeletconfig.MemoryReservation{

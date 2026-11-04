@@ -52,3 +52,17 @@ func ParseHostIDList(list string, maxID int) (cpuset.CPUSet, error) {
 
 	return cpuset.Parse(list)
 }
+
+// CheckHostIDListWithin requires the host CPU list of a pin to name only CPUs of pool.
+func CheckHostIDListWithin(what, list string, pool cpuset.CPUSet) error {
+	set, err := ParseHostIDList(list, MaxHostCPUID)
+	if err != nil {
+		return fmt.Errorf("%s %q: %w", what, list, err)
+	}
+
+	if outside := set.Difference(pool); !outside.IsEmpty() {
+		return fmt.Errorf("%s names host CPUs %q outside the CPUs %q of its pool", what, outside, pool)
+	}
+
+	return nil
+}

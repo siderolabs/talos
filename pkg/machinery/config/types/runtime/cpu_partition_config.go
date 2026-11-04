@@ -9,6 +9,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/siderolabs/go-pointer"
 	"k8s.io/utils/cpuset"
@@ -26,6 +27,10 @@ const CPUPartitionConfigKind = "CPUPartitionConfig"
 
 // CPUPartitionSharedSliceName is reserved for the part of the virtual machine root outside every named slice.
 const CPUPartitionSharedSliceName = "shared"
+
+// ReservedCPUPartitionSliceNames are the shared remainder, and "cgroup": libvirt escapes a partition
+// named "cgroup.*" to "_cgroup.*", which would place the domains outside the cgroup Talos bounds.
+var ReservedCPUPartitionSliceNames = []string{CPUPartitionSharedSliceName, "cgroup"}
 
 func init() {
 	registry.Register(CPUPartitionConfigKind, func(version string) config.Document {
@@ -59,7 +64,23 @@ var (
 //
 //	  The virtual machine root may be divided into named, pairwise disjoint slices. An
 //	  exclusive slice must not overlap any other root, and every other root must then be
-//	  bounded explicitly.
+//	  bounded explicitly. An exclusive slice must not name CPUs isolated with the `isolcpus`
+//	  kernel argument: the kernel refuses to make it a partition root, so the policy fails.
+//
+//	  The policy is applied once at boot, before the workloads it governs start, and never
+//	  re-applied. Adding, changing or removing the document takes effect after the next
+//	  reboot; apply and patch print a warning saying so. Talos does not watch or repair the
+//	  CPU masks afterwards, and never restarts or moves running processes, pods or virtual
+//	  machines.
+//
+//	  Every root must name only CPUs online at boot. If a CPU is offline at boot, for example
+//	  after SMT is disabled or the machine is resized, the whole policy fails: the kubelet,
+//	  Talos containers and virtual machines are not started until the document is fixed and
+//	  the node is rebooted. The Talos API stays available.
+//
+//	  Bounding `kubepods` switches the kubelet to the `static` CPU manager policy with
+//	  `reservedSystemCPUs` set to the online CPUs outside `kubepods`, so at least one online
+//	  CPU must stay outside `kubepods`.
 //
 //	  In container mode the document is validated but declares no policy.
 //	examples:
@@ -123,7 +144,7 @@ type CPUPartitionVirtualMachines struct {
 // CPUPartitionSlice is one named subset of the virtual machine root.
 type CPUPartitionSlice struct {
 	//   description: |
-	//     Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` is reserved.
+	//     Unique slice name: 1 to 63 ASCII letters, digits and hyphens. `shared` and `cgroup` are reserved.
 	//   examples:
 	//     - value: '"database"'
 	//   schemaRequired: true
@@ -297,7 +318,7 @@ func (s *CPUPartitionConfigV1Alpha1) Validate(validation.RuntimeMode, ...validat
 		switch err := hypervisorhelpers.ValidateName(slice.SliceName); {
 		case err != nil:
 			validationErrors = errors.Join(validationErrors, fmt.Errorf("%s: %w", path, err))
-		case slice.SliceName == CPUPartitionSharedSliceName:
+		case slices.Contains(ReservedCPUPartitionSliceNames, slice.SliceName):
 			validationErrors = errors.Join(validationErrors, fmt.Errorf("%s: name %q is reserved", path, slice.SliceName))
 		default:
 			if _, exists := names[slice.SliceName]; exists {

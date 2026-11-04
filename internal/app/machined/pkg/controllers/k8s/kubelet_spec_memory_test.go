@@ -44,6 +44,7 @@ func TestKubeletSpecMemorySuite(t *testing.T) {
 		Logger:  zap.New(logsCore),
 		AfterSetup: func(ds *ctest.DefaultSuite) {
 			logs.TakeAll()
+			ctest.CPUPartitionReady(ds)
 
 			ds.Require().NoError(ds.Runtime().RegisterController(&k8sctrl.KubeletSpecController{
 				V1Alpha1Mode: v1alpha1runtime.ModeMetal,

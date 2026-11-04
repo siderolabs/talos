@@ -14,7 +14,6 @@ import (
 
 	diskhelpers "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/disks"
 	libvirtdomain "github.com/siderolabs/talos/internal/pkg/libvirt/domain"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 )
@@ -32,6 +31,9 @@ type Inputs struct {
 	Links    []string
 	Disks    map[resource.ID]hypervisor.VirtualMachineDiskStatusSpec
 	SeedPath string
+	// Partition is the libvirt resource partition: the virtual machine root, or the pool of the boot
+	// CPU partition policy below it.
+	Partition string
 	// Platform is the architecture of the host the domain runs on.
 	Platform Platform
 }
@@ -56,11 +58,11 @@ func Build(input Inputs) (*libvirtxml.Domain, []string, error) {
 			Value: uint(spec.Memory.Size),
 			Unit:  "bytes",
 		},
-		// Talos creates this partition at boot and weights it against the other roots; without an
-		// explicit partition libvirt would place the domain in its own /machine default, outside
-		// the tree Talos tracks and kills on shutdown.
+		// Talos creates the virtual machine root at boot and weights it against the other roots;
+		// without an explicit partition libvirt would place the domain in its own /machine default,
+		// outside the tree Talos tracks and kills on shutdown.
 		Resource: &libvirtxml.DomainResource{
-			Partition: "/" + constants.CgroupVirtualMachines,
+			Partition: input.Partition,
 		},
 		OS: &libvirtxml.DomainOS{
 			Type: &libvirtxml.DomainOSType{

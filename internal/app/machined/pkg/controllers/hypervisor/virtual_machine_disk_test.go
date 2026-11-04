@@ -61,6 +61,8 @@ func TestVirtualMachineDiskSuite(t *testing.T) {
 	testSuite.DefaultSuite = ctest.DefaultSuite{
 		Timeout: 15 * time.Second,
 		AfterSetup: func(current *ctest.DefaultSuite) {
+			ctest.CPUPartitionReady(current)
+
 			pause := &atomic.Pointer[imageCopyPause]{}
 			testSuite.copyPause = pause
 			testSuite.failures = make(chan error, 20)

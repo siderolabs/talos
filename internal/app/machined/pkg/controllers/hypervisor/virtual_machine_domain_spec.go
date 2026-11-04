@@ -18,9 +18,11 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 	"libvirt.org/go/libvirtxml"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/cpupool"
 	diskhelpers "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/disks"
 	domainbuilder "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain"
 	vmprofile "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/profile"
@@ -30,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -99,6 +102,12 @@ func (ctrl *VirtualMachineDomainSpecController) Inputs() []controller.Input {
 		{
 			Namespace: network.NamespaceName,
 			Type:      network.LinkStatusType,
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: runtimeres.NamespaceName,
+			Type:      runtimeres.CPUPartitionStatusType,
+			ID:        optional.Some(runtimeres.CPUPartitionStatusID),
 			Kind:      controller.InputWeak,
 		},
 	}
@@ -221,6 +230,10 @@ func updateRenderedDomain(ctx context.Context, r controller.Reader, logger *zap.
 			return renderErr
 		}
 
+		if cpupool.IsHeld(renderErr) {
+			return retainDomainOnCPUPoolHold(domain, powerState, stopRequest, renderErr)
+		}
+
 		// Keep the attached disks held until the runtime has stopped.
 		domain.TypedSpec().PowerState = hypervisorhelpers.PowerStateStopped.String()
 		domain.TypedSpec().StopRequest = stopRequest
@@ -244,6 +257,22 @@ func updateRenderedDomain(ctx context.Context, r controller.Reader, logger *zap.
 		StopMode:           stopModeOf(stopRequest),
 		StopRequest:        stopRequest,
 	}
+
+	return nil
+}
+
+// retainDomainOnCPUPoolHold keeps the last definition when the CPU selection is not available in
+// the boot CPU partition policy: a running domain keeps running on it, while the start intent
+// check refuses to start or replace anything on it. An operator's stop still applies; any other
+// change is refused, which leaves the definition as it is.
+func retainDomainOnCPUPoolHold(domain *hypervisor.VirtualMachineDomainSpec, powerState, stopRequest string, renderErr error) error {
+	if powerState != hypervisorhelpers.PowerStateStopped.String() {
+		return renderErr
+	}
+
+	domain.TypedSpec().PowerState = powerState
+	domain.TypedSpec().StopRequest = stopRequest
+	domain.TypedSpec().StopMode = stopModeOf(stopRequest)
 
 	return nil
 }
@@ -524,6 +553,13 @@ func renderVirtualMachineDomainWithSeed(
 		return renderedDomain{}, err
 	}
 
+	// A CPU pool hold keeps a running domain on its last definition, so it is reported only when
+	// nothing else would force the domain to stop.
+	partition, poolErr := resolveCPUPool(ctx, r, name, spec.CPU)
+	if poolErr != nil && !cpupool.IsHeld(poolErr) {
+		return renderedDomain{}, poolErr
+	}
+
 	profileName := spec.Profile
 	if profileName == "" {
 		profileName = "host"
@@ -565,13 +601,14 @@ func renderVirtualMachineDomainWithSeed(
 	}
 
 	definition, attachedDisks, err := domainbuilder.Build(domainbuilder.Inputs{
-		Platform: platform,
-		Name:     name,
-		Spec:     spec,
-		Profile:  profile.TypedSpec(),
-		Links:    resolvedLinks,
-		Disks:    resolvedDisks,
-		SeedPath: seedPath,
+		Platform:  platform,
+		Name:      name,
+		Spec:      spec,
+		Profile:   profile.TypedSpec(),
+		Links:     resolvedLinks,
+		Disks:     resolvedDisks,
+		SeedPath:  seedPath,
+		Partition: partition,
 	})
 	if err != nil {
 		return renderedDomain{}, err
@@ -580,6 +617,10 @@ func renderVirtualMachineDomainWithSeed(
 	// Base-domain errors take precedence over waiting for the optional seed.
 	if seedErr != nil {
 		return renderedDomain{}, seedErr
+	}
+
+	if poolErr != nil {
+		return renderedDomain{}, poolErr
 	}
 
 	text, err := definition.Marshal()
@@ -755,7 +796,8 @@ var errDiskUnsupported = diskhelpers.ErrDiskUnsupported
 func isHeldBack(err error) bool {
 	return errors.Is(err, errLinkNotFound) || errors.Is(err, errLinkNotEthernet) ||
 		errors.Is(err, errLinkEnslaved) || errors.Is(err, errLinkNotBridge) ||
-		errors.Is(err, errDiskNotReady) || errors.Is(err, errDiskUnsupported) || errors.Is(err, vmprofile.ErrNotReady)
+		errors.Is(err, errDiskNotReady) || errors.Is(err, errDiskUnsupported) || errors.Is(err, vmprofile.ErrNotReady) ||
+		cpupool.IsHeld(err)
 }
 
 // hostLinks carries what an interface needs to know about the host's links: how to resolve a
