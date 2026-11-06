@@ -2214,6 +2214,142 @@ func (suite *VolumesSuite) TestDeviceMapperPartitions() {
 		})
 }
 
+// TestDeviceMapperOnEncryptedVolume stacks a device-mapper device created outside of Talos
+// on top of an encrypted Raw Volume, and verifies that the volume can still be closed.
+//
+// A concrete example is LVM set up on top of an encrypted Raw Volume: the logical volumes
+// hold the decrypted device open, so the volume could never be closed.
+func (suite *VolumesSuite) TestDeviceMapperOnEncryptedVolume() {
+	if suite.SelinuxEnforcing {
+		suite.T().Skip("skipping tests with nix debug container in SELinux enforcing mode")
+	}
+
+	if testing.Short() {
+		suite.T().Skip("skipping test in short mode.")
+	}
+
+	if suite.Cluster == nil || suite.Cluster.Provisioner() != base.ProvisionerQEMU {
+		suite.T().Skip("skipping test for non-qemu provisioner")
+	}
+
+	node := suite.RandomDiscoveredNodeInternalIP(machine.TypeWorker)
+
+	userDisks := suite.UserDisks(suite.ctx, node)
+
+	if len(userDisks) < 1 {
+		suite.T().Skipf("skipping test, not enough user disks available on node %s: %q", node, userDisks)
+	}
+
+	suite.T().Logf("verifying device-mapper on top of encrypted volume on node %s with disk %s", node, userDisks[0])
+
+	ctx := client.WithNode(suite.ctx, node)
+
+	disk, err := safe.StateGetByID[*block.Disk](ctx, suite.Client.State(), filepath.Base(userDisks[0]))
+	suite.Require().NoError(err)
+
+	rawVolumeName := fmt.Sprintf("%04x", rand.Int31())
+	rawVolumeID := constants.RawVolumePrefix + rawVolumeName
+
+	rawVolumeDoc := blockcfg.NewRawVolumeConfigV1Alpha1()
+	rawVolumeDoc.MetaName = rawVolumeName
+	rawVolumeDoc.ProvisioningSpec.DiskSelectorSpec.Match = cel.MustExpression(
+		cel.ParseBooleanExpression(fmt.Sprintf("'%s' in disk.symlinks", disk.TypedSpec().Symlinks[0]), celenv.DiskLocator()),
+	)
+	rawVolumeDoc.ProvisioningSpec.ProvisioningMinSize = blockcfg.MustByteSize("100MiB")
+	rawVolumeDoc.ProvisioningSpec.ProvisioningMaxSize = blockcfg.MustSize("1GiB")
+	rawVolumeDoc.EncryptionSpec = blockcfg.EncryptionSpec{
+		EncryptionProvider: block.EncryptionProviderLUKS2,
+		EncryptionKeys: []blockcfg.EncryptionKey{
+			{
+				KeySlot: 0,
+				KeyStatic: &blockcfg.EncryptionKeyStatic{
+					KeyData: "topsecretpasspphrase",
+				},
+			},
+		},
+	}
+
+	suite.PatchMachineConfig(ctx, rawVolumeDoc)
+
+	rtestutils.AssertResource(
+		ctx, suite.T(), suite.Client.State(), rawVolumeID,
+		func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+			asrt.Equalf(block.VolumePhaseReady, vs.TypedSpec().Phase, "Expected %q, but got %q (%s)", block.VolumePhaseReady, vs.TypedSpec().Phase, vs.Metadata().ID())
+		},
+	)
+
+	vs, err := safe.StateGetByID[*block.VolumeStatus](ctx, suite.Client.State(), rawVolumeID)
+	suite.Require().NoError(err)
+
+	decryptedDevPath := vs.TypedSpec().MountLocation
+
+	// stack a device-mapper device on top of the decrypted device, like LVM would do
+	holderName := "talos-test-holder-" + rawVolumeName
+
+	// host binaries are available at their native paths in the debug container, the shell comes from the debug image
+	const (
+		busybox = "/nix/var/nix/profiles/default/bin/busybox"
+		dmsetup = "/usr/bin/dmsetup"
+	)
+
+	out, code := suite.RunDebugContainer(suite.ctx, node, busybox, "sh", "-c",
+		dmsetup+` create --noudevsync "$1" --table "0 2048 linear $2 0"`,
+		"dmsetup", holderName, decryptedDevPath,
+	)
+	suite.Require().Zero(code, "failed to create device-mapper device on top of %s: %s", decryptedDevPath, out)
+
+	// in case the volume fails to be closed, don't leave the device behind
+	defer suite.RunDebugContainer(suite.ctx, node, busybox, "sh", "-c",
+		dmsetup+` remove --noudevsync "$1" 2>/dev/null; true`,
+		"dmsetup", holderName,
+	)
+
+	// wait for Talos to discover the device stacked on top of the volume
+	var holderID string
+
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		disks, err := safe.StateListAll[*block.Disk](ctx, suite.Client.State())
+		if !assert.NoError(collect, err) {
+			return
+		}
+
+		holder, ok := disks.Find(func(d *block.Disk) bool { return d.TypedSpec().DeviceMapperName == holderName })
+		if !assert.True(collect, ok, "device-mapper device %q not discovered yet", holderName) {
+			return
+		}
+
+		holderID = holder.Metadata().ID()
+	}, time.Minute, time.Second)
+
+	suite.T().Logf("device-mapper device %q (%s) is stacked on top of %s", holderName, holderID, decryptedDevPath)
+
+	// remove the raw volume: the device-mapper device on top should be torn down, and the volume closed
+	suite.RemoveMachineConfigDocumentsByName(ctx, blockcfg.RawVolumeConfigKind, rawVolumeName)
+
+	rtestutils.AssertNoResource[*block.VolumeStatus](ctx, suite.T(), suite.Client.State(), rawVolumeID)
+	rtestutils.AssertNoResource[*block.Disk](ctx, suite.T(), suite.Client.State(), holderID)
+
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		// a little retry loop, as the device might be considered busy for a little while after closing
+		asrt := assert.New(collect)
+
+		asrt.NoError(suite.Client.BlockDeviceWipe(ctx, &storage.BlockDeviceWipeRequest{
+			Devices: []*storage.BlockDeviceWipeDescriptor{
+				{
+					Device: filepath.Base(userDisks[0]),
+					Method: storage.BlockDeviceWipeDescriptor_FAST,
+				},
+			},
+		}))
+	}, time.Minute, time.Second, "failed to wipe disk %s", userDisks[0])
+
+	// wait for the discovered volume reflect wiped status
+	rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), filepath.Base(userDisks[0]),
+		func(dv *block.DiscoveredVolume, asrt *assert.Assertions) {
+			asrt.Empty(dv.TypedSpec().Name, "expected discovered volume %s to be wiped", dv.Metadata().ID())
+		})
+}
+
 // TestExistingVolumes performs a series of operations on existing volumes: mount/unmount, etc.
 //
 //nolint:gocyclo
