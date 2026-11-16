@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	runtimeoptions "github.com/containerd/containerd/api/types/runtimeoptions/v1"
 	containerdapi "github.com/containerd/containerd/v2/client"
 	ctrdcontainers "github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/core/content"
@@ -145,8 +146,7 @@ func (r *containerdRunner) Run(
 		return 0, err
 	}
 
-	svc := containerdrunner.NewRunner(false,
-		&runner.Args{ID: id},
+	runnerOpts := slices.Concat([]runner.Option{
 		runner.WithNamespace(constants.TalosContainersContainerdNamespace),
 		runner.WithContainerdAddress(constants.CRIContainerdAddress),
 		runner.WithContainerImage(spec.Image),
@@ -154,7 +154,7 @@ func (r *containerdRunner) Run(
 		runner.WithLoggingManager(r.logging),
 		// Keyed by container, not by instance: successive generations append to one buffer, so restart
 		// history reads as a single continuous log.
-		runner.WithLogID(constants.TalosContainersLogPrefix+spec.ContainerID),
+		runner.WithLogID(constants.TalosContainersLogPrefix + spec.ContainerID),
 		runner.WithCgroupPath(cgroupPath),
 		runner.WithCgroupResources(containersadapter.ContainerResourcesSpec(&spec.Resources).CgroupResources()),
 		runner.WithOOMScoreAdj(oomScoreAdj),
@@ -167,7 +167,9 @@ func (r *containerdRunner) Run(
 		// was granted on execve.
 		runner.WithAmbientCapabilitiesForNonRoot(true),
 		runner.WithOCISpecOpts(r.ociSpecOpts(spec, image)...),
-	)
+	}, RuntimeOpts(spec.Runtime))
+
+	svc := containerdrunner.NewRunner(false, &runner.Args{ID: id}, runnerOpts...)
 
 	if err := svc.Open(); err != nil {
 		return 0, fmt.Errorf("failed to create container %q: %w", id, err)
@@ -180,6 +182,23 @@ func (r *containerdRunner) Run(
 	})
 
 	return int32(status.ExitCode), err //nolint:gosec
+}
+
+// RuntimeOpts selects the OCI runtime: runc is containerd's default, runsc goes through the gvisor extension's shim.
+func RuntimeOpts(containerRuntime containersres.ContainerRuntime) []runner.Option {
+	if containerRuntime != containersres.ContainerRuntimeRunsc {
+		// Not runsc (runc), use defaults
+		return nil
+	}
+
+	// runsc
+	return []runner.Option{
+		runner.WithContainerOpts(containerdapi.WithRuntime(constants.ContainerRuntimeRunscShim, &runtimeoptions.Options{
+			TypeUrl:    constants.ContainerRuntimeRunscOptionsTypeURL,
+			ConfigPath: constants.ContainerRuntimeRunscConfigPath,
+		})),
+		runner.WithoutSelinuxLabel(),
+	}
 }
 
 // Close implements TaskRunner interface.
@@ -229,6 +248,12 @@ func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecS
 		opts = append(opts, WithResolvedDevices(spec.Devices))
 	}
 
+	if spec.Runtime == containersres.ContainerRuntimeRunsc {
+		// Without the sandbox container type the shim assumes the container joins an existing sandbox,
+		// and `runsc create` never returns as the new sandbox inherits the shim's captured output pipe.
+		opts = append(opts, oci.WithAnnotations(map[string]string{"io.kubernetes.cri.container-type": "sandbox"}))
+	}
+
 	// An rshared bind can only join the host peer group when the container's
 	// rootfs propagation is shared: with the runc default (recursive slave),
 	// the bind lands in a new peer group slaved to the host, and mounts created
@@ -238,25 +263,28 @@ func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecS
 	}
 
 	if spec.Security.MachinedAccess {
-		opts = append(opts, func(_ context.Context, _ oci.Client, _ *ctrdcontainers.Container, s *specs.Spec) error {
-			if _, err := os.Stat(constants.MachineSocketPath); err != nil {
-				return fmt.Errorf("machined socket %q not available for machinedAccess: %w", constants.MachineSocketPath, err)
-			}
-
-			s.Mounts = append(s.Mounts, specs.Mount{
-				Type:        "bind",
-				Destination: constants.MachineSocketPath,
-				Source:      constants.MachineSocketPath,
-				Options:     []string{"rbind", "ro"},
-			})
-
-			return nil
-		})
+		opts = append(opts, withMachinedAccess)
 	}
 
 	opts = append(opts, containersadapter.ContainerSecuritySpec(&spec.Security).OCISpecOpts(capability.AllGrantableCapabilities())...)
 
 	return opts
+}
+
+// withMachinedAccess bind mounts the machined API socket into the container.
+func withMachinedAccess(_ context.Context, _ oci.Client, _ *ctrdcontainers.Container, s *specs.Spec) error {
+	if _, err := os.Stat(constants.MachineSocketPath); err != nil {
+		return fmt.Errorf("machined socket %q not available for machinedAccess: %w", constants.MachineSocketPath, err)
+	}
+
+	s.Mounts = append(s.Mounts, specs.Mount{
+		Type:        "bind",
+		Destination: constants.MachineSocketPath,
+		Source:      constants.MachineSocketPath,
+		Options:     []string{"rbind", "ro"},
+	})
+
+	return nil
 }
 
 // WithImageUser applies the numeric halves of the image's USER.

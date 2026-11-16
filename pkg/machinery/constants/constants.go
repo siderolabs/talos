@@ -575,6 +575,18 @@ const (
 	// history reads as a single continuous log.
 	TalosContainersLogPrefix = TalosContainersContainerdNamespace + "-"
 
+	// ContainerRuntimeRunscShim is the containerd shim that runs containers in a gVisor sandbox.
+	ContainerRuntimeRunscShim = "io.containerd.runsc.v1"
+
+	// ContainerRuntimeRunscOptionsTypeURL is the type of the options the runsc shim reads its config from.
+	ContainerRuntimeRunscOptionsTypeURL = "io.containerd.runsc.v1.options"
+
+	// ContainerRuntimeRunscConfigPath is the runsc config shipped by the gvisor extension, shared with pods.
+	ContainerRuntimeRunscConfigPath = EtcCRIConfdPath + "/runsc.toml"
+
+	// ContainerRuntimeRunscExtension is the name of the system extension that provides the runsc runtime.
+	ContainerRuntimeRunscExtension = "gvisor"
+
 	// ContainerDefaultStopTimeout is the default time between SIGTERM and SIGKILL when a container is stopped.
 	ContainerDefaultStopTimeout = 10 * time.Second
 

@@ -352,6 +352,7 @@ description: Talos gRPC API reference.
     - [ContainersContainerImagePhase](#talos.resource.definitions.enums.ContainersContainerImagePhase)
     - [ContainersContainerInstancePhase](#talos.resource.definitions.enums.ContainersContainerInstancePhase)
     - [ContainersContainerRestartPolicy](#talos.resource.definitions.enums.ContainersContainerRestartPolicy)
+    - [ContainersContainerRuntime](#talos.resource.definitions.enums.ContainersContainerRuntime)
     - [ContainersContainerState](#talos.resource.definitions.enums.ContainersContainerState)
     - [CriImageCacheCopyStatus](#talos.resource.definitions.enums.CriImageCacheCopyStatus)
     - [CriImageCacheStatus](#talos.resource.definitions.enums.CriImageCacheStatus)
@@ -6036,6 +6037,18 @@ ContainersContainerRestartPolicy describes when a container is restarted after i
 
 
 
+<a name="talos.resource.definitions.enums.ContainersContainerRuntime"></a>
+
+### ContainersContainerRuntime
+ContainersContainerRuntime is the OCI runtime a container runs under.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| CONTAINER_RUNTIME_RUNC | 0 |  |
+| CONTAINER_RUNTIME_RUNSC | 1 |  |
+
+
+
 <a name="talos.resource.definitions.enums.ContainersContainerState"></a>
 
 ### ContainersContainerState
@@ -8538,6 +8551,7 @@ later changes to those inputs: a spec change destroys this instance rather than 
 | devices | [ResolvedDeviceSpec](#talos.resource.definitions.containers.ResolvedDeviceSpec) | repeated | Devices are fully resolved, with host device nodes filled in. |
 | stop_timeout | [google.protobuf.Duration](#google.protobuf.Duration) |  |  |
 | execution_hash | [string](#string) |  | ExecutionHash is the ContainerSpec execution hash the instance was created for. |
+| runtime | [talos.resource.definitions.enums.ContainersContainerRuntime](#talos.resource.definitions.enums.ContainersContainerRuntime) |  | Runtime is the OCI runtime the container runs under: runc or runsc. |
 
 
 
@@ -8763,6 +8777,7 @@ ContainerSpecSpec is the spec for ContainerSpec.
 | stop_timeout | [google.protobuf.Duration](#google.protobuf.Duration) |  |  |
 | restart | [ContainerRestartSpec](#talos.resource.definitions.containers.ContainerRestartSpec) |  |  |
 | health_check | [ContainerHealthCheckSpec](#talos.resource.definitions.containers.ContainerHealthCheckSpec) |  | HealthCheck probes the running container. It is not part of the execution hash: changing it re-targets the probe of the running instance rather than replacing the instance. |
+| runtime | [talos.resource.definitions.enums.ContainersContainerRuntime](#talos.resource.definitions.enums.ContainersContainerRuntime) |  | Runtime is the OCI runtime the container runs under: runc or runsc. |
 
 
 

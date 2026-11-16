@@ -9,6 +9,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
 	"github.com/cosi-project/runtime/pkg/resource/typed"
+	"github.com/cosi-project/runtime/pkg/safe"
 
 	"github.com/siderolabs/talos/pkg/machinery/extensions"
 	"github.com/siderolabs/talos/pkg/machinery/proto"
@@ -29,6 +30,15 @@ func NewExtensionStatus(namespace resource.Namespace, id resource.ID) *Extension
 		resource.NewMetadata(namespace, ExtensionStatusType, id, resource.VersionUndefined),
 		ExtensionStatusSpec{},
 	)
+}
+
+// ExtensionInstalled reports whether an extension with the given declared name is listed (the resource ID is not the name).
+func ExtensionInstalled(extensions safe.List[*ExtensionStatus], name string) bool {
+	_, found := extensions.Find(func(ext *ExtensionStatus) bool {
+		return ext.TypedSpec().Metadata.Name == name
+	})
+
+	return found
 }
 
 // ExtensionStatusExtension is auxiliary resource data for ExtensionStatus.
