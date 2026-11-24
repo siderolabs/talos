@@ -88,11 +88,28 @@ A change of the advertised addresses doesn't restart etcd: the peer URLs of the 
 If etcd is interrupted (e.g. the machine is rebooted) while it is still a learner catching up with the cluster, the learner is removed from the cluster,
 its data is wiped, and the machine joins the cluster from scratch, instead of failing to start with a partially synchronized data.
 
+As etcd might be restarted at any time now, the Kubernetes control plane static pods are no longer removed as soon as etcd becomes unhealthy:
+they are kept for 30 seconds to survive the restart of etcd, and removed only if etcd doesn't come back (or if etcd is stopped for good).
+
 The state of the etcd member is available as the `EtcdMembershipStatus` resource (`talosctl get etcdmembershipstatus`),
 and the exact arguments etcd is running with as the `EtcdServiceSpec` resource.
 
 The `etcd` service is no longer listed in the `talosctl services` output until etcd is about to be started
 (i.e. the machine either has the etcd data, the cluster is bootstrapped, or the machine joins an existing cluster).
+"""
+
+    [notes.etcd_ca_rotation]
+        title = "etcd CA Rotation"
+        description = """\
+The etcd CA can now be rotated with `talosctl rotate-ca --etcd` (the etcd CA rotation is not enabled by default).
+
+The rotation follows the same flow as the Kubernetes API CA rotation: the new CA is added as accepted, the issuing CA is replaced with the new one
+(keeping the old CA accepted), and finally the old CA is removed.
+Each step is applied to the control plane machines one by one, waiting for etcd and `kube-apiserver` to come back healthy with the new PKI,
+so the rotation can be interrupted at any point without breaking the cluster, and started over to finish it.
+
+The rotation requires the etcd CA to be configured with the `EtcdCAConfig` machine configuration document, which accepts additional trusted CAs (`acceptedCAs`).
+Talos now restarts etcd and `kube-apiserver` when the set of the etcd CAs changes in the machine configuration, as the trusted CAs are only loaded on start.
 """
 
     [notes.kubeprism_readiness_check]
