@@ -750,7 +750,7 @@ func (VirtualMachineDiskProvision) Doc() *encoder.Doc {
 				Name:        "blank",
 				Type:        "VirtualMachineDiskBlank",
 				Note:        "",
-				Description: "Create an empty volume, or an empty drive on a `cdrom`.\n\nA `disk` volume is formatted per `format`. An empty `cdrom` has no volume; omit `pool`.",
+				Description: "Create an empty volume, or an empty drive on a `cdrom`.\n\nA `disk` volume is formatted per `format`. An empty `cdrom` has no volume; omit `pool`.\nOn a `cdrom`, switching between `blank` and `fromImage` loads or ejects media without restarting the virtual machine.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Create an empty volume, or an empty drive on a `cdrom`." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
