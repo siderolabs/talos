@@ -2522,7 +2522,8 @@ func (suite *VirtualMachineStaleDiskSuite) TestWaitsOutADiskStatusForAnotherImag
 	})
 }
 
-// A directly authored spec may use any disk name that is a valid device alias.
+// A directly authored spec may name a disk outside the configuration's alphabet, as long as
+// the name is a valid device alias.
 func (suite *VirtualMachineStaleDiskSuite) TestRendersDiskNameOutsideConfigAlphabet() {
 	disk := blankCDROMDiskSpec("data_1.a")
 

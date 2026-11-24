@@ -249,6 +249,7 @@ func (ctrl *VirtualMachineStatusController) reconcile(ctx context.Context, runti
 
 		status := composeVirtualMachineStatus(&effective, stopMode, name, released, machineUUID, machineErr, renderErr, byName[name])
 		setVirtualMachineStatusGeneration(&status, &effective, generation, definition, rendered)
+		holdUntilDefinitionApplied(&status, name, machineUUID, definition, byName[name])
 
 		now := time.Now()
 
@@ -295,6 +296,35 @@ func stateSince(previous, next *hypervisor.VirtualMachineStatusSpec, now time.Ti
 	}
 
 	return previous.StateSince
+}
+
+// holdUntilDefinitionApplied keeps a running VM pending until its domain runs the spec's definition.
+func holdUntilDefinitionApplied(status *hypervisor.VirtualMachineStatusSpec, name string, machineUUID uuid.UUID,
+	definition *hypervisor.VirtualMachineDomainSpec, domain *hypervisor.VirtualMachineDomainStatus,
+) {
+	// No record: not Talos-owned, reported by VirtualMachineController.
+	if status.Stage != hypervisorhelpers.VirtualMachineStageReady ||
+		status.PowerState != hypervisorhelpers.VirtualMachinePowerStateRunning ||
+		definition == nil || domain == nil || domain.TypedSpec().DefinitionDigest == "" {
+		return
+	}
+
+	running := libvirtdomain.Definition{
+		Digest:        domain.TypedSpec().DefinitionDigest,
+		Configuration: domain.TypedSpec().ConfigurationDigest,
+	}
+
+	desired, err := libvirtdomain.DefinitionOf(libvirtdomain.Domain{Name: name, UUID: libvirtdomain.UUID(machineUUID, name)},
+		definition.TypedSpec().DomainXML)
+
+	switch {
+	case err != nil:
+		status.Stage = hypervisorhelpers.VirtualMachineStagePending
+		status.Error = fmt.Sprintf("domain definition cannot be compared with the running domain: %s", err)
+	case !running.Runs(desired):
+		status.Stage = hypervisorhelpers.VirtualMachineStagePending
+		status.Error = "domain has not applied its definition yet"
+	}
 }
 
 func listVirtualMachineDomainSpecs(ctx context.Context, reader controller.Reader) (map[string]*hypervisor.VirtualMachineDomainSpec, error) {

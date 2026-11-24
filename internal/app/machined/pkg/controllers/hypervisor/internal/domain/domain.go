@@ -442,7 +442,8 @@ func appendVirtualMachineDisk(
 
 	rendered := libvirtxml.DomainDisk{
 		Device: device,
-		Alias:  &libvirtxml.DomainAlias{Name: libvirtdomain.DeviceAlias("disk", disk.Name)},
+		// The alias marks a configured device whose medium may be changed on a running domain.
+		Alias: &libvirtxml.DomainAlias{Name: libvirtdomain.DeviceAlias("disk", disk.Name)},
 		Driver: &libvirtxml.DomainDiskDriver{
 			Name: "qemu",
 			Type: resolved.Format,
