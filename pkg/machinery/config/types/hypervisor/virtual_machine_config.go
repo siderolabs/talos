@@ -130,6 +130,12 @@ type VirtualMachineConfigV1Alpha1 struct {
 // VirtualMachineVideo describes the virtual graphics device.
 type VirtualMachineVideo struct {
 	//   description: |
+	//     Attach a video device.
+	//
+	//     Optional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC
+	//     console needs a display.
+	VideoEnabled *bool `yaml:"enabled,omitempty"`
+	//   description: |
 	//     Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.
 	//     On arm64 the device is always `virtio`, as the UEFI firmware draws only to it; this setting is ignored there.
 	//   examples:
@@ -471,6 +477,15 @@ func (c *VirtualMachineConfigV1Alpha1) Video() config.VirtualMachineVideoConfig 
 	return &c.VideoConfig
 }
 
+// Enabled implements config.VirtualMachineVideoConfig interface.
+func (v *VirtualMachineVideo) Enabled() optional.Optional[bool] {
+	if v.VideoEnabled == nil {
+		return optional.None[bool]()
+	}
+
+	return optional.Some(*v.VideoEnabled)
+}
+
 // Model implements config.VirtualMachineVideoConfig interface.
 func (v *VirtualMachineVideo) Model() string { return v.ModelConfig }
 
@@ -645,13 +660,21 @@ func (c *VirtualMachineConfigV1Alpha1) ValidateNetworking() error {
 
 // ValidateVideo checks the graphics device settings.
 func (c *VirtualMachineConfigV1Alpha1) ValidateVideo() ([]string, error) {
-	var warnings []string
+	var (
+		warnings         []string
+		validationErrors error
+	)
 
 	if c.VideoConfig.ModelConfig == "" && c.VideoConfig.VRAMMiBConfig != 0 {
 		warnings = append(warnings, "video.vramMiB without video.model applies to the default vga device on amd64 hosts, and is ignored on arm64 hosts")
 	}
 
-	return warnings, hypervisorhelpers.ValidateVirtualMachineVideo(c.VideoConfig.ModelConfig, c.VideoConfig.VRAMMiBConfig)
+	if enabled, ok := c.Video().Enabled().Get(); ok && !enabled && c.Console().VNC().Enabled() {
+		validationErrors = errors.New("video.enabled cannot be false while console.vnc is enabled")
+	}
+
+	return warnings, errors.Join(validationErrors,
+		hypervisorhelpers.ValidateVirtualMachineVideo(c.VideoConfig.ModelConfig, c.VideoConfig.VRAMMiBConfig))
 }
 
 // ValidateFirmware checks the firmware the virtual machine boots.

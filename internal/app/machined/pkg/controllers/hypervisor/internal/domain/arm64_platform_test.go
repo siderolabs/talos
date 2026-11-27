@@ -45,6 +45,7 @@ func TestARM64PlatformVideo(t *testing.T) {
 	} {
 		inputs := testInputs(domain.ARM64{})
 		inputs.Spec.Video = video
+		inputs.Spec.Video.Enabled = true
 
 		definition, _, err := domain.Build(inputs)
 		if err != nil {

@@ -164,6 +164,7 @@ func (suite *VirtualMachineSpecSuite) TestExternalProducerPowerOverrideProjectsT
 		Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	ctest.AssertResource(suite, spec.Metadata().ID(), func(domain *hypervisor.VirtualMachineDomainSpec, asrt *assert.Assertions) {
@@ -235,6 +236,7 @@ func (suite *VirtualMachineSpecSuite) TestVNCDevices() {
 				PowerState: "stopped",
 				Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: firmware},
 				Console:    hypervisor.VirtualMachineConsoleSpec{Serial: serial},
+				Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			}
 			suite.Create(spec)
 
@@ -242,6 +244,7 @@ func (suite *VirtualMachineSpecSuite) TestVNCDevices() {
 			for _, vnc := range []bool{false, true, false, true} {
 				ctest.UpdateWithConflicts(suite, spec, func(current *hypervisor.VirtualMachineSpec) error {
 					current.TypedSpec().Console.VNC = vnc
+					current.TypedSpec().Video.Enabled = vnc
 
 					return nil
 				})
@@ -367,6 +370,7 @@ func (suite *VirtualMachineSpecSuite) TestBuiltinProfilesRenderGuestHardware() {
 					Firmware: hypervisor.VirtualMachineFirmwareSpec{
 						Type: firmware,
 					},
+					Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 				}
 				suite.Create(spec)
 
@@ -648,6 +652,7 @@ func (suite *VirtualMachineSpecSuite) TestProfileUpdatesReplaceGuestHardware() {
 		Firmware: hypervisor.VirtualMachineFirmwareSpec{
 			Type: "bios",
 		},
+		Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(vm)
 
@@ -797,6 +802,7 @@ func (suite *VirtualMachineSpecSuite) TestProfileRendersGuestHardwareAndMissingP
 		PowerState: "stopped",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Profile:    "rack-a",
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	suite.Require().Eventually(func() bool {
@@ -867,6 +873,7 @@ func (suite *VirtualMachineSpecSuite) TestProfileTimers() {
 		Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 		PowerState: "stopped",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "bios"},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(vm)
 
@@ -922,12 +929,14 @@ func expectedVideo(video hypervisor.VirtualMachineVideoSpec) (string, uint) {
 	return cmp.Or(video.Model, "vga"), uint(video.VRAMMiB) * 1024
 }
 
-// TestVideoDevice checks the rendered video device against expectedVideo, with and without VNC.
+// TestVideoDevice checks the rendered video device against expectedVideo, with and without VNC,
+// and that a disabled video device is not rendered.
 func (suite *VirtualMachineSpecSuite) TestVideoDevice() {
 	for _, tc := range []struct {
-		name  string
-		video hypervisor.VirtualMachineVideoSpec
-		noVNC bool
+		name     string
+		video    hypervisor.VirtualMachineVideoSpec
+		noVNC    bool
+		disabled bool
 	}{
 		{name: "default"},
 		{name: "default-vram", video: hypervisor.VirtualMachineVideoSpec{VRAMMiB: 32}},
@@ -937,7 +946,9 @@ func (suite *VirtualMachineSpecSuite) TestVideoDevice() {
 		{name: "cirrus-no-vram", video: hypervisor.VirtualMachineVideoSpec{Model: "cirrus"}},
 		{name: "no-vnc", video: hypervisor.VirtualMachineVideoSpec{Model: "bochs", VRAMMiB: 32}, noVNC: true},
 		{name: "no-vnc-default", noVNC: true},
+		{name: "disabled", video: hypervisor.VirtualMachineVideoSpec{Model: "bochs", VRAMMiB: 32}, noVNC: true, disabled: true},
 	} {
+		tc.video.Enabled = !tc.disabled
 		model, vramKiB := expectedVideo(tc.video)
 
 		spec := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "video-"+tc.name)
@@ -958,6 +969,12 @@ func (suite *VirtualMachineSpecSuite) TestVideoDevice() {
 			}
 
 			asrt.NoError(validateDomainXML([]byte(res.TypedSpec().DomainXML)))
+
+			if tc.disabled {
+				asrt.Empty(domain.Devices.Videos)
+
+				return
+			}
 
 			if !asrt.Len(domain.Devices.Videos, 1) {
 				return
@@ -990,6 +1007,7 @@ func (suite *VirtualMachineSpecSuite) externalSpecLifecycle(owner string) {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), spec, state.WithCreateOwner(owner)))
 	suite.assertDomain("balloon", "balloon-enabled")
@@ -1004,6 +1022,7 @@ func (suite *VirtualMachineSpecSuite) externalSpecLifecycle(owner string) {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Require().NoError(suite.State().Update(suite.Ctx(), spec, state.WithUpdateOwner(owner)))
 	suite.assertDomain("balloon", "balloon-omitted")
@@ -1034,6 +1053,7 @@ func (suite *VirtualMachineSpecSuite) TestBIOSDomainUsesDefaultFirmware() {
 		PowerState: "stopped",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "bios"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	ctest.AssertResource(suite, spec.Metadata().ID(), func(res *hypervisor.VirtualMachineDomainSpec, asrt *assert.Assertions) {
@@ -1055,6 +1075,7 @@ func (suite *VirtualMachineSpecSuite) TestEveryDomainEnablesACPI() {
 			Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 			PowerState: "stopped",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: firmware},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Create(spec)
 		ctest.AssertResource(suite, spec.Metadata().ID(), func(res *hypervisor.VirtualMachineDomainSpec, asrt *assert.Assertions) {
@@ -1076,6 +1097,7 @@ func (suite *VirtualMachineSpecSuite) TestStopModeReachesTheDomainSpec() {
 			Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 			PowerState: "stopped",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 
 		request := ""
@@ -1117,6 +1139,7 @@ func (suite *VirtualMachineSpecSuite) TestStoppedVirtualMachineEditReachesTheDom
 		Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 		PowerState: "stopped",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 
 	override := hypervisor.NewVirtualMachinePowerOverride(hypervisor.NamespaceName, name)
@@ -1147,6 +1170,7 @@ func (suite *VirtualMachineSpecSuite) TestDomainSpecCleanupWaitsForFinalizer() {
 		PowerState: "stopped",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -1172,6 +1196,7 @@ func (suite *VirtualMachineSpecSuite) TestExternalSpecRejectsConfigCollision() {
 			PowerState: "running",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Require().NoError(suite.State().Create(suite.Ctx(), spec, state.WithCreateOwner(owner)))
 		suite.assertDomain("guest-one", "default")
@@ -1220,6 +1245,7 @@ func (suite *VirtualMachineSpecSuite) TestPersistentCollisionDoesNotBlockProject
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), external, state.WithCreateOwner("external")))
 	suite.assertDomain("guest-one", "default")
@@ -1259,6 +1285,7 @@ func (suite *VirtualMachineSpecSuite) TestEqualConfigCollisionPreservesExternalO
 			PowerState: "running",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Require().NoError(suite.State().Create(suite.Ctx(), spec, state.WithCreateOwner(owner)))
 		suite.assertDomain("guest-one", "default")
@@ -1294,6 +1321,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidNames() {
 				PowerState: "running",
 				Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 				Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+				Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			}
 
 			suite.Create(spec)
@@ -1313,6 +1341,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedEscapedName() {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	suite.assertDomain(spec.Metadata().ID(), "escaped-name")
@@ -1487,6 +1516,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidSpecs() {
 			PowerState: "running",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Create(barrier)
 		suite.assertDomain("balloon", "balloon-disabled")
@@ -1503,6 +1533,7 @@ func (suite *VirtualMachineSpecSuite) TestInvalidSpecDoesNotBlockOtherDomains() 
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(stale)
 	suite.assertDomain("balloon", "balloon-disabled")
@@ -1527,6 +1558,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidUpdateRecovers() {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	suite.assertDomain("balloon", "balloon-disabled")
@@ -2017,6 +2049,7 @@ func completedCopy(suite *ctest.DefaultSuite, name string, writable bool, emptyD
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "bios"},
 		Disks:      append([]hypervisor.VirtualMachineDiskSpec{disk}, emptyDrives...),
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(vm)
 	ctest.AssertResource(suite, name, func(domain *hypervisor.VirtualMachineDomainSpec, a *assert.Assertions) {
@@ -2261,6 +2294,7 @@ func (suite *VirtualMachineStaleDiskSuite) TestDiskPhasesGateDomainRendering() {
 			Type: "bios",
 		},
 		Disks: []hypervisor.VirtualMachineDiskSpec{disk},
+		Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	status := hypervisor.NewVirtualMachineDiskStatus(hypervisor.NamespaceName, hypervisor.VirtualMachineDiskStatusID(vmName, disk))
 	*status.TypedSpec() = hypervisor.VirtualMachineDiskStatusSpec{
@@ -2363,6 +2397,7 @@ func (suite *VirtualMachineStaleDiskSuite) TestRecoveredPoolBeforeDiskObservatio
 		Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
 		PowerState: "running", Firmware: hypervisor.VirtualMachineFirmwareSpec{Type: "bios"},
 		Disks: []hypervisor.VirtualMachineDiskSpec{disk, otherDisk},
+		Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(vm)
 
@@ -2446,6 +2481,7 @@ func (suite *VirtualMachineStaleDiskSuite) TestWaitsOutADiskStatusForAnotherImag
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
 		Disks:      []hypervisor.VirtualMachineDiskSpec{wanted},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -2507,6 +2543,7 @@ func (suite *VirtualMachineStaleDiskSuite) TestRendersDiskNameOutsideConfigAlpha
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Disks:      []hypervisor.VirtualMachineDiskSpec{disk},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -2530,6 +2567,7 @@ func (suite *VirtualMachineStaleDiskSuite) TestStopsOnADiskStatusWhichIsTearingD
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
 		Disks:      []hypervisor.VirtualMachineDiskSpec{disk},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 

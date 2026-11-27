@@ -53,6 +53,8 @@ type VirtualMachineSpecSpec struct {
 type VirtualMachineVideoSpec struct {
 	Model   string `yaml:"model,omitempty" protobuf:"1"`
 	VRAMMiB uint32 `yaml:"vramMiB,omitempty" protobuf:"2"`
+	// Enabled is resolved from the configuration: a VNC console always enables it.
+	Enabled bool `yaml:"enabled,omitempty" protobuf:"3"`
 }
 
 // VirtualMachineCloudInitSpec is backend-neutral guest seed intent.

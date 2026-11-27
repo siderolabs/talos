@@ -582,6 +582,7 @@ VirtualMachineVideo describes the virtual graphics device.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
+|`enabled` |bool |Attach a video device.<br><br>Optional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC<br>console needs a display.  | |
 |`model` |string |Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.<br>On arm64 the device is always `virtio`, as the UEFI firmware draws only to it; this setting is ignored there. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 model: vga
 {{< /highlight >}}</details> | |

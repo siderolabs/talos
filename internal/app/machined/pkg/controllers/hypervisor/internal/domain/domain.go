@@ -145,8 +145,11 @@ func Build(input Inputs) (*libvirtxml.Domain, []string, error) {
 
 	renderVirtualMachineConsole(&domain, spec.Console)
 
-	// Every guest gets a display, so it can be captured whether or not VNC is enabled.
-	domain.Devices.Videos = []libvirtxml.DomainVideo{platform.Video(spec.Video)}
+	// A guest gets a display by default, so it can be captured whether or not VNC is enabled;
+	// a VNC console always has one.
+	if spec.Video.Enabled {
+		domain.Devices.Videos = []libvirtxml.DomainVideo{platform.Video(spec.Video)}
+	}
 
 	renderVirtualMachineGuest(&domain, spec.Guest)
 

@@ -249,7 +249,7 @@ func updateRenderedDomain(ctx context.Context, r controller.Reader, logger *zap.
 	}
 
 	// Logged once per rendered change rather than on every reconcile.
-	if rendered.DomainXML != domain.TypedSpec().DomainXML {
+	if rendered.DomainXML != domain.TypedSpec().DomainXML && rendered.Video != nil {
 		warnVideoOverride(logger, name, vm.TypedSpec().Video, rendered.Video)
 	}
 
@@ -542,7 +542,7 @@ func domainAttachesCurrentSeed(domainXML string, asset *hypervisor.CloudInitStat
 
 // warnVideoOverride logs when the platform renders a video device other than the configured one,
 // as arm64 does for any model but virtio.
-func warnVideoOverride(logger *zap.Logger, name string, video hypervisor.VirtualMachineVideoSpec, device libvirtxml.DomainVideo) {
+func warnVideoOverride(logger *zap.Logger, name string, video hypervisor.VirtualMachineVideoSpec, device *libvirtxml.DomainVideo) {
 	modelOverridden := video.Model != "" && device.Model.Type != video.Model
 	vramIgnored := video.VRAMMiB != 0 && device.Model.VRam == 0
 
@@ -561,7 +561,8 @@ type renderedDomain struct {
 	DomainXML string
 	Disks     []string
 	CloudInit string
-	Video     libvirtxml.DomainVideo
+	// Video is nil when the video device is disabled.
+	Video *libvirtxml.DomainVideo
 }
 
 // renderVirtualMachineDomainWithSeed resolves host resources before building and serializing once.
@@ -650,7 +651,12 @@ func renderVirtualMachineDomainWithSeed(
 		return renderedDomain{}, fmt.Errorf("failed to marshal virtual machine %q: %w", name, err)
 	}
 
-	return renderedDomain{DomainXML: text, Disks: attachedDisks, CloudInit: seedID, Video: definition.Devices.Videos[0]}, nil
+	rendered := renderedDomain{DomainXML: text, Disks: attachedDisks, CloudInit: seedID}
+	if len(definition.Devices.Videos) > 0 {
+		rendered.Video = &definition.Devices.Videos[0]
+	}
+
+	return rendered, nil
 }
 
 // resolveCloudInit requires the exact projected seed and its current pool backing before rendering.
@@ -1086,6 +1092,10 @@ func validateVirtualMachineDomainSpec(name string, spec *hypervisor.VirtualMachi
 
 	if err := hypervisorhelpers.ValidateVirtualMachineVideo(spec.Video.Model, spec.Video.VRAMMiB); err != nil {
 		return fmt.Errorf("virtual machine %q: %w", name, err)
+	}
+
+	if spec.Console.VNC && !spec.Video.Enabled {
+		return fmt.Errorf("virtual machine %q: a VNC console requires a video device", name)
 	}
 
 	if err := validateVirtualMachineInterfaces(name, spec.Interfaces); err != nil {

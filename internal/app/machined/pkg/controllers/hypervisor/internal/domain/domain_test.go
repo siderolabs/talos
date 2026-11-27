@@ -25,6 +25,7 @@ func testInputs(platform domain.Platform) domain.Inputs {
 			Memory:     hypervisor.VirtualMachineMemorySpec{Size: 1024 * 1024},
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Console:    hypervisor.VirtualMachineConsoleSpec{Serial: true, VNC: true},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
 			Interfaces: []hypervisor.VirtualMachineInterfaceSpec{{Name: "net0", Attachment: "bridge"}},
 		},
@@ -92,7 +93,7 @@ func TestBuildVideoWithoutVNC(t *testing.T) {
 // VRAM without a model applies to the default vga device on amd64.
 func TestAMD64DefaultVideoVRAM(t *testing.T) {
 	inputs := testInputs(domain.AMD64{})
-	inputs.Spec.Video = hypervisor.VirtualMachineVideoSpec{VRAMMiB: 32}
+	inputs.Spec.Video = hypervisor.VirtualMachineVideoSpec{VRAMMiB: 32, Enabled: true}
 
 	definition, _, err := domain.Build(inputs)
 	require.NoError(t, err)

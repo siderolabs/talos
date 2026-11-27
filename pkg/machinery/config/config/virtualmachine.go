@@ -43,11 +43,13 @@ type VirtualMachineConfig interface {
 	Video() VirtualMachineVideoConfig
 }
 
-// VirtualMachineVideoConfig is the graphics device attached to every virtual machine.
+// VirtualMachineVideoConfig is the graphics device attached to every virtual machine, unless disabled.
 // The model defaults to vga on amd64 and virtio on arm64.
 //
 //nolint:iface
 type VirtualMachineVideoConfig interface {
+	// Enabled attaches a video device; when absent, it defaults to true.
+	Enabled() optional.Optional[bool]
 	// Model is the video model: "vga", "virtio", "cirrus", or "bochs".
 	// Empty falls back to the platform default.
 	Model() string

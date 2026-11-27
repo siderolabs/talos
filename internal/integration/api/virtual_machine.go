@@ -153,6 +153,9 @@ func (suite *VirtualMachineSuite) TestConfigProjectionLifecycle() {
 				Enabled: true,
 			},
 		},
+		Video: hypervisor.VirtualMachineVideoSpec{
+			Enabled: true,
+		},
 	}, virtualMachineCreatedXML)
 
 	suite.applyVirtualMachineConfig(nodeCtx, updatedBytes)
@@ -175,6 +178,9 @@ func (suite *VirtualMachineSuite) TestConfigProjectionLifecycle() {
 			Agent: hypervisor.VirtualMachineAgentSpec{
 				Enabled: true,
 			},
+		},
+		Video: hypervisor.VirtualMachineVideoSpec{
+			Enabled: true,
 		},
 	}, virtualMachineUpdatedXML)
 

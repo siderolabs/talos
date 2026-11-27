@@ -183,6 +183,7 @@ func (suite *VirtualMachineProjectionSuite) TestProjectsUpdatesAndRemovesTypedSp
 				Guest: hypervisor.VirtualMachineGuestSpec{
 					Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true},
 				},
+				Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			},
 			*res.TypedSpec(),
 		)
@@ -224,6 +225,7 @@ func (suite *VirtualMachineProjectionSuite) TestProjectsUpdatesAndRemovesTypedSp
 				Guest: hypervisor.VirtualMachineGuestSpec{
 					Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true},
 				},
+				Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			},
 			*res.TypedSpec(),
 		)
@@ -393,6 +395,7 @@ func (suite *VirtualMachineProjectionSuite) TestProjectsRequiredAndOptionalInten
 			Guest: hypervisor.VirtualMachineGuestSpec{
 				Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true},
 			},
+			Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}, *res.TypedSpec())
 	})
 }
@@ -550,6 +553,7 @@ func (suite *VirtualMachineSpecSuite) TestRejectsDiskNameOutsideAliasCharset() {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Disks:      []hypervisor.VirtualMachineDiskSpec{{Name: "a/b"}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -570,6 +574,7 @@ func (suite *VirtualMachineSpecSuite) TestRejectsDuplicateDiskNames() {
 			{Name: "data_1", Bus: "sata", Type: "cdrom", Provision: hypervisor.VirtualMachineDiskProvisionSpec{Blank: true}},
 			{Name: "data_1", Bus: "sata", Type: "cdrom", Provision: hypervisor.VirtualMachineDiskProvisionSpec{Blank: true}},
 		},
+		Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -876,6 +881,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidCPUTopology() {
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
 			PowerState: "running",
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Create(spec)
 		suite.assertConversionError(name, "CPU topology")
@@ -945,6 +951,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidPlacement() {
 				PowerState: "running",
 				Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 				Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+				Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 			}
 
 			suite.Create(spec)
@@ -968,6 +975,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedNonCanonicalPlacement() {
 		PowerState: "running",
 		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 		Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+		Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 	suite.assertDomain("guest-one", "cpu-pinning")
@@ -985,6 +993,7 @@ func (suite *VirtualMachineSpecSuite) TestRejectsCPULimitOutsideSchemaRange() {
 			PowerState: "running",
 			Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
 			Guest:      hypervisor.VirtualMachineGuestSpec{Agent: hypervisor.VirtualMachineAgentSpec{Enabled: true}},
+			Video:      hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 
 		suite.Create(spec)
@@ -1006,6 +1015,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidVideo() {
 	} {
 		suite.logs.TakeAll()
 
+		video.Enabled = true
 		spec := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "video-invalid")
 		*spec.TypedSpec() = hypervisor.VirtualMachineSpecSpec{
 			CPU:        hypervisor.VirtualMachineCPUSpec{Count: 1},
@@ -1028,21 +1038,49 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidVideo() {
 	}
 }
 
+func (suite *VirtualMachineSpecSuite) TestInjectedVNCWithoutVideo() {
+	spec := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "vnc-no-video")
+	*spec.TypedSpec() = hypervisor.VirtualMachineSpecSpec{
+		CPU:        hypervisor.VirtualMachineCPUSpec{Count: 1},
+		Memory:     hypervisor.VirtualMachineMemorySpec{Size: 512 << 20},
+		PowerState: "stopped",
+		Firmware:   hypervisor.VirtualMachineFirmwareSpec{Type: "uefi"},
+		Console:    hypervisor.VirtualMachineConsoleSpec{VNC: true},
+	}
+	suite.Create(spec)
+
+	suite.assertConversionError("vnc-no-video", "a VNC console requires a video device")
+	ctest.AssertNoResource[*hypervisor.VirtualMachineDomainSpec](suite, "vnc-no-video")
+	suite.Destroy(spec)
+}
+
 func (suite *VirtualMachineSpecSuite) TestVideoLifecycle() {
 	doc := newVirtualMachine("video")
 	cfg, err := container.New(doc)
 	suite.Require().NoError(err)
 	suite.Create(config.NewMachineConfig(cfg))
 
-	for _, video := range []hypervisorcfg.VirtualMachineVideo{
-		{ModelConfig: "bochs", VRAMMiBConfig: 32},
-		{ModelConfig: "vga", VRAMMiBConfig: 64},
-		{},
+	for _, tt := range []struct {
+		video   hypervisorcfg.VirtualMachineVideo
+		vnc     *bool
+		enabled bool
+	}{
+		{video: hypervisorcfg.VirtualMachineVideo{ModelConfig: "bochs", VRAMMiBConfig: 32}, enabled: true},
+		{video: hypervisorcfg.VirtualMachineVideo{ModelConfig: "vga", VRAMMiBConfig: 64}, vnc: new(true), enabled: true},
+		{video: hypervisorcfg.VirtualMachineVideo{VideoEnabled: new(true)}, enabled: true},
+		{video: hypervisorcfg.VirtualMachineVideo{VideoEnabled: new(false)}},
+		{vnc: new(true), enabled: true},
+		{enabled: true},
 	} {
-		doc.VideoConfig = video
+		doc.VideoConfig = tt.video
+		doc.ConsoleConfig.VNCConfig.VNCEnabled = tt.vnc
 		suite.replaceConfig(doc)
 		ctest.AssertResource(suite, doc.Name(), func(res *hypervisor.VirtualMachineSpec, asrt *assert.Assertions) {
-			asrt.Equal(hypervisor.VirtualMachineVideoSpec{Model: video.ModelConfig, VRAMMiB: video.VRAMMiBConfig}, res.TypedSpec().Video)
+			asrt.Equal(hypervisor.VirtualMachineVideoSpec{
+				Model:   tt.video.ModelConfig,
+				VRAMMiB: tt.video.VRAMMiBConfig,
+				Enabled: tt.enabled,
+			}, res.TypedSpec().Video)
 		})
 	}
 }
@@ -1136,6 +1174,7 @@ func (suite *VirtualMachineSpecSuite) TestInterfaceMACsAreDistinct() {
 				{Name: "net0", Link: "eth0"},
 				{Name: "net1", Link: "eth0"},
 			},
+			Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Create(spec)
 
@@ -1307,6 +1346,7 @@ func (suite *VirtualMachineSpecSuite) TestInterfaceHardwareAddressIsHonoured() {
 			// Left to be derived, so both paths are covered in one domain.
 			{Name: "net1", Link: "eth0"},
 		},
+		Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 	}
 	suite.Create(spec)
 
@@ -1349,6 +1389,7 @@ func (suite *VirtualMachineSpecSuite) TestInterfaceRejectsBadHardwareAddresses()
 			Interfaces: []hypervisor.VirtualMachineInterfaceSpec{
 				{Name: "net0", Link: "eth0", HardwareAddr: test.addr},
 			},
+			Video: hypervisor.VirtualMachineVideoSpec{Enabled: true},
 		}
 		suite.Create(spec)
 

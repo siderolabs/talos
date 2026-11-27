@@ -3890,6 +3890,13 @@
     },
     "hypervisor.VirtualMachineVideo": {
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "enabled",
+          "description": "Attach a video device.\n\nOptional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC\nconsole needs a display.\n",
+          "markdownDescription": "Attach a video device.\n\nOptional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC\nconsole needs a display.",
+          "x-intellij-html-description": "\u003cp\u003eAttach a video device.\u003c/p\u003e\n\n\u003cp\u003eOptional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC\nconsole needs a display.\u003c/p\u003e\n"
+        },
         "model": {
           "enum": [
             "",

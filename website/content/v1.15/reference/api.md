@@ -10346,6 +10346,7 @@ VirtualMachineVideoSpec describes the virtual graphics device.
 | ----- | ---- | ----- | ----------- |
 | model | [string](#string) |  |  |
 | vram_mi_b | [uint32](#uint32) |  |  |
+| enabled | [bool](#bool) |  | Enabled is resolved from the configuration: a VNC console always enables it. |
 
 
 

@@ -350,5 +350,7 @@ message VirtualMachineVCPUPinSpec {
 message VirtualMachineVideoSpec {
   string model = 1;
   uint32 vram_mi_b = 2;
+  // Enabled is resolved from the configuration: a VNC console always enables it.
+  bool enabled = 3;
 }
 

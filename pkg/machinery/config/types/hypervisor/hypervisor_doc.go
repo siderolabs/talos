@@ -182,6 +182,13 @@ func (VirtualMachineVideo) Doc() *encoder.Doc {
 		},
 		Fields: []encoder.Doc{
 			{
+				Name:        "enabled",
+				Type:        "bool",
+				Note:        "",
+				Description: "Attach a video device.\n\nOptional; defaults to true. It cannot be disabled while VNC is enabled, as a VNC\nconsole needs a display.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Attach a video device." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
 				Name:        "model",
 				Type:        "string",
 				Note:        "",
@@ -198,7 +205,7 @@ func (VirtualMachineVideo) Doc() *encoder.Doc {
 		},
 	}
 
-	doc.Fields[0].AddExample("", "vga")
+	doc.Fields[1].AddExample("", "vga")
 
 	return doc
 }
