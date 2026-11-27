@@ -15,15 +15,20 @@
 package cgroup
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/containerd/cgroups/v3"
 	"github.com/containerd/cgroups/v3/cgroup1"
 	"github.com/containerd/cgroups/v3/cgroup2"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"github.com/siderolabs/go-debug"
+	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/pkg/containermode"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -247,4 +252,53 @@ func CreateCgroup(name string) (CommonCgroup, error) {
 	}
 
 	return cg, nil
+}
+
+// KillCgroup kills all processes in the cgroup and deletes it.
+//
+// This method is only supported for cgroupv2, as cgroupv1 is legacy and only in container mode.
+func KillCgroup(log *zap.Logger, name string) error {
+	if cgroups.Mode() != cgroups.Unified {
+		return nil
+	}
+
+	cg, err := cgroup2.Load(Path(name), cgroup2.WithMountpoint(constants.CgroupMountPath))
+	if err != nil {
+		return fmt.Errorf("failed to load cgroup: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), killCgroupTimeout)
+	defer cancel()
+
+	killed, err := KillCgroupProcesses(ctx, name)
+
+	for _, process := range killed {
+		log.Info("killed process in cgroup", zap.String("cgroup", name), zap.Stringer("process", process))
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to kill processes in cgroup: %w", err)
+	}
+
+	if err = cg.Delete(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return nil
+}
+
+// killCgroupTimeout is how long KillCgroup waits for the killed processes to exit.
+const killCgroupTimeout = 10 * time.Second
+
+// KillCgroupProcesses kills all processes in the named cgroup and its descendants, and waits for them to exit.
+//
+// Unlike KillCgroup, the cgroup is kept. See KillProcesses for the details.
+//
+// This method is only supported for cgroupv2, as cgroupv1 is legacy and only in container mode.
+func KillCgroupProcesses(ctx context.Context, name string) ([]Process, error) {
+	if cgroups.Mode() != cgroups.Unified {
+		return nil, nil
+	}
+
+	return KillProcesses(ctx, filepath.Join(constants.CgroupMountPath, Path(name)))
 }

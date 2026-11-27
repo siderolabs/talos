@@ -839,6 +839,9 @@ const (
 	// SelinuxLabelPodRuntime is the SELinux label for kubernetes containerd runtime processes.
 	SelinuxLabelPodRuntime = "system_u:system_r:pod_containerd_t:s0"
 
+	// CgroupKubepods is the root cgroup for all pods run by the kubelet.
+	CgroupKubepods = "kubepods"
+
 	// CgroupPodRuntimeReservedMemory is the hard memory protection for the cri runtime processes.
 	CgroupPodRuntimeReservedMemory = 196 * 1024 * 1024
 
