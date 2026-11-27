@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package machine;
 
+import "common/common.proto";
+
 option go_package = "github.com/siderolabs/talos/pkg/machinery/api/machine";
 option java_package = "dev.talos.api.machine";
 
@@ -28,6 +30,15 @@ service HypervisorService {
   rpc Stop(VirtualMachineStopRequest) returns (VirtualMachineStopResponse);
   // Reboot restarts a running virtual machine, leaving the machine configuration alone.
   rpc Reboot(VirtualMachineRebootRequest) returns (VirtualMachineRebootResponse);
+  // Screenshot captures the current display of a running virtual machine with VNC enabled.
+  // The image is PNG at the guest's native resolution, without scaling, streamed in chunks.
+  // An error after the first chunk aborts the stream, and the received data must be discarded.
+  rpc Screenshot(VirtualMachineScreenshotRequest) returns (stream common.Data);
+}
+
+message VirtualMachineScreenshotRequest {
+  // Name of the virtual machine, which must be running and have VNC enabled.
+  string name = 1;
 }
 
 message VNCRequest {

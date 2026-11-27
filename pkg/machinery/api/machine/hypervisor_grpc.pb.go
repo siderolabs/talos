@@ -12,6 +12,8 @@ import (
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
+
+	common "github.com/siderolabs/talos/pkg/machinery/api/common"
 )
 
 // This is a compile-time assertion to ensure that this generated file
@@ -25,6 +27,7 @@ const (
 	HypervisorService_Start_FullMethodName         = "/machine.HypervisorService/Start"
 	HypervisorService_Stop_FullMethodName          = "/machine.HypervisorService/Stop"
 	HypervisorService_Reboot_FullMethodName        = "/machine.HypervisorService/Reboot"
+	HypervisorService_Screenshot_FullMethodName    = "/machine.HypervisorService/Screenshot"
 )
 
 // HypervisorServiceClient is the client API for HypervisorService service.
@@ -52,6 +55,10 @@ type HypervisorServiceClient interface {
 	Stop(ctx context.Context, in *VirtualMachineStopRequest, opts ...grpc.CallOption) (*VirtualMachineStopResponse, error)
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(ctx context.Context, in *VirtualMachineRebootRequest, opts ...grpc.CallOption) (*VirtualMachineRebootResponse, error)
+	// Screenshot captures the current display of a running virtual machine with VNC enabled.
+	// The image is PNG at the guest's native resolution, without scaling, streamed in chunks.
+	// An error after the first chunk aborts the stream, and the received data must be discarded.
+	Screenshot(ctx context.Context, in *VirtualMachineScreenshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[common.Data], error)
 }
 
 type hypervisorServiceClient struct {
@@ -118,6 +125,25 @@ func (c *hypervisorServiceClient) Reboot(ctx context.Context, in *VirtualMachine
 	return out, nil
 }
 
+func (c *hypervisorServiceClient) Screenshot(ctx context.Context, in *VirtualMachineScreenshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[common.Data], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &HypervisorService_ServiceDesc.Streams[2], HypervisorService_Screenshot_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[VirtualMachineScreenshotRequest, common.Data]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HypervisorService_ScreenshotClient = grpc.ServerStreamingClient[common.Data]
+
 // HypervisorServiceServer is the server API for HypervisorService service.
 // All implementations must embed UnimplementedHypervisorServiceServer
 // for forward compatibility.
@@ -143,6 +169,10 @@ type HypervisorServiceServer interface {
 	Stop(context.Context, *VirtualMachineStopRequest) (*VirtualMachineStopResponse, error)
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(context.Context, *VirtualMachineRebootRequest) (*VirtualMachineRebootResponse, error)
+	// Screenshot captures the current display of a running virtual machine with VNC enabled.
+	// The image is PNG at the guest's native resolution, without scaling, streamed in chunks.
+	// An error after the first chunk aborts the stream, and the received data must be discarded.
+	Screenshot(*VirtualMachineScreenshotRequest, grpc.ServerStreamingServer[common.Data]) error
 	mustEmbedUnimplementedHypervisorServiceServer()
 }
 
@@ -167,6 +197,9 @@ func (UnimplementedHypervisorServiceServer) Stop(context.Context, *VirtualMachin
 }
 func (UnimplementedHypervisorServiceServer) Reboot(context.Context, *VirtualMachineRebootRequest) (*VirtualMachineRebootResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Reboot not implemented")
+}
+func (UnimplementedHypervisorServiceServer) Screenshot(*VirtualMachineScreenshotRequest, grpc.ServerStreamingServer[common.Data]) error {
+	return status.Error(codes.Unimplemented, "method Screenshot not implemented")
 }
 func (UnimplementedHypervisorServiceServer) mustEmbedUnimplementedHypervisorServiceServer() {}
 func (UnimplementedHypervisorServiceServer) testEmbeddedByValue()                           {}
@@ -257,6 +290,17 @@ func _HypervisorService_Reboot_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HypervisorService_Screenshot_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(VirtualMachineScreenshotRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(HypervisorServiceServer).Screenshot(m, &grpc.GenericServerStream[VirtualMachineScreenshotRequest, common.Data]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type HypervisorService_ScreenshotServer = grpc.ServerStreamingServer[common.Data]
+
 // HypervisorService_ServiceDesc is the grpc.ServiceDesc for HypervisorService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -289,6 +333,11 @@ var HypervisorService_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _HypervisorService_VNCStream_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "Screenshot",
+			Handler:       _HypervisorService_Screenshot_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "machine/hypervisor.proto",
