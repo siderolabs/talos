@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/state"
@@ -36,7 +35,7 @@ const (
 )
 
 // VMsGrid implements the VMs screen: a VM list, a detail pane with the serial console log, and raw
-// YAML. It mirrors ContainersGrid and is read-only.
+// YAML, with power actions on the selected VM. It mirrors ContainersGrid.
 type VMsGrid struct {
 	tview.Grid
 
@@ -44,8 +43,9 @@ type VMsGrid struct {
 	dashboard *Dashboard
 	ctx       context.Context //nolint:containedctx // used to stop/start watches
 
-	pages *tview.Pages
-	level int // 0=list, 1=detail, 2=yaml
+	pages     *tview.Pages
+	level     int // 0=list, 1=detail, 2=yaml
+	shortcuts components.Shortcuts
 
 	// Level 0: VM list
 	*listPane
@@ -77,6 +77,12 @@ type VMsGrid struct {
 	yamlName   string
 	yamlReturn int
 
+	// message is the outcome of the last action, shown for a while; messageSeq tells which message
+	// the timer that clears it belongs to.
+	message    string
+	messageSeq uint64
+	confirming bool
+
 	selectedNode string
 	active       bool
 }
@@ -105,6 +111,7 @@ func NewVMsGrid(ctx context.Context, dashboard *Dashboard) *VMsGrid {
 
 	widget.AddItem(widget.pages, 0, 0, 1, 1, 0, 0, true)
 
+	widget.initShortcuts()
 	widget.SetInputCapture(widget.handleKey)
 
 	widget.renderList()
@@ -124,7 +131,7 @@ func (widget *VMsGrid) initDetail() {
 	widget.detailView.SetBorder(true)
 
 	widget.deviceTable = newSelectableTable()
-	widget.deviceTable.SetTitle(" Devices (i: back to details) ")
+	widget.deviceTable.SetTitle(" Devices ")
 
 	widget.logViewer = components.NewLogViewer(widget.app)
 
@@ -147,6 +154,7 @@ func (widget *VMsGrid) onScreenSelect(active bool) {
 		widget.stopWatch()
 		widget.stopLogs()
 		widget.deactivateFilter(false)
+		widget.dismissConfirm()
 
 		return
 	}
@@ -172,7 +180,9 @@ func (widget *VMsGrid) OnNodeSelect(node string) {
 	widget.stopWatch()
 	widget.stopLogs()
 	widget.deactivateFilter(false)
+	widget.dismissConfirm()
 
+	widget.message = ""
 	widget.res = newVMResources()
 	widget.selected = ""
 	widget.level = 0
@@ -200,77 +210,150 @@ func (widget *VMsGrid) focusLevel() {
 	}
 }
 
-// handleKey handles the screen-level shortcuts, passing everything through while a text input has
-// the focus.
-//
-//nolint:gocyclo,cyclop
+// handleKey handles the screen-level shortcuts, passing everything through while a text input or
+// the confirmation dialog has the focus.
 func (widget *VMsGrid) handleKey(event *tcell.EventKey) *tcell.EventKey {
-	if _, isInput := widget.app.GetFocus().(*tview.InputField); isInput {
+	if _, isInput := widget.app.GetFocus().(*tview.InputField); isInput || widget.confirming {
 		return event
 	}
 
-	if event.Key() == tcell.KeyEscape {
-		widget.goBack()
+	return widget.shortcuts.Capture(event)
+}
 
-		return nil
+// keyBindings implements keyBindingsProvider.
+func (widget *VMsGrid) keyBindings() []components.KeyBinding {
+	bindings := widget.shortcuts.Bindings()
+
+	// The log keys only work while the log pane has the focus; <Tab> moves it there.
+	if widget.level == 1 && widget.logViewer.ContainsFocus() {
+		bindings = append(bindings, widget.logViewer.Shortcuts().Bindings()...)
 	}
 
-	switch event.Rune() {
-	case '/':
-		if widget.level == 0 {
-			widget.activateFilter()
+	return bindings
+}
 
-			return nil
-		}
-	case 's':
-		if widget.level == 0 {
-			widget.sortBy = widget.sortBy.next()
-			widget.renderList()
-
-			return nil
-		}
-	case 'y':
-		if widget.level <= 1 {
-			widget.openYAML()
-
-			return nil
-		}
-	case 'i':
-		if widget.level == 1 {
-			widget.toggleDevices()
-
-			return nil
-		}
-	case ' ':
-		if widget.level == 1 {
-			widget.logViewer.SetFollow(!widget.logViewer.Follow())
-			widget.renderLogLabel()
-
-			return nil
-		}
-	case 'g':
-		widget.scrollToStart()
-
-		return nil
-	case 'G':
-		widget.scrollToEnd()
-
-		return nil
+// initShortcuts declares the screen-level shortcuts, for both the key handling and the help popup.
+//
+//nolint:maintidx
+func (widget *VMsGrid) initShortcuts() {
+	atLevel := func(level int) func() bool {
+		return func() bool { return widget.level == level }
 	}
 
-	if event.Key() == tcell.KeyTab && widget.level == 1 {
-		widget.toggleDetailFocus()
-
-		return nil
+	widget.shortcuts = components.Shortcuts{
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEnter)},
+			Description: "open the selected VM's details and console log",
+			When:        atLevel(0),
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('/')},
+			Description: "filter the VM list",
+			When:        atLevel(0),
+			Run:         widget.activateFilter,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "clear the filter",
+			When:        atLevel(0),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('s')},
+			Description: "cycle the ordering: name, health, vcpus, memory",
+			When:        atLevel(0),
+			Run: func() {
+				widget.sortBy = widget.sortBy.next()
+				widget.renderList()
+			},
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('y')},
+			Description: "view the selected VM's resources as YAML",
+			When:        atLevel(0),
+			Run:         widget.openYAML,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back to the VM list",
+			When:        atLevel(1),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyTab)},
+			Description: "move the focus between the details and the console log",
+			When:        atLevel(1),
+			Run:         widget.toggleDetailFocus,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey(' ')},
+			Description: "pause or resume log following",
+			When:        atLevel(1),
+			Run: func() {
+				widget.logViewer.SetFollow(!widget.logViewer.Follow())
+				widget.renderLogLabel()
+			},
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('y')},
+			Description: "view the VM's resources as YAML",
+			When:        atLevel(1),
+			Run:         widget.openYAML,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('i')},
+			Description: "toggle the disks and interfaces",
+			When:        atLevel(1),
+			Run:         widget.toggleDevices,
+		},
 	}
 
-	if event.Key() == tcell.KeyTab && widget.level == 2 {
-		widget.showYAML(widget.yamlKind + 1)
+	widget.shortcuts = append(widget.shortcuts, widget.actionShortcuts()...)
 
-		return nil
+	widget.shortcuts = append(widget.shortcuts,
+		components.Shortcut{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back",
+			When:        atLevel(2),
+			Run:         widget.goBack,
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyTab)},
+			Description: "cycle between the VM's resources",
+			When:        atLevel(2),
+			Run:         func() { widget.showYAML(widget.yamlKind + 1) },
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('g')},
+			Description: "jump to the top",
+			Run:         widget.scrollToStart,
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('G')},
+			Description: "jump to the bottom",
+			Run:         widget.scrollToEnd,
+		},
+	)
+}
+
+// actionShortcuts declares the power action keys, available on the list and the detail.
+func (widget *VMsGrid) actionShortcuts() components.Shortcuts {
+	onListOrDetail := func() bool { return widget.level <= 1 }
+
+	shortcuts := make(components.Shortcuts, 0, len(vmActionKeys))
+
+	for _, key := range vmActionKeys {
+		action, _ := vmActionForKey(key)
+
+		shortcuts = append(shortcuts, components.Shortcut{
+			Keys:        []components.Key{components.RuneKey(key)},
+			Description: action.helpDescription(),
+			When:        onListOrDetail,
+			Run:         func() { widget.runAction(action) },
+		})
 	}
 
-	return event
+	return shortcuts
 }
 
 // toggleDevices swaps the top detail pane between the fields and the devices, carrying the focus over.
@@ -413,9 +496,7 @@ func (widget *VMsGrid) initTableHeader() {
 
 // renderList rebuilds the VM list from the watched resources.
 func (widget *VMsGrid) renderList() {
-	widget.table.SetTitle(fmt.Sprintf(
-		" VMs — by %s (Enter: details, /: filter, s: sort, y: YAML) ", widget.sortBy,
-	))
+	widget.table.SetTitle(fmt.Sprintf(" VMs — by %s ", widget.sortBy))
 
 	// Remember the selected VM rather than the row: sorting and updates move rows.
 	previous := widget.selectedName()
@@ -445,7 +526,7 @@ func (widget *VMsGrid) renderList() {
 		}
 	}
 
-	widget.summary.SetText(vmSummary(widget.rows, widget.res.shuttingDown()))
+	widget.summary.SetText(joinMessage(vmSummary(widget.rows, widget.res.shuttingDown()), widget.message))
 
 	if len(widget.rows) == 0 {
 		widget.table.SetCell(1, 0, &tview.TableCell{
@@ -690,7 +771,13 @@ func (widget *VMsGrid) renderDetailView() {
 		title = fmt.Sprintf("%s — %s / %s", widget.selected, status.TypedSpec().PowerState, status.TypedSpec().Stage)
 	}
 
-	widget.detailView.SetTitle(fmt.Sprintf(" %s (i: devices, y: YAML, Tab: focus, Esc: back) ", tview.Escape(title)))
+	if widget.message != "" {
+		title = fmt.Sprintf("%s (%s)", tview.Escape(title), widget.message)
+	} else {
+		title = tview.Escape(title)
+	}
+
+	widget.detailView.SetTitle(fmt.Sprintf(" %s ", title))
 	widget.detailView.SetText(formatVMDetail(widget.res, widget.selected))
 	widget.detailView.ScrollToBeginning()
 }
@@ -743,15 +830,16 @@ func vmDeviceColumnExpansion(column int) int {
 	}
 }
 
-// renderLogLabel keeps the log pane's label in sync with the selected VM.
+// renderLogLabel keeps the log pane's label in sync with the selected VM and, while there is no log
+// to show, why.
 func (widget *VMsGrid) renderLogLabel() {
-	hints := []string{"/: filter"}
+	label := "Console log: " + widget.selected
 
 	if hint := vmLogsHint(widget.res.specs[widget.selected], widget.res.domains[widget.selected]); hint != "" {
-		hints = append(hints, hint)
+		label += " (" + hint + ")"
 	}
 
-	widget.logViewer.SetLabel(fmt.Sprintf("Console log: %s (%s)", widget.selected, strings.Join(hints, ", ")))
+	widget.logViewer.SetLabel(label)
 }
 
 // startLogs points the log source at the serial console log of the selected VM.
@@ -838,7 +926,7 @@ func (widget *VMsGrid) showYAML(kind int) {
 	widget.yamlKind = kind % len(sources)
 	source := sources[widget.yamlKind]
 
-	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s (Tab: next resource, Esc: back) ", tview.Escape(name), source.label))
+	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s ", tview.Escape(name), source.label))
 
 	if source.res == nil {
 		widget.yamlView.SetText("[gray]not available[-]")

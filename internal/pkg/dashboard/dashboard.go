@@ -43,6 +43,17 @@ func init() {
 	tview.Styles.GraphicsColor = tcell.ColorDefault
 }
 
+// ownsNavigationKeys reports whether the focused primitive uses the arrow, h, l and q keys itself:
+// a text input, or a button of a dialog, which moves between its buttons with the arrows.
+func ownsNavigationKeys(focus tview.Primitive) bool {
+	switch focus.(type) {
+	case *tview.InputField, *tview.Button:
+		return true
+	default:
+		return false
+	}
+}
+
 // Screen is a dashboard screen.
 type Screen string
 
@@ -297,12 +308,10 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 }
 
 // initShortcuts declares the global shortcuts. Apart from the screen switches and <C-z>, they are
-// disabled while a text input has the focus.
+// disabled while a text input or a dialog button has the focus.
 func (d *Dashboard) initShortcuts() {
 	notInInput := func() bool {
-		_, isInput := d.app.GetFocus().(*tview.InputField)
-
-		return !isInput
+		return !ownsNavigationKeys(d.app.GetFocus())
 	}
 
 	nodeNavigation := func() bool {
