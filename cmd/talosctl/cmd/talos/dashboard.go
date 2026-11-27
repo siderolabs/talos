@@ -49,7 +49,7 @@ Keyboard shortcuts:
 		return dashboard.Run(
 			ctx, c,
 			dashboard.WithInterval(dashboardCmdFlags.interval),
-			dashboard.WithScreens(dashboard.ScreenSummary, dashboard.ScreenMonitor, dashboard.ScreenContainers, dashboard.ScreenResourceExplorer),
+			dashboard.WithScreens(dashboard.ScreenSummary, dashboard.ScreenMonitor, dashboard.ScreenContainers, dashboard.ScreenVMs, dashboard.ScreenResourceExplorer),
 			dashboard.WithAllowExitKeys(true),
 			dashboard.WithNodes(clientFactory.Nodes()...),
 		)
