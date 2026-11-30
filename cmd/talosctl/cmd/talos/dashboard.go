@@ -24,28 +24,11 @@ var dashboardCmd = &cobra.Command{
 
 Keyboard shortcuts:
 
+ - ? - show the keyboard shortcuts of the current screen, <Esc> closes the popup
+ - <F1>, <F2>, ... - switch the screen
  - h, <Left> - switch one node to the left
  - l, <Right> - switch one node to the right
- - j, <Down> - scroll logs/process list down
- - k, <Up> - scroll logs/process list up
- - <C-d> - scroll logs/process list half page down
- - <C-u> - scroll logs/process list half page up
- - <C-f> - scroll logs/process list one page down
- - <C-b> - scroll logs/process list one page up
  - <C-z> - pause updates
-
-Containers screen:
-
- - <Enter> - open the selected container's details and logs
- - <Esc> - go back one level
- - / - filter the container list, or the logs when viewing them
- - s - cycle the list ordering: name, health, restarts, cpu, memory
- - n - cycle the containerd namespace: taloscontainers, system, k8s.io
- - y - view the selected container's resources as YAML; <Tab> cycles between them
- - i - toggle the instance history of the selected container
- - <Space> - pause or resume log following
- - <Tab> - move the focus between the details and the logs
- - g, G - jump to the top or the bottom
 `,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {

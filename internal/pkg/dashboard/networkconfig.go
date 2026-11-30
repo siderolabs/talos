@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
+	"github.com/siderolabs/talos/internal/pkg/dashboard/components"
 	"github.com/siderolabs/talos/internal/pkg/dashboard/resourcedata"
 	"github.com/siderolabs/talos/internal/pkg/dashboard/utils"
 	"github.com/siderolabs/talos/pkg/machinery/meta"
@@ -47,6 +48,7 @@ type NetworkConfigGrid struct {
 	tview.Grid
 
 	dashboard *Dashboard
+	shortcuts components.Shortcuts
 
 	configForm        *tview.Form
 	hostnameField     *tview.InputField
@@ -90,7 +92,7 @@ func NewNetworkConfigGrid(ctx context.Context, dashboard *Dashboard) *NetworkCon
 		dashboard:          dashboard,
 	}
 
-	widget.configForm.SetBorder(true).SetTitle("Configure (Ctrl+Q)")
+	widget.configForm.SetBorder(true).SetTitle("Configure")
 	widget.SetRows(0, 3).SetColumns(0, 0, 0)
 
 	widget.infoView.
@@ -102,13 +104,13 @@ func NewNetworkConfigGrid(ctx context.Context, dashboard *Dashboard) *NetworkCon
 		SetScrollable(true).
 		SetBorderPadding(0, 0, 1, 0).
 		SetBorder(true).
-		SetTitle("Existing Config (Ctrl+W)")
+		SetTitle("Existing Config")
 	widget.newConfigView.
 		SetDynamicColors(true).
 		SetScrollable(true).
 		SetBorderPadding(0, 0, 1, 0).
 		SetBorder(true).
-		SetTitle("New Config (Ctrl+E)")
+		SetTitle("New Config")
 
 	widget.AddItem(widget.configForm, 0, 0, 1, 1, 0, 0, false)
 	widget.AddItem(widget.infoView, 1, 0, 1, 1, 0, 0, false)
@@ -163,17 +165,20 @@ func NewNetworkConfigGrid(ctx context.Context, dashboard *Dashboard) *NetworkCon
 	saveButton := widget.configForm.GetButton(0)
 	saveButton.SetBlurFunc(widget.formEdited)
 
-	inputCapture := func(event *tcell.EventKey) *tcell.EventKey {
-		if widget.handleFocusSwitch(event) {
-			return nil
-		}
-
-		return event
+	focus := func(p tview.Primitive) func() {
+		return func() { widget.dashboard.app.SetFocus(p) }
 	}
 
-	widget.configForm.SetInputCapture(inputCapture)
-	widget.existingConfigView.SetInputCapture(inputCapture)
-	widget.newConfigView.SetInputCapture(inputCapture)
+	widget.shortcuts = components.Shortcuts{
+		{Keys: []components.Key{components.CodeKey(tcell.KeyCtrlQ)}, Description: "focus the configuration form", Run: focus(widget.configForm)},
+		{Keys: []components.Key{components.CodeKey(tcell.KeyCtrlW)}, Description: "focus the existing configuration", Run: focus(widget.existingConfigView)},
+		{Keys: []components.Key{components.CodeKey(tcell.KeyCtrlE)}, Description: "focus the new configuration", Run: focus(widget.newConfigView)},
+		{Keys: []components.Key{components.CodeKey(tcell.KeyTab)}, Description: "move to the next form field"},
+	}
+
+	widget.configForm.SetInputCapture(widget.shortcuts.Capture)
+	widget.existingConfigView.SetInputCapture(widget.shortcuts.Capture)
+	widget.newConfigView.SetInputCapture(widget.shortcuts.Capture)
 
 	widget.interfaceDropdown.SetCurrentOption(0)
 	widget.modeDropdown.SetCurrentOption(0)
@@ -455,21 +460,7 @@ func (widget *NetworkConfigGrid) save(ctx context.Context) {
 	widget.dashboard.selectScreen(ScreenSummary)
 }
 
-func (widget *NetworkConfigGrid) handleFocusSwitch(event *tcell.EventKey) bool {
-	switch event.Key() { //nolint:exhaustive
-	case tcell.KeyCtrlQ:
-		widget.dashboard.app.SetFocus(widget.configForm)
-
-		return true
-	case tcell.KeyCtrlW:
-		widget.dashboard.app.SetFocus(widget.existingConfigView)
-
-		return true
-	case tcell.KeyCtrlE:
-		widget.dashboard.app.SetFocus(widget.newConfigView)
-
-		return true
-	default:
-		return false
-	}
+// keyBindings implements keyBindingsProvider.
+func (widget *NetworkConfigGrid) keyBindings() []components.KeyBinding {
+	return widget.shortcuts.Bindings()
 }

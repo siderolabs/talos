@@ -32,7 +32,6 @@ type Footer struct {
 	screenKeyToName map[string]string
 
 	selectedScreen string
-	paused         bool
 
 	// lastWidth is the inner width captured during the last Draw, used so the
 	// event setters can re-render the windowed node list outside of a draw.
@@ -134,13 +133,6 @@ func (widget *Footer) SelectScreen(screen string) {
 	widget.Render(widget.lastWidth)
 }
 
-// SetPaused refreshes the footer with the new paused state.
-func (widget *Footer) SetPaused(paused bool) {
-	widget.paused = paused
-
-	widget.Render(widget.lastWidth)
-}
-
 // Visible widths of the fixed footer separators and indicators.
 const (
 	nodeSepWidth    = 3 // " | " between nodes
@@ -156,7 +148,7 @@ const (
 // The footer format is: [node1 | node2 | node3] --- [F1: Screen1] --- [Screen2] --- ...
 // where the selected node/screen is highlighted in red.
 //
-// The screens section (and the PAUSED indicator) is always rendered in full;
+// The screens section is always rendered in full;
 // the node list gets the remaining width and is windowed around the selected
 // node so it stays visible. "‹"/"›" indicators are shown when nodes are hidden
 // to the left/right. Hit regions track the x-offset ranges of each visible node
@@ -266,12 +258,6 @@ func (widget *Footer) Render(width int) {
 		})
 	}
 
-	if widget.paused {
-		// [[yellow]PAUSED[-]] renders as [PAUSED] — no click region needed.
-		write(" --- ", screenSepWidth)
-		write("[[yellow]PAUSED[-]]", 8)
-	}
-
 	widget.SetText(sb.String())
 }
 
@@ -284,7 +270,7 @@ func (widget *Footer) sortedScreenKeys() []string {
 }
 
 // screensWidth returns the visible width of the screens section (without the
-// leading "] --- " joiner) including the PAUSED indicator when paused.
+// leading "] --- " joiner).
 func (widget *Footer) screensWidth() int {
 	w := 0
 
@@ -300,10 +286,6 @@ func (widget *Footer) screensWidth() int {
 		} else {
 			w += len(screenKey) + len([]rune(screenName)) + 4
 		}
-	}
-
-	if widget.paused {
-		w += screenSepWidth + 8
 	}
 
 	return w

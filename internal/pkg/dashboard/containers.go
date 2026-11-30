@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
@@ -55,8 +54,9 @@ type ContainersGrid struct {
 	dashboard *Dashboard
 	ctx       context.Context //nolint:containedctx // used to stop/start watches
 
-	pages *tview.Pages
-	level int // 0=list, 1=detail, 2=yaml
+	pages     *tview.Pages
+	level     int // 0=list, 1=detail, 2=yaml
+	shortcuts components.Shortcuts
 
 	// Level 0: container list
 	listWrapper  *tview.Grid
@@ -143,6 +143,7 @@ func NewContainersGrid(ctx context.Context, dashboard *Dashboard) *ContainersGri
 
 	widget.AddItem(widget.pages, 0, 0, 1, 1, 0, 0, true)
 
+	widget.initShortcuts()
 	widget.SetInputCapture(widget.handleKey)
 
 	widget.initTableHeader()
@@ -192,7 +193,7 @@ func (widget *ContainersGrid) initDetail() {
 
 	widget.instanceTable = tview.NewTable()
 	widget.instanceTable.SetBorder(true)
-	widget.instanceTable.SetTitle(" Instances (i: back to details) ")
+	widget.instanceTable.SetTitle(" Instances ")
 	widget.instanceTable.SetFixed(1, 0)
 	widget.instanceTable.SetSelectable(true, false)
 	widget.instanceTable.SetSelectedStyle(tcell.StyleDefault.Attributes(tcell.AttrReverse))
@@ -309,81 +310,133 @@ func (widget *ContainersGrid) focusLevel() {
 //
 // It runs before the focused primitive sees the event, so it deliberately passes everything
 // through while a text input has the focus: the filter fields own printable characters.
-//
-//nolint:gocyclo,cyclop
 func (widget *ContainersGrid) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if _, isInput := widget.app.GetFocus().(*tview.InputField); isInput {
 		return event
 	}
 
-	if event.Key() == tcell.KeyEscape {
-		widget.goBack()
+	return widget.shortcuts.Capture(event)
+}
 
-		return nil
+// keyBindings implements keyBindingsProvider.
+func (widget *ContainersGrid) keyBindings() []components.KeyBinding {
+	bindings := widget.shortcuts.Bindings()
+
+	// The log keys only work while the logs pane has the focus; <Tab> moves it there.
+	if widget.level == 1 && widget.logViewer.ContainsFocus() {
+		bindings = append(bindings, widget.logViewer.Shortcuts().Bindings()...)
 	}
 
-	switch event.Rune() {
-	case '/':
-		if widget.level == 0 {
-			widget.activateFilter()
+	return bindings
+}
 
-			return nil
-		}
-	case 's':
-		if widget.level == 0 {
-			widget.sortBy = widget.sortBy.next()
-			widget.renderList()
-
-			return nil
-		}
-	case 'n':
-		if widget.level == 0 {
-			widget.cycleNamespace()
-
-			return nil
-		}
-	case 'y':
-		if widget.level <= 1 && widget.talosMode() {
-			widget.openYAML()
-
-			return nil
-		}
-	case 'i':
-		if widget.level == 1 && widget.talosMode() {
-			widget.toggleInstances()
-
-			return nil
-		}
-	case ' ':
-		if widget.level == 1 {
-			widget.logViewer.SetFollow(!widget.logViewer.Follow())
-			widget.renderLogLabel()
-
-			return nil
-		}
-	case 'g':
-		widget.scrollToStart()
-
-		return nil
-	case 'G':
-		widget.scrollToEnd()
-
-		return nil
+// initShortcuts declares the screen-level shortcuts, for both the key handling and the help popup.
+//
+//nolint:maintidx
+func (widget *ContainersGrid) initShortcuts() {
+	atLevel := func(level int) func() bool {
+		return func() bool { return widget.level == level }
 	}
 
-	if event.Key() == tcell.KeyTab && widget.level == 1 {
-		widget.toggleDetailFocus()
-
-		return nil
+	inTalosMode := func(level int) func() bool {
+		return func() bool { return widget.level == level && widget.talosMode() }
 	}
 
-	if event.Key() == tcell.KeyTab && widget.level == 2 {
-		widget.showYAML(widget.yamlKind + 1)
-
-		return nil
+	widget.shortcuts = components.Shortcuts{
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEnter)},
+			Description: "open the selected container's details and logs",
+			When:        atLevel(0),
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('/')},
+			Description: "filter the container list",
+			When:        atLevel(0),
+			Run:         widget.activateFilter,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "clear the filter",
+			When:        atLevel(0),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('s')},
+			Description: "cycle the ordering: name, health, restarts, cpu, memory",
+			When:        atLevel(0),
+			Run: func() {
+				widget.sortBy = widget.sortBy.next()
+				widget.renderList()
+			},
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('n')},
+			Description: "cycle the containerd namespace",
+			When:        atLevel(0),
+			Run:         widget.cycleNamespace,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('y')},
+			Description: "view the selected container's resources as YAML",
+			When:        inTalosMode(0),
+			Run:         widget.openYAML,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back to the container list",
+			When:        atLevel(1),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyTab)},
+			Description: "move the focus between the details and the logs",
+			When:        atLevel(1),
+			Run:         widget.toggleDetailFocus,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey(' ')},
+			Description: "pause or resume log following",
+			When:        atLevel(1),
+			Run: func() {
+				widget.logViewer.SetFollow(!widget.logViewer.Follow())
+				widget.renderLogLabel()
+			},
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('y')},
+			Description: "view the container's resources as YAML",
+			When:        inTalosMode(1),
+			Run:         widget.openYAML,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('i')},
+			Description: "toggle the instance history",
+			When:        inTalosMode(1),
+			Run:         widget.toggleInstances,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back",
+			When:        atLevel(2),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyTab)},
+			Description: "cycle between the container's resources",
+			When:        atLevel(2),
+			Run:         func() { widget.showYAML(widget.yamlKind + 1) },
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('g')},
+			Description: "jump to the top",
+			Run:         widget.scrollToStart,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('G')},
+			Description: "jump to the bottom",
+			Run:         widget.scrollToEnd,
+		},
 	}
-
-	return event
 }
 
 // toggleInstances swaps the detail pane between the field summary and the instance history,
@@ -599,14 +652,14 @@ func (widget *ContainersGrid) renderList() {
 	widget.restoreSelection(previous)
 }
 
-// listTitle names the namespace shown and the shortcuts that apply to it.
+// listTitle names the namespace shown and, in Talos mode, the ordering.
 func (widget *ContainersGrid) listTitle() string {
 	if !widget.talosMode() {
-		return fmt.Sprintf(" Containers: %s (Enter: logs, /: filter, n: namespace, Esc: back) ", widget.namespaceLabel())
+		return fmt.Sprintf(" Containers: %s ", widget.namespaceLabel())
 	}
 
 	return fmt.Sprintf(
-		" Containers: %s — by %s (Enter: details, /: filter, s: sort, n: namespace, y: YAML) ",
+		" Containers: %s — by %s ",
 		widget.namespaceLabel(), widget.sortBy,
 	)
 }
@@ -881,7 +934,7 @@ func (widget *ContainersGrid) renderDetail() {
 	widget.swapDetailPane()
 
 	if !widget.talosMode() {
-		widget.detailView.SetTitle(fmt.Sprintf(" %s (Tab: focus, Esc: back) ", widget.selected))
+		widget.detailView.SetTitle(fmt.Sprintf(" %s ", widget.selected))
 		widget.detailView.SetText(formatAPIContainerDetail(widget.selectedAPI))
 		widget.detailView.ScrollToBeginning()
 		widget.renderLogLabel()
@@ -928,7 +981,7 @@ func (widget *ContainersGrid) renderDetailView(instances []*containers.Container
 		title = fmt.Sprintf("%s — %s / %s", widget.selected, status.TypedSpec().State, status.TypedSpec().Health)
 	}
 
-	widget.detailView.SetTitle(fmt.Sprintf(" %s (i: instances, y: YAML, Tab: focus, Esc: back) ", title))
+	widget.detailView.SetTitle(fmt.Sprintf(" %s ", title))
 	widget.detailView.SetText(formatContainerDetail(status, spec, newest, time.Now()))
 	widget.detailView.ScrollToBeginning()
 }
@@ -965,16 +1018,16 @@ func (widget *ContainersGrid) renderInstanceTable(instances []*containers.Contai
 	widget.instanceTable.Select(1, 0)
 }
 
-// renderLogLabel keeps the log pane's label in sync with the container it shows and the toggles
-// currently in effect.
+// renderLogLabel keeps the log pane's label in sync with the container it shows and whether its
+// logs are streaming yet.
 func (widget *ContainersGrid) renderLogLabel() {
-	hints := []string{"/: filter"}
+	label := "Logs: " + widget.selected
 
 	if widget.talosMode() && !widget.logStreaming {
-		hints = append(hints, "waiting for container to start")
+		label += " (waiting for container to start)"
 	}
 
-	widget.logViewer.SetLabel(fmt.Sprintf("Logs: %s (%s)", widget.selected, strings.Join(hints, ", ")))
+	widget.logViewer.SetLabel(label)
 }
 
 // startLogs points the log source at the selected container.
@@ -1108,7 +1161,7 @@ func (widget *ContainersGrid) showYAML(kind int) {
 	widget.yamlKind = kind % len(sources)
 	source := sources[widget.yamlKind]
 
-	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s (Tab: next resource, Esc: back) ", name, source.label))
+	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s ", name, source.label))
 
 	if source.res == nil {
 		widget.yamlView.SetText("[gray]not available[-]")

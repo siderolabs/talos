@@ -90,6 +90,7 @@ func TestComponentsInheritTerminalTheme(t *testing.T) {
 		"gauges":         components.NewSystemGauges(),
 		"header":         components.NewHeader(),
 		"horizontalline": components.NewHorizontalLine("LOGS"),
+		"indicators":     components.NewIndicators(),
 		"kubernetesinfo": components.NewKubernetesInfo(),
 		"loadavggraph":   components.NewLoadAvgGraph(),
 		"loadavginfo":    components.NewLoadAvgInfo(),

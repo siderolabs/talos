@@ -78,7 +78,7 @@ func NewSummaryGrid(app *tview.Application) *SummaryGrid {
 func (widget *SummaryGrid) OnNodeSelect(node string) {
 	widget.node = node
 
-	widget.updateLogViewer()
+	widget.updateLogViewer(true)
 
 	for _, nodeSelectListener := range widget.nodeSelectListeners {
 		nodeSelectListener.OnNodeSelect(node)
@@ -145,7 +145,7 @@ func (widget *SummaryGrid) refreshLayout() {
 		widget.AddItem(widget.networkInfo, 0, 1, 1, 1, 0, 0, false)
 	}
 
-	widget.updateLogViewer()
+	widget.updateLogViewer(false)
 	widget.updateDiagnostics()
 }
 
@@ -175,7 +175,9 @@ func (widget *SummaryGrid) updateDiagnostics() {
 	}
 }
 
-func (widget *SummaryGrid) updateLogViewer() {
+// updateLogViewer shows the log viewer of the selected node. It focuses it only when asked to,
+// so background refreshes don't steal the focus.
+func (widget *SummaryGrid) updateLogViewer(focus bool) {
 	if !widget.active {
 		return
 	}
@@ -186,7 +188,9 @@ func (widget *SummaryGrid) updateLogViewer() {
 		if currNode == widget.node {
 			widget.AddItem(logViewer, 1, 0, 1, widget.columns(), 0, 0, false)
 
-			widget.app.SetFocus(logViewer)
+			if focus {
+				widget.app.SetFocus(logViewer)
+			}
 
 			return
 		}
@@ -206,9 +210,14 @@ func (widget *SummaryGrid) logViewer(node string) *components.LogViewer {
 	return logViewer
 }
 
+// keyBindings implements keyBindingsProvider.
+func (widget *SummaryGrid) keyBindings() []components.KeyBinding {
+	return widget.logViewer(widget.node).Shortcuts().Bindings()
+}
+
 // OnScreenSelect implements the screenSelectListener interface.
 func (widget *SummaryGrid) onScreenSelect(active bool) {
 	widget.active = active
 
-	widget.updateLogViewer()
+	widget.updateLogViewer(true)
 }

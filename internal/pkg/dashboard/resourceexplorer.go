@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"k8s.io/client-go/util/jsonpath"
 
+	"github.com/siderolabs/talos/internal/pkg/dashboard/components"
 	"github.com/siderolabs/talos/internal/pkg/dashboard/utils"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/redactable"
@@ -40,8 +41,9 @@ type ResourceExplorerGrid struct {
 	dashboard *Dashboard
 	ctx       context.Context //nolint:containedctx // used to stop/start watches
 
-	pages *tview.Pages
-	level int // 0=types, 1=instances, 2=yaml
+	pages     *tview.Pages
+	shortcuts components.Shortcuts
+	level     int // 0=types, 1=instances, 2=yaml
 
 	// Level 0: resource type list
 	typesWrapper *tview.Grid // contains typesTable + optional filterInput
@@ -82,21 +84,12 @@ func NewResourceExplorerGrid(ctx context.Context, dashboard *Dashboard) *Resourc
 	// Level 0: resource types table
 	widget.typesTable = tview.NewTable()
 	widget.typesTable.SetBorder(true).
-		SetTitle(" Resource Types (Enter: select, /: filter) ")
+		SetTitle(" Resource Types ")
 	widget.typesTable.SetFixed(1, 0)
 	widget.typesTable.SetSelectable(true, false)
 	widget.typesTable.SetSelectedStyle(tcell.StyleDefault.Attributes(tcell.AttrReverse))
 	widget.typesTable.SetSelectedFunc(func(row, _ int) {
 		widget.selectResourceType(row)
-	})
-	widget.typesTable.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Rune() == '/' {
-			widget.activateFilter()
-
-			return nil
-		}
-
-		return event
 	})
 
 	// Filter input shown below the types table when '/' is pressed
@@ -127,30 +120,12 @@ func NewResourceExplorerGrid(ctx context.Context, dashboard *Dashboard) *Resourc
 	widget.resourceTable.SetSelectedFunc(func(row, _ int) {
 		widget.selectResource(row)
 	})
-	widget.resourceTable.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			widget.goBack()
-
-			return nil
-		}
-
-		return event
-	})
 
 	// Level 2: YAML detail view
 	widget.yamlView = tview.NewTextView()
 	widget.yamlView.SetBorder(true)
 	widget.yamlView.SetScrollable(true)
 	widget.yamlView.SetDynamicColors(true)
-	widget.yamlView.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			widget.goBack()
-
-			return nil
-		}
-
-		return event
-	})
 
 	// Pages to manage which level is visible
 	widget.pages = tview.NewPages()
@@ -159,6 +134,9 @@ func NewResourceExplorerGrid(ctx context.Context, dashboard *Dashboard) *Resourc
 	widget.pages.AddPage(pageResourceYAML, widget.yamlView, true, false)
 
 	widget.AddItem(widget.pages, 0, 0, 1, 1, 0, 0, true)
+
+	widget.initShortcuts()
+	widget.SetInputCapture(widget.handleKey)
 
 	widget.initTypesTableHeader()
 
@@ -409,7 +387,7 @@ func (widget *ResourceExplorerGrid) selectResourceType(row int) {
 	widget.selectedRD = rd
 
 	spec := rd.TypedSpec()
-	widget.resourceTable.SetTitle(fmt.Sprintf(" %s (ns: %s) — Enter: view YAML, Esc: back ", spec.DisplayType, spec.DefaultNamespace))
+	widget.resourceTable.SetTitle(fmt.Sprintf(" %s (ns: %s) ", spec.DisplayType, spec.DefaultNamespace))
 
 	widget.buildDynamicColumns(rd)
 
@@ -694,11 +672,69 @@ func (widget *ResourceExplorerGrid) selectResource(row int) {
 // showResourceYAML renders the YAML of the given resource and shows the YAML view.
 func (widget *ResourceExplorerGrid) showResourceYAML(res resource.Resource) {
 	widget.yamlView.SetText(resourceYAMLText(res))
-	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s (Esc: back) ", res.Metadata().Namespace(), res.Metadata().ID()))
+	widget.yamlView.SetTitle(fmt.Sprintf(" %s / %s ", res.Metadata().Namespace(), res.Metadata().ID()))
 	widget.yamlView.ScrollToBeginning()
 	widget.level = 2
 	widget.pages.SwitchToPage(pageResourceYAML)
 	widget.app.SetFocus(widget.yamlView)
+}
+
+// handleKey handles the screen-level shortcuts, passing everything through while the filter
+// input has the focus.
+func (widget *ResourceExplorerGrid) handleKey(event *tcell.EventKey) *tcell.EventKey {
+	if _, isInput := widget.app.GetFocus().(*tview.InputField); isInput {
+		return event
+	}
+
+	return widget.shortcuts.Capture(event)
+}
+
+// keyBindings implements keyBindingsProvider.
+func (widget *ResourceExplorerGrid) keyBindings() []components.KeyBinding {
+	return widget.shortcuts.Bindings()
+}
+
+// initShortcuts declares the screen-level shortcuts, for both the key handling and the help popup.
+func (widget *ResourceExplorerGrid) initShortcuts() {
+	atLevel := func(level int) func() bool {
+		return func() bool { return widget.level == level }
+	}
+
+	widget.shortcuts = components.Shortcuts{
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEnter)},
+			Description: "list the resources of the selected type",
+			When:        atLevel(0),
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('/')},
+			Description: "filter the resource types",
+			When:        atLevel(0),
+			Run:         widget.activateFilter,
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEnter)},
+			Description: "view the selected resource as YAML",
+			When:        atLevel(1),
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back to the resource types",
+			When:        atLevel(1),
+			Run:         widget.goBack,
+		},
+		{
+			Keys:        []components.Key{components.RuneKey('j'), components.RuneKey('k')},
+			Description: "scroll the YAML",
+			When:        atLevel(2),
+		},
+		{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyEscape)},
+			Description: "go back to the resource list",
+			When:        atLevel(2),
+			Run:         widget.goBack,
+		},
+	}
 }
 
 // goBack returns to the previous navigation level.

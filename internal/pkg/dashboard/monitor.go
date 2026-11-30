@@ -5,6 +5,7 @@
 package dashboard
 
 import (
+	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
 	"github.com/siderolabs/talos/internal/pkg/dashboard/apidata"
@@ -92,6 +93,19 @@ func (widget *MonitorGrid) OnAPIDataChange(node string, data *apidata.Data) {
 	for _, dataWidget := range widget.apiDataListeners {
 		dataWidget.OnAPIDataChange(node, data)
 	}
+}
+
+// keyBindings implements keyBindingsProvider. The keys are handled by the process tview.Table
+// itself, so they are only documented here.
+func (widget *MonitorGrid) keyBindings() []components.KeyBinding {
+	return components.Shortcuts{
+		{Keys: []components.Key{components.RuneKey('j'), components.CodeKey(tcell.KeyDown)}, Description: "select the next process"},
+		{Keys: []components.Key{components.RuneKey('k'), components.CodeKey(tcell.KeyUp)}, Description: "select the previous process"},
+		{Keys: []components.Key{components.CodeKey(tcell.KeyCtrlF)}, Description: "scroll the process list one page down"},
+		{Keys: []components.Key{components.CodeKey(tcell.KeyCtrlB)}, Description: "scroll the process list one page up"},
+		{Keys: []components.Key{components.RuneKey('g')}, Description: "jump to the top"},
+		{Keys: []components.Key{components.RuneKey('G')}, Description: "jump to the bottom"},
+	}.Bindings()
 }
 
 // OnScreenSelect implements the screenSelectListener interface.

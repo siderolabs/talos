@@ -43,7 +43,7 @@ func NewLogViewer(app *tview.Application) *LogViewer {
 		Grid:   *tview.NewGrid(),
 		app:    app,
 		logs:   *tview.NewTextView(),
-		line:   NewHorizontalLine("Logs (/: filter)"),
+		line:   NewHorizontalLine("Logs"),
 		follow: true,
 	}
 
@@ -52,30 +52,7 @@ func NewLogViewer(app *tview.Application) *LogViewer {
 		SetMaxLines(maxLogLines).
 		SetText(noData).
 		SetBorderPadding(0, 0, 1, 1).
-		SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-			_, _, _, pageSize := widget.logs.GetInnerRect()
-			lineOffset, columnOffset := widget.logs.GetScrollOffset()
-
-			//nolint:exhaustive
-			switch event.Key() {
-			case tcell.KeyCtrlD:
-				widget.logs.ScrollTo(lineOffset+(pageSize/2), columnOffset)
-
-				return nil
-			case tcell.KeyCtrlU:
-				widget.logs.ScrollTo(lineOffset-(pageSize/2), columnOffset)
-
-				return nil
-			}
-
-			if event.Rune() == '/' {
-				widget.activateSearch()
-
-				return nil
-			}
-
-			return event
-		})
+		SetInputCapture(widget.Shortcuts().Capture)
 
 	widget.filterInput = tview.NewInputField()
 	widget.filterInput.SetLabel("filter: ")
@@ -95,6 +72,37 @@ func NewLogViewer(app *tview.Application) *LogViewer {
 	widget.AddItem(&widget.logs, 1, 0, 1, 1, 0, 0, true)
 
 	return widget
+}
+
+// Shortcuts lists the keys of the log view. The scrolling keys other than <C-d>/<C-u> are
+// handled by the underlying tview.TextView and only documented here.
+func (widget *LogViewer) Shortcuts() Shortcuts {
+	scrollHalfPage := func(direction int) func() {
+		return func() {
+			_, _, _, pageSize := widget.logs.GetInnerRect()
+			lineOffset, columnOffset := widget.logs.GetScrollOffset()
+
+			widget.logs.ScrollTo(lineOffset+direction*(pageSize/2), columnOffset)
+		}
+	}
+
+	return Shortcuts{
+		{Keys: []Key{RuneKey('j'), CodeKey(tcell.KeyDown)}, Description: "scroll the logs down"},
+		{Keys: []Key{RuneKey('k'), CodeKey(tcell.KeyUp)}, Description: "scroll the logs up"},
+		{Keys: []Key{CodeKey(tcell.KeyCtrlD)}, Description: "scroll the logs half a page down", Run: scrollHalfPage(1)},
+		{Keys: []Key{CodeKey(tcell.KeyCtrlU)}, Description: "scroll the logs half a page up", Run: scrollHalfPage(-1)},
+		{Keys: []Key{CodeKey(tcell.KeyCtrlF)}, Description: "scroll the logs one page down"},
+		{Keys: []Key{CodeKey(tcell.KeyCtrlB)}, Description: "scroll the logs one page up"},
+		{Keys: []Key{RuneKey('/')}, Description: "filter the logs", Run: widget.activateSearch},
+	}
+}
+
+// ContainsFocus reports whether the application focus is on the log view or its filter input.
+// Unlike HasFocus, it does not depend on the last draw having laid the items out.
+func (widget *LogViewer) ContainsFocus() bool {
+	focused := widget.app.GetFocus()
+
+	return focused == &widget.logs || focused == widget.filterInput
 }
 
 // SetLabel sets the label rendered on the widget's horizontal line.

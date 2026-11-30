@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rivo/tview"
+	"github.com/stretchr/testify/assert"
 )
 
 // TestFormatLogEntry covers the two responsibilities of formatLogEntry: deciding
@@ -340,4 +341,19 @@ func TestLowerWithOffsets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLogViewerContainsFocus(t *testing.T) {
+	app := tview.NewApplication()
+	widget := NewLogViewer(app)
+	other := tview.NewBox()
+
+	app.SetFocus(other)
+	assert.False(t, widget.ContainsFocus())
+
+	app.SetFocus(&widget.logs)
+	assert.True(t, widget.ContainsFocus())
+
+	widget.activateSearch()
+	assert.True(t, widget.ContainsFocus())
 }

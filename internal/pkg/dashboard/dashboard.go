@@ -129,9 +129,16 @@ type Dashboard struct {
 
 	pages *tview.Pages
 
+	shortcuts     components.Shortcuts
+	helpOverlay   *helpOverlay
+	helpPrevFocus tview.Primitive
+	allowExitKeys bool
+
 	selectedScreenConfig *screenConfig
 	screenConfigs        []screenConfig
 	footer               *components.Footer
+	topBar               *tview.Flex
+	indicators           *components.Indicators
 
 	data *apidata.Data
 
@@ -155,24 +162,36 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 	nodes := getSortedNodeAliases(options.nodes)
 
 	dashboard := &Dashboard{
-		cli:      cli,
-		interval: options.interval,
-		app:      tview.NewApplication(),
-		nodeSet:  make(map[string]struct{}),
-		nodes:    nodes,
+		cli:           cli,
+		interval:      options.interval,
+		app:           tview.NewApplication(),
+		nodeSet:       make(map[string]struct{}),
+		nodes:         nodes,
+		allowExitKeys: options.allowExitKeys,
+		helpOverlay:   newHelpOverlay(),
 	}
 
 	dashboard.mainGrid = tview.NewGrid().
 		SetRows(1, 0, 1).
 		SetColumns(0)
 
-	dashboard.pages = tview.NewPages().AddPage(pageMain, dashboard.mainGrid, true, true)
+	dashboard.pages = tview.NewPages().
+		AddPage(pageMain, dashboard.mainGrid, true, true).
+		AddPage(pageHelp, dashboard.helpOverlay, true, false)
 
 	dashboard.app.EnableMouse(true)
 	dashboard.app.SetRoot(dashboard.pages, true).SetFocus(dashboard.pages)
 
 	header := components.NewHeader()
-	dashboard.mainGrid.AddItem(header, 0, 0, 1, 1, 0, 0, false)
+
+	dashboard.indicators = components.NewIndicators()
+	dashboard.indicators.HelpClick = dashboard.showHelp
+
+	dashboard.topBar = tview.NewFlex().
+		AddItem(header, 0, 1, false).
+		AddItem(dashboard.indicators, dashboard.indicators.Width(), 0, false)
+
+	dashboard.mainGrid.AddItem(dashboard.topBar, 0, 0, 1, 1, 0, 0, false)
 
 	if err := dashboard.initScreenConfigs(ctx, options.screens); err != nil {
 		return nil, err
@@ -180,10 +199,6 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 
 	screenKeyToName := xslices.ToMap(dashboard.screenConfigs, func(t screenConfig) (string, string) {
 		return t.screenKey, string(t.screen)
-	})
-
-	screenConfigByKeyCode := xslices.ToMap(dashboard.screenConfigs, func(config screenConfig) (tcell.Key, screenConfig) {
-		return config.keyCode, config
 	})
 
 	dashboard.footer = components.NewFooter(screenKeyToName, nodes)
@@ -207,41 +222,14 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 		dashboard.selectScreen(Screen(screenName))
 	}
 
+	dashboard.initShortcuts()
+
 	dashboard.app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		config, screenOk := screenConfigByKeyCode[event.Key()]
-
-		allowNodeNavigation := dashboard.selectedScreenConfig != nil && dashboard.selectedScreenConfig.allowNodeNavigation
-
-		// When a text input field has focus, pass all printable-character keys
-		// and navigation keys through so the field can consume them. Only global
-		// shortcuts (Ctrl+Z, Ctrl+C, function-key screen switches) remain active.
-		_, focusedIsInput := dashboard.app.GetFocus().(*tview.InputField)
-
-		switch {
-		case screenOk:
-			dashboard.selectScreen(config.screen)
-
-			return nil
-		case !focusedIsInput && allowNodeNavigation && (event.Key() == tcell.KeyLeft || event.Rune() == 'h'):
-			dashboard.selectNodeByIndex(dashboard.selectedNodeIndex - 1)
-
-			return nil
-		case !focusedIsInput && allowNodeNavigation && (event.Key() == tcell.KeyRight || event.Rune() == 'l'):
-			dashboard.selectNodeByIndex(dashboard.selectedNodeIndex + 1)
-
-			return nil
-		case !focusedIsInput && options.allowExitKeys && (event.Key() == tcell.KeyCtrlC || event.Rune() == 'q'):
-			dashboard.app.Stop()
-
-			return nil
-		case event.Key() == tcell.KeyCtrlZ:
-			dashboard.paused = !dashboard.paused
-			dashboard.footer.SetPaused(dashboard.paused)
-
-			return nil
+		if dashboard.helpVisible() {
+			return dashboard.handleHelpKey(event)
 		}
 
-		return event
+		return dashboard.shortcuts.Capture(event)
 	})
 
 	dashboard.mainGrid.AddItem(dashboard.footer, 2, 0, 1, 1, 0, 0, false)
@@ -303,6 +291,67 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 	dashboard.logDataSource = logdata.NewSource(cli, nodes)
 
 	return dashboard, nil
+}
+
+// initShortcuts declares the global shortcuts. Apart from the screen switches and <C-z>, they are
+// disabled while a text input has the focus.
+func (d *Dashboard) initShortcuts() {
+	notInInput := func() bool {
+		_, isInput := d.app.GetFocus().(*tview.InputField)
+
+		return !isInput
+	}
+
+	nodeNavigation := func() bool {
+		return notInInput() && d.selectedScreenConfig != nil && d.selectedScreenConfig.allowNodeNavigation
+	}
+
+	d.shortcuts = make(components.Shortcuts, 0, len(d.screenConfigs)+5)
+
+	for _, config := range d.screenConfigs {
+		d.shortcuts = append(d.shortcuts, components.Shortcut{
+			Keys:        []components.Key{components.CodeKey(config.keyCode)},
+			Description: fmt.Sprintf("show the %s screen", config.screen),
+			Run:         func() { d.selectScreen(config.screen) },
+		})
+	}
+
+	d.shortcuts = append(
+		d.shortcuts,
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('?')},
+			Description: "show or hide this help",
+			When:        notInInput,
+			Run:         d.showHelp,
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('h'), components.CodeKey(tcell.KeyLeft)},
+			Description: "switch one node to the left",
+			When:        nodeNavigation,
+			Run:         func() { d.selectNodeByIndex(d.selectedNodeIndex - 1) },
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('l'), components.CodeKey(tcell.KeyRight)},
+			Description: "switch one node to the right",
+			When:        nodeNavigation,
+			Run:         func() { d.selectNodeByIndex(d.selectedNodeIndex + 1) },
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.CodeKey(tcell.KeyCtrlZ)},
+			Description: "pause or resume updates",
+			Run: func() {
+				d.paused = !d.paused
+				d.indicators.SetPaused(d.paused)
+				d.topBar.ResizeItem(d.indicators, d.indicators.Width(), 0)
+			},
+		},
+		components.Shortcut{
+			Keys:        []components.Key{components.RuneKey('q'), components.CodeKey(tcell.KeyCtrlC)},
+			Description: "quit",
+			When:        func() bool { return d.allowExitKeys && notInInput() },
+			Run:         d.app.Stop,
+		},
+	)
 }
 
 // newScreenPrimitive builds the primitive implementing the given screen, or nil when the screen is
