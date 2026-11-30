@@ -8,7 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
@@ -27,7 +30,11 @@ import (
 )
 
 // DiscoveryController provides a filesystem/partition discovery for blockdevices.
-type DiscoveryController struct{}
+type DiscoveryController struct {
+	// mismatchedPartitions holds the partition devices which were found not to match the partition
+	// table on disk, so that the mismatch is logged once rather than on every rescan.
+	mismatchedPartitions map[string]struct{}
+}
 
 // Name implements controller.Controller interface.
 func (ctrl *DiscoveryController) Name() string {
@@ -78,6 +85,8 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 
 	// nextRescan holds the pool of devices to be rescanned in the next batch.
 	nextRescan := map[string]int{}
+
+	ctrl.mismatchedPartitions = map[string]struct{}{}
 
 	rescanTicker := time.NewTicker(100 * time.Millisecond)
 	defer rescanTicker.Stop()
@@ -245,7 +254,7 @@ type (
 	// errProbeFailure is a device which could not be probed.
 	errProbeFailure struct{}
 	// errPartitionPending is a device whose partition table names a partition the kernel has not
-	// published a device for yet.
+	// published a matching device for yet.
 	errPartitionPending struct{}
 )
 
@@ -387,6 +396,14 @@ func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.R
 			continue
 		}
 
+		// publishing the partition with the device of another one would let it be formatted over
+		// the data of the other one, so it waits for the kernel to agree with the table on disk
+		if !ctrl.checkPartitionDevice(logger, partID, partDevicePath, nested) {
+			pendingPartitions = append(pendingPartitions, nested.PartitionIndex)
+
+			continue
+		}
+
 		if err = ctrl.writeNestedVolume(ctx, r, partID, filepath.Join("/dev", partID), partDevicePath, id, devPath, info, nested); err != nil {
 			return err
 		}
@@ -395,9 +412,9 @@ func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.R
 	}
 
 	if len(pendingPartitions) > 0 {
-		logger.Debug("partition devices have not appeared yet", zap.Uints("partitions", pendingPartitions))
+		logger.Debug("partition devices have not appeared yet or do not match the partition table", zap.Uints("partitions", pendingPartitions))
 
-		return xerrors.NewTaggedf[errPartitionPending]("partitions %v of blockdevice %s have no device yet", pendingPartitions, devPath)
+		return xerrors.NewTaggedf[errPartitionPending]("partitions %v of blockdevice %s have no matching device yet", pendingPartitions, devPath)
 	}
 
 	return nil
@@ -484,4 +501,61 @@ func (ctrl *DiscoveryController) fillDiscoveredVolumeFromInfo(dv *block.Discover
 	dv.TypedSpec().BlockSize = info.BlockSize
 	dv.TypedSpec().FilesystemBlockSize = info.FilesystemBlockSize
 	dv.TypedSpec().ProbedSize = info.ProbedSize
+}
+
+// checkPartitionDevice reports whether the partition device matches the partition in the table on disk,
+// and logs a mismatch once.
+func (ctrl *DiscoveryController) checkPartitionDevice(logger *zap.Logger, partID, partDevicePath string, nested blkid.NestedProbeResult) bool {
+	if kernelPartitionMatches(partDevicePath, nested) {
+		delete(ctrl.mismatchedPartitions, partID)
+
+		return true
+	}
+
+	if _, logged := ctrl.mismatchedPartitions[partID]; !logged {
+		ctrl.mismatchedPartitions[partID] = struct{}{}
+
+		logger.Warn("partition device does not match the partition table on disk, waiting for the kernel to re-read the partition table (or a reboot)",
+			zap.Uint("partition", nested.PartitionIndex),
+			zap.String("partition_device", partID),
+		)
+	}
+
+	return false
+}
+
+// kernelPartitionMatches reports whether the kernel partition at the sysfs path covers the same
+// bytes as the partition in the table on disk.
+//
+// The two disagree when the table on disk was rewritten, but the kernel failed to pick up the new
+// layout (e.g. a partition in use could not be moved), and they stay apart until the kernel reads
+// the table again: the partition device with the same number is then another partition.
+func kernelPartitionMatches(sysfsPath string, nested blkid.NestedProbeResult) bool {
+	start, err := os.ReadFile(filepath.Join(sysfsPath, "start"))
+	if errors.Is(err, os.ErrNotExist) {
+		// a device-mapper partition map has no start, and it is laid from the table on disk
+		return true
+	}
+
+	if err != nil {
+		return false
+	}
+
+	size, err := os.ReadFile(filepath.Join(sysfsPath, "size"))
+	if err != nil {
+		return false
+	}
+
+	// sysfs reports both in 512-byte sectors, whatever the sector size of the device
+	startSectors, err := strconv.ParseUint(strings.TrimSpace(string(start)), 10, 64)
+	if err != nil {
+		return false
+	}
+
+	sizeSectors, err := strconv.ParseUint(strings.TrimSpace(string(size)), 10, 64)
+	if err != nil {
+		return false
+	}
+
+	return startSectors*512 == nested.PartitionOffset && sizeSectors*512 == nested.PartitionSize
 }
