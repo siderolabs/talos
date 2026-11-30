@@ -30,6 +30,13 @@ const MaintenanceServiceConfigID resource.ID = "maintenance"
 type MaintenanceServiceConfigSpec struct {
 	ListenAddress      string       `yaml:"listenAddress" protobuf:"1"`
 	ReachableAddresses []netip.Addr `yaml:"reachableAddresses" protobuf:"2"`
+
+	// SideroLinkInterface is the name of the SideroLink interface the service is bound to.
+	//
+	// If set, the service accepts connections only via this interface.
+	SideroLinkInterface string `yaml:"sideroLinkInterface,omitempty" protobuf:"3"`
+	// SideroLinkInterfaceIndex is the index of the SideroLink interface.
+	SideroLinkInterfaceIndex uint32 `yaml:"sideroLinkInterfaceIndex,omitempty" protobuf:"4"`
 }
 
 // NewMaintenanceServiceConfig initializes a MaintenanceConfig resource.

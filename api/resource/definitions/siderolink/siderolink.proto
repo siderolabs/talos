@@ -16,6 +16,16 @@ message ConfigSpec {
   bool tunnel = 5;
 }
 
+// ProvisionStatusSpec describes the result of the SideroLink provisioning.
+message ProvisionStatusSpec {
+  // LinkName is the name of the SideroLink interface.
+  string link_name = 1;
+  // NodeAddress is the address of the node on the SideroLink interface.
+  common.NetIPPrefix node_address = 2;
+  // GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used.
+  bool grpc_tunnel = 3;
+}
+
 // StatusSpec describes Siderolink status.
 message StatusSpec {
   // Host is the Siderolink target host.
@@ -26,6 +36,8 @@ message StatusSpec {
   string link_name = 3;
   // GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used.
   bool grpc_tunnel = 4;
+  // NodeAddress is the address of the node on the SideroLink interface.
+  common.NetIPPrefix node_address = 5;
 }
 
 // TunnelSpec describes Siderolink GRPC Tunnel configuration.

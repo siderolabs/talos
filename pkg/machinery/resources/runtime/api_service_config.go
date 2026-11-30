@@ -31,6 +31,18 @@ type APIServiceConfigSpec struct {
 	NodeRoutingDisabled     bool `yaml:"nodeRoutingDisabled" protobuf:"2"`
 	ReadonlyRoleMode        bool `yaml:"readonlyRoleMode" protobuf:"3"`
 	SkipVerifyingClientCert bool `yaml:"skipVerifyingClientCert" protobuf:"4"`
+
+	// SideroLinkInterface is the name of the SideroLink interface the API is bound to.
+	//
+	// If set, the listener accepts connections only via this interface, and
+	// in the read-only role mode the Admin role is granted to all connections:
+	// SideroLink (WireGuard) authenticates every peer on this interface.
+	SideroLinkInterface string `yaml:"sideroLinkInterface,omitempty" protobuf:"5"`
+	// SideroLinkInterfaceIndex is the index of the SideroLink interface.
+	//
+	// The listener is bound by the index, so if the interface is re-created,
+	// the index changes and the API is restarted.
+	SideroLinkInterfaceIndex uint32 `yaml:"sideroLinkInterfaceIndex,omitempty" protobuf:"6"`
 }
 
 // NewAPIServiceConfig initializes an APIServiceConfig resource.

@@ -155,6 +155,17 @@ func (suite *ManagerSuite) TestReconcile() {
 		rtestutils.WithNamespace(network.ConfigNamespaceName),
 	)
 
+	ctest.AssertResource(
+		suite,
+		siderolink.ProvisionStatusID,
+		func(r *siderolink.ProvisionStatus, asrt *assert.Assertions) {
+			asrt.Equal(constants.SideroLinkName, r.TypedSpec().LinkName)
+			asrt.Equal(nodeAddress, r.TypedSpec().NodeAddress)
+			asrt.False(r.TypedSpec().GRPCTunnel)
+		},
+		rtestutils.WithNamespace(config.NamespaceName),
+	)
+
 	// remove config
 	configPtr := siderolink.NewConfig(config.NamespaceName, siderolink.ConfigID).Metadata()
 	destroyErr := suite.State().Destroy(suite.Ctx(), configPtr,
@@ -171,6 +182,12 @@ func (suite *ManagerSuite) TestReconcile() {
 		suite,
 		network.LayeredID(network.ConfigOperator, network.AddressID(constants.SideroLinkName, nodeAddress)),
 		rtestutils.WithNamespace(network.ConfigNamespaceName),
+	)
+
+	ctest.AssertNoResource[*siderolink.ProvisionStatus](
+		suite,
+		siderolink.ProvisionStatusID,
+		rtestutils.WithNamespace(config.NamespaceName),
 	)
 }
 

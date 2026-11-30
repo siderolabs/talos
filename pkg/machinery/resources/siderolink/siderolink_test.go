@@ -25,6 +25,7 @@ func TestRegisterResource(t *testing.T) {
 
 	for _, resource := range []meta.ResourceWithRD{
 		&siderolink.Config{},
+		&siderolink.ProvisionStatus{},
 		&siderolink.Status{},
 		&siderolink.Tunnel{},
 	} {

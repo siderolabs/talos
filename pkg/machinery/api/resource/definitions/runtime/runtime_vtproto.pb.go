@@ -57,6 +57,18 @@ func (m *APIServiceConfigSpec) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.SideroLinkInterfaceIndex != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.SideroLinkInterfaceIndex))
+		i--
+		dAtA[i] = 0x30
+	}
+	if len(m.SideroLinkInterface) > 0 {
+		i -= len(m.SideroLinkInterface)
+		copy(dAtA[i:], m.SideroLinkInterface)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.SideroLinkInterface)))
+		i--
+		dAtA[i] = 0x2a
+	}
 	if m.SkipVerifyingClientCert {
 		i--
 		if m.SkipVerifyingClientCert {
@@ -1067,6 +1079,18 @@ func (m *MaintenanceServiceConfigSpec) MarshalToSizedBufferVT(dAtA []byte) (int,
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.SideroLinkInterfaceIndex != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.SideroLinkInterfaceIndex))
+		i--
+		dAtA[i] = 0x20
+	}
+	if len(m.SideroLinkInterface) > 0 {
+		i -= len(m.SideroLinkInterface)
+		copy(dAtA[i:], m.SideroLinkInterface)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.SideroLinkInterface)))
+		i--
+		dAtA[i] = 0x1a
+	}
 	if len(m.ReachableAddresses) > 0 {
 		for iNdEx := len(m.ReachableAddresses) - 1; iNdEx >= 0; iNdEx-- {
 			if vtmsg, ok := interface{}(m.ReachableAddresses[iNdEx]).(interface {
@@ -1975,6 +1999,13 @@ func (m *APIServiceConfigSpec) SizeVT() (n int) {
 	if m.SkipVerifyingClientCert {
 		n += 2
 	}
+	l = len(m.SideroLinkInterface)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.SideroLinkInterfaceIndex != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.SideroLinkInterfaceIndex))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -2359,6 +2390,13 @@ func (m *MaintenanceServiceConfigSpec) SizeVT() (n int) {
 			}
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	l = len(m.SideroLinkInterface)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.SideroLinkInterfaceIndex != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.SideroLinkInterfaceIndex))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -2827,6 +2865,57 @@ func (m *APIServiceConfigSpec) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.SkipVerifyingClientCert = bool(v != 0)
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SideroLinkInterface", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.SideroLinkInterface = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SideroLinkInterfaceIndex", wireType)
+			}
+			m.SideroLinkInterfaceIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SideroLinkInterfaceIndex |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -5048,6 +5137,57 @@ func (m *MaintenanceServiceConfigSpec) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SideroLinkInterface", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.SideroLinkInterface = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SideroLinkInterfaceIndex", wireType)
+			}
+			m.SideroLinkInterfaceIndex = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SideroLinkInterfaceIndex |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

@@ -5,6 +5,7 @@
 package siderolink_test
 
 import (
+	"net/netip"
 	"os"
 	"sync"
 	"testing"
@@ -63,7 +64,31 @@ func (suite *StatusSuite) TestStatus() {
 
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), siderolinkConfig))
 
+	// not provisioned yet
+	suite.assertStatus("siderolink.example.org", false)
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{siderolink.StatusID},
+		func(c *siderolink.Status, asrt *assert.Assertions) {
+			asrt.Empty(c.TypedSpec().LinkName)
+			asrt.False(c.TypedSpec().NodeAddress.IsValid())
+		})
+
+	provisionStatus := siderolink.NewProvisionStatus()
+	provisionStatus.TypedSpec().LinkName = "siderolinktun"
+	provisionStatus.TypedSpec().NodeAddress = netip.MustParsePrefix("fdae:41e4:649b:9303:2a07:9c7:5b08:aef7/64")
+	provisionStatus.TypedSpec().GRPCTunnel = true
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), provisionStatus))
+
 	suite.assertStatus("siderolink.example.org", true)
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{siderolink.StatusID},
+		func(c *siderolink.Status, asrt *assert.Assertions) {
+			asrt.Equal("siderolinktun", c.TypedSpec().LinkName)
+			asrt.Equal(netip.MustParsePrefix("fdae:41e4:649b:9303:2a07:9c7:5b08:aef7/64"), c.TypedSpec().NodeAddress)
+			asrt.True(c.TypedSpec().GRPCTunnel)
+		})
+
+	suite.Assert().Equal("siderolinktun", wgClient.lastDeviceName())
 
 	// disconnect the peer
 
@@ -109,8 +134,16 @@ func (suite *StatusSuite) assertStatus(endpoint string, connected bool) {
 }
 
 type mockWgClient struct {
-	mu     sync.Mutex
-	device *wgtypes.Device
+	mu         sync.Mutex
+	device     *wgtypes.Device
+	deviceName string
+}
+
+func (m *mockWgClient) lastDeviceName() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.deviceName
 }
 
 func (m *mockWgClient) setDevice(device *wgtypes.Device) {
@@ -120,9 +153,11 @@ func (m *mockWgClient) setDevice(device *wgtypes.Device) {
 	m.device = device
 }
 
-func (m *mockWgClient) Device(string) (*wgtypes.Device, error) {
+func (m *mockWgClient) Device(name string) (*wgtypes.Device, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	m.deviceName = name
 
 	if m.device == nil {
 		return nil, os.ErrNotExist

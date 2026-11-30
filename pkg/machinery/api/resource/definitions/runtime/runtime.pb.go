@@ -33,8 +33,19 @@ type APIServiceConfigSpec struct {
 	NodeRoutingDisabled     bool                   `protobuf:"varint,2,opt,name=node_routing_disabled,json=nodeRoutingDisabled,proto3" json:"node_routing_disabled,omitempty"`
 	ReadonlyRoleMode        bool                   `protobuf:"varint,3,opt,name=readonly_role_mode,json=readonlyRoleMode,proto3" json:"readonly_role_mode,omitempty"`
 	SkipVerifyingClientCert bool                   `protobuf:"varint,4,opt,name=skip_verifying_client_cert,json=skipVerifyingClientCert,proto3" json:"skip_verifying_client_cert,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// SideroLinkInterface is the name of the SideroLink interface the API is bound to.
+	//
+	// If set, the listener accepts connections only via this interface, and
+	// in the read-only role mode the Admin role is granted to all connections:
+	// SideroLink (WireGuard) authenticates every peer on this interface.
+	SideroLinkInterface string `protobuf:"bytes,5,opt,name=sidero_link_interface,json=sideroLinkInterface,proto3" json:"sidero_link_interface,omitempty"`
+	// SideroLinkInterfaceIndex is the index of the SideroLink interface.
+	//
+	// The listener is bound by the index, so if the interface is re-created,
+	// the index changes and the API is restarted.
+	SideroLinkInterfaceIndex uint32 `protobuf:"varint,6,opt,name=sidero_link_interface_index,json=sideroLinkInterfaceIndex,proto3" json:"sidero_link_interface_index,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *APIServiceConfigSpec) Reset() {
@@ -93,6 +104,20 @@ func (x *APIServiceConfigSpec) GetSkipVerifyingClientCert() bool {
 		return x.SkipVerifyingClientCert
 	}
 	return false
+}
+
+func (x *APIServiceConfigSpec) GetSideroLinkInterface() string {
+	if x != nil {
+		return x.SideroLinkInterface
+	}
+	return ""
+}
+
+func (x *APIServiceConfigSpec) GetSideroLinkInterfaceIndex() uint32 {
+	if x != nil {
+		return x.SideroLinkInterfaceIndex
+	}
+	return 0
 }
 
 // BootIDSpec presents the kernel boot ID (contents of /proc/sys/kernel/random/boot_id).
@@ -1128,8 +1153,14 @@ type MaintenanceServiceConfigSpec struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ListenAddress      string                 `protobuf:"bytes,1,opt,name=listen_address,json=listenAddress,proto3" json:"listen_address,omitempty"`
 	ReachableAddresses []*common.NetIP        `protobuf:"bytes,2,rep,name=reachable_addresses,json=reachableAddresses,proto3" json:"reachable_addresses,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// SideroLinkInterface is the name of the SideroLink interface the service is bound to.
+	//
+	// If set, the service accepts connections only via this interface.
+	SideroLinkInterface string `protobuf:"bytes,3,opt,name=sidero_link_interface,json=sideroLinkInterface,proto3" json:"sidero_link_interface,omitempty"`
+	// SideroLinkInterfaceIndex is the index of the SideroLink interface.
+	SideroLinkInterfaceIndex uint32 `protobuf:"varint,4,opt,name=sidero_link_interface_index,json=sideroLinkInterfaceIndex,proto3" json:"sidero_link_interface_index,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *MaintenanceServiceConfigSpec) Reset() {
@@ -1174,6 +1205,20 @@ func (x *MaintenanceServiceConfigSpec) GetReachableAddresses() []*common.NetIP {
 		return x.ReachableAddresses
 	}
 	return nil
+}
+
+func (x *MaintenanceServiceConfigSpec) GetSideroLinkInterface() string {
+	if x != nil {
+		return x.SideroLinkInterface
+	}
+	return ""
+}
+
+func (x *MaintenanceServiceConfigSpec) GetSideroLinkInterfaceIndex() uint32 {
+	if x != nil {
+		return x.SideroLinkInterfaceIndex
+	}
+	return 0
 }
 
 // MetaKeySpec describes status of the defined sysctls.
@@ -2100,12 +2145,14 @@ var File_resource_definitions_runtime_runtime_proto protoreflect.FileDescriptor
 
 const file_resource_definitions_runtime_runtime_proto_rawDesc = "" +
 	"\n" +
-	"*resource/definitions/runtime/runtime.proto\x12\"talos.resource.definitions.runtime\x1a\x13common/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a&resource/definitions/enums/enums.proto\"\xdc\x01\n" +
+	"*resource/definitions/runtime/runtime.proto\x12\"talos.resource.definitions.runtime\x1a\x13common/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a&resource/definitions/enums/enums.proto\"\xcf\x02\n" +
 	"\x14APIServiceConfigSpec\x12%\n" +
 	"\x0elisten_address\x18\x01 \x01(\tR\rlistenAddress\x122\n" +
 	"\x15node_routing_disabled\x18\x02 \x01(\bR\x13nodeRoutingDisabled\x12,\n" +
 	"\x12readonly_role_mode\x18\x03 \x01(\bR\x10readonlyRoleMode\x12;\n" +
-	"\x1askip_verifying_client_cert\x18\x04 \x01(\bR\x17skipVerifyingClientCert\"%\n" +
+	"\x1askip_verifying_client_cert\x18\x04 \x01(\bR\x17skipVerifyingClientCert\x122\n" +
+	"\x15sidero_link_interface\x18\x05 \x01(\tR\x13sideroLinkInterface\x12=\n" +
+	"\x1bsidero_link_interface_index\x18\x06 \x01(\rR\x18sideroLinkInterfaceIndex\"%\n" +
 	"\n" +
 	"BootIDSpec\x12\x17\n" +
 	"\aboot_id\x18\x01 \x01(\tR\x06bootId\"4\n" +
@@ -2167,10 +2214,12 @@ const file_resource_definitions_runtime_runtime_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\v27.talos.resource.definitions.runtime.MachineStatusStatusR\x06status\"\x8a\x01\n" +
 	"\x13MachineStatusStatus\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12]\n" +
-	"\x10unmet_conditions\x18\x02 \x03(\v22.talos.resource.definitions.runtime.UnmetConditionR\x0funmetConditions\"\x85\x01\n" +
+	"\x10unmet_conditions\x18\x02 \x03(\v22.talos.resource.definitions.runtime.UnmetConditionR\x0funmetConditions\"\xf8\x01\n" +
 	"\x1cMaintenanceServiceConfigSpec\x12%\n" +
 	"\x0elisten_address\x18\x01 \x01(\tR\rlistenAddress\x12>\n" +
-	"\x13reachable_addresses\x18\x02 \x03(\v2\r.common.NetIPR\x12reachableAddresses\"#\n" +
+	"\x13reachable_addresses\x18\x02 \x03(\v2\r.common.NetIPR\x12reachableAddresses\x122\n" +
+	"\x15sidero_link_interface\x18\x03 \x01(\tR\x13sideroLinkInterface\x12=\n" +
+	"\x1bsidero_link_interface_index\x18\x04 \x01(\rR\x18sideroLinkInterfaceIndex\"#\n" +
 	"\vMetaKeySpec\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"$\n" +
 	"\x0eMetaLoadedSpec\x12\x12\n" +

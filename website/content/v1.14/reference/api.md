@@ -670,6 +670,7 @@ description: Talos gRPC API reference.
   
 - [resource/definitions/siderolink/siderolink.proto](#resource/definitions/siderolink/siderolink.proto)
     - [ConfigSpec](#talos.resource.definitions.siderolink.ConfigSpec)
+    - [ProvisionStatusSpec](#talos.resource.definitions.siderolink.ProvisionStatusSpec)
     - [StatusSpec](#talos.resource.definitions.siderolink.StatusSpec)
     - [TunnelSpec](#talos.resource.definitions.siderolink.TunnelSpec)
   
@@ -9309,6 +9310,8 @@ APIServiceConfigSpec describes configuration for Talos API service (apid).
 | node_routing_disabled | [bool](#bool) |  |  |
 | readonly_role_mode | [bool](#bool) |  |  |
 | skip_verifying_client_cert | [bool](#bool) |  |  |
+| sidero_link_interface | [string](#string) |  | SideroLinkInterface is the name of the SideroLink interface the API is bound to.<br><br>If set, the listener accepts connections only via this interface, and in the read-only role mode the Admin role is granted to all connections: SideroLink (WireGuard) authenticates every peer on this interface. |
+| sidero_link_interface_index | [uint32](#uint32) |  | SideroLinkInterfaceIndex is the index of the SideroLink interface.<br><br>The listener is bound by the index, so if the interface is re-created, the index changes and the API is restarted. |
 
 
 
@@ -9612,6 +9615,8 @@ MaintenanceServiceConfigSpec describes configuration for maintenance service API
 | ----- | ---- | ----- | ----------- |
 | listen_address | [string](#string) |  |  |
 | reachable_addresses | [common.NetIP](#common.NetIP) | repeated |  |
+| sidero_link_interface | [string](#string) |  | SideroLinkInterface is the name of the SideroLink interface the service is bound to.<br><br>If set, the service accepts connections only via this interface. |
+| sidero_link_interface_index | [uint32](#uint32) |  | SideroLinkInterfaceIndex is the index of the SideroLink interface. |
 
 
 
@@ -11831,6 +11836,23 @@ ConfigSpec describes Siderolink configuration.
 
 
 
+<a name="talos.resource.definitions.siderolink.ProvisionStatusSpec"></a>
+
+### ProvisionStatusSpec
+ProvisionStatusSpec describes the result of the SideroLink provisioning.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| link_name | [string](#string) |  | LinkName is the name of the SideroLink interface. |
+| node_address | [common.NetIPPrefix](#common.NetIPPrefix) |  | NodeAddress is the address of the node on the SideroLink interface. |
+| grpc_tunnel | [bool](#bool) |  | GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used. |
+
+
+
+
+
+
 <a name="talos.resource.definitions.siderolink.StatusSpec"></a>
 
 ### StatusSpec
@@ -11843,6 +11865,7 @@ StatusSpec describes Siderolink status.
 | connected | [bool](#bool) |  | Connected is the status of the Siderolink GRPC connection. |
 | link_name | [string](#string) |  | LinkName is the name of the interface used for the Siderolink tunnel. |
 | grpc_tunnel | [bool](#bool) |  | GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used. |
+| node_address | [common.NetIPPrefix](#common.NetIPPrefix) |  | NodeAddress is the address of the node on the SideroLink interface. |
 
 
 

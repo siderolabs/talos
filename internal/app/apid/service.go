@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"regexp"
 	"slices"
 	"time"
@@ -23,6 +22,7 @@ import (
 
 	apidbackend "github.com/siderolabs/talos/internal/app/apid/pkg/backend"
 	"github.com/siderolabs/talos/internal/app/apid/pkg/director"
+	"github.com/siderolabs/talos/internal/app/apid/pkg/listener"
 	"github.com/siderolabs/talos/internal/app/apid/pkg/provider"
 	"github.com/siderolabs/talos/pkg/grpc/factory"
 	"github.com/siderolabs/talos/pkg/grpc/middleware/authz"
@@ -33,11 +33,13 @@ import (
 
 func runService(ctx context.Context, resources state.State, config *runtime.APIServiceConfig) error {
 	log.Printf(
-		"starting apid with config: listen address %s, skip client cert verify %v, node routing disabled %v, readonly role mode %v",
+		"starting apid with config: listen address %s, skip client cert verify %v, node routing disabled %v, readonly role mode %v, siderolink interface %q (index %d)",
 		config.TypedSpec().ListenAddress,
 		config.TypedSpec().SkipVerifyingClientCert,
 		config.TypedSpec().NodeRoutingDisabled,
 		config.TypedSpec().ReadonlyRoleMode,
+		config.TypedSpec().SideroLinkInterface,
+		config.TypedSpec().SideroLinkInterfaceIndex,
 	)
 
 	tlsConfig, err := provider.NewTLSConfig(ctx, resources, config.TypedSpec().SkipVerifyingClientCert)
@@ -109,9 +111,9 @@ func runService(ctx context.Context, resources state.State, config *runtime.APIS
 	// register future pattern: method should have suffix "Stream"
 	router.RegisterStreamedRegex("Stream$")
 
-	networkListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", config.TypedSpec().ListenAddress)
+	networkListener, err := listener.Listen(ctx, config.TypedSpec().ListenAddress, config.TypedSpec().SideroLinkInterfaceIndex)
 	if err != nil {
-		return fmt.Errorf("error creating listner: %w", err)
+		return fmt.Errorf("error creating listener: %w", err)
 	}
 
 	networkServer := func() *grpc.Server {
@@ -121,7 +123,12 @@ func runService(ctx context.Context, resources state.State, config *runtime.APIS
 		}
 
 		if config.TypedSpec().ReadonlyRoleMode {
-			injector.Mode = authz.ReadOnlyWithAdminOnSiderolink
+			injector.Mode = authz.ReadOnly
+
+			// the listener is bound to the SideroLink interface, so every connection comes via SideroLink
+			if config.TypedSpec().SideroLinkInterfaceIndex != 0 {
+				injector.Mode = authz.SideroLinkAdmin
+			}
 		}
 
 		return factory.NewServer(
