@@ -14,6 +14,10 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hardware"
@@ -61,6 +65,7 @@ type PCRStatusSuite struct {
 	ctest.DefaultSuite
 
 	extender *mockPCRExtender
+	warnings *observer.ObservedLogs
 }
 
 func TestPCRStatusSuite(t *testing.T) {
@@ -71,13 +76,28 @@ func TestPCRStatusSuite(t *testing.T) {
 	})
 }
 
+// SetupTest captures warnings logged by the controller.
+func (suite *PCRStatusSuite) SetupTest() {
+	core, warnings := observer.New(zapcore.WarnLevel)
+
+	suite.warnings = warnings
+	suite.Logger = zap.New(zapcore.NewTee(zaptest.NewLogger(suite.T()).Core(), core))
+
+	suite.DefaultSuite.SetupTest()
+}
+
 // startController registers the controller with a fresh mock extender.
 func (suite *PCRStatusSuite) startController(mode runtimetalos.Mode) {
+	suite.startControllerWithWarningInterval(mode, 0)
+}
+
+func (suite *PCRStatusSuite) startControllerWithWarningInterval(mode runtimetalos.Mode, warningInterval time.Duration) {
 	suite.extender = &mockPCRExtender{}
 
 	suite.Require().NoError(suite.Runtime().RegisterController(&hardware.PCRStatusController{
-		V1Alpha1Mode: mode,
-		TPMExtender:  suite.extender.Extend,
+		V1Alpha1Mode:        mode,
+		TPMExtender:         suite.extender.Extend,
+		LockWarningInterval: warningInterval,
 	}))
 }
 
@@ -89,7 +109,11 @@ func (suite *PCRStatusSuite) createVolumeStatus(id string, volumeType block.Volu
 	suite.Create(volumeStatus)
 }
 
-func (suite *PCRStatusSuite) updateVolumeStatusPhase(id string, phase block.VolumePhase) {
+func (suite *PCRStatusSuite) markVolumeReady(id string) {
+	suite.updateVolumeStatus(id, block.VolumePhaseReady, "")
+}
+
+func (suite *PCRStatusSuite) updateVolumeStatus(id string, phase block.VolumePhase, errorMessage string) {
 	volumeStatus, err := ctest.Get[*block.VolumeStatus](
 		suite,
 		block.NewVolumeStatus(block.NamespaceName, id).Metadata(),
@@ -97,13 +121,26 @@ func (suite *PCRStatusSuite) updateVolumeStatusPhase(id string, phase block.Volu
 	suite.Require().NoError(err)
 
 	volumeStatus.TypedSpec().Phase = phase
+	volumeStatus.TypedSpec().ErrorMessage = errorMessage
 
 	suite.Update(volumeStatus)
 }
 
-func (suite *PCRStatusSuite) createVolumeConfig(id string, volumeType block.VolumeType) {
+// createVolumeConfig creates a volume config, encrypted with the keys of the given types (if any).
+func (suite *PCRStatusSuite) createVolumeConfig(id string, volumeType block.VolumeType, keyTypes ...block.EncryptionKeyType) {
 	volumeConfig := block.NewVolumeConfig(block.NamespaceName, id)
 	volumeConfig.TypedSpec().Type = volumeType
+
+	if len(keyTypes) > 0 {
+		volumeConfig.TypedSpec().Encryption.Provider = block.EncryptionProviderLUKS2
+
+		for slot, keyType := range keyTypes {
+			volumeConfig.TypedSpec().Encryption.Keys = append(volumeConfig.TypedSpec().Encryption.Keys, block.EncryptionKey{
+				Slot: slot,
+				Type: keyType,
+			})
+		}
+	}
 
 	suite.Create(volumeConfig)
 }
@@ -189,38 +226,41 @@ func (suite *PCRStatusSuite) TestWaitForRequiredVolumes() {
 	suite.assertNotExtended(enterMachined)
 	suite.assertPCRStatusExists()
 
-	suite.updateVolumeStatusPhase(constants.EphemeralPartitionLabel, block.VolumePhaseReady)
+	suite.markVolumeReady(constants.EphemeralPartitionLabel)
 
 	suite.assertExtended(enterMachined, startTheWorld)
 	suite.assertPCRStatusDestroyed()
 }
 
-// TestWaitForPendingVolumeStatus verifies that any pending encryptable volume blocks the PCR extension.
+// TestWaitForPendingVolumeStatus verifies that any pending TPM-encrypted volume blocks the PCR extension.
 func (suite *PCRStatusSuite) TestWaitForPendingVolumeStatus() {
 	suite.startController(runtimetalos.ModeMetal)
 
 	suite.assertExtended(enterMachined)
 
-	suite.bringUpRequiredVolumes()
+	// create the pending volume first, so that the PCR doesn't get locked before it shows up
+	suite.createVolumeConfig("USERDATA", block.VolumeTypePartition, block.EncryptionKeyStatic, block.EncryptionKeyTPM)
 	suite.createVolumeStatus("USERDATA", block.VolumeTypePartition, block.VolumePhaseWaiting)
+	suite.bringUpRequiredVolumes()
 
 	suite.assertNotExtended(enterMachined)
 	suite.assertPCRStatusExists()
 
-	suite.updateVolumeStatusPhase("USERDATA", block.VolumePhaseReady)
+	suite.markVolumeReady("USERDATA")
 
 	suite.assertExtended(enterMachined, startTheWorld)
 	suite.assertPCRStatusDestroyed()
 }
 
-// TestWaitForPendingVolumeConfig verifies that a volume config without a matching status blocks the PCR extension.
+// TestWaitForPendingVolumeConfig verifies that a TPM-encrypted volume config without a matching status blocks the PCR extension.
 func (suite *PCRStatusSuite) TestWaitForPendingVolumeConfig() {
 	suite.startController(runtimetalos.ModeMetal)
 
 	suite.assertExtended(enterMachined)
 
+	// create the pending volume first, so that the PCR doesn't get locked before it shows up
+	suite.createVolumeConfig("USERDATA", block.VolumeTypeDisk, block.EncryptionKeyTPM)
 	suite.bringUpRequiredVolumes()
-	suite.createVolumeConfig("USERDATA", block.VolumeTypeDisk)
 
 	suite.assertNotExtended(enterMachined)
 	suite.assertPCRStatusExists()
@@ -230,19 +270,17 @@ func (suite *PCRStatusSuite) TestWaitForPendingVolumeConfig() {
 
 	suite.assertNotExtended(enterMachined)
 
-	suite.updateVolumeStatusPhase("USERDATA", block.VolumePhaseReady)
+	suite.markVolumeReady("USERDATA")
 
 	suite.assertExtended(enterMachined, startTheWorld)
 	suite.assertPCRStatusDestroyed()
 }
 
-// TestIgnoredVolumes verifies that volumes which can't be encrypted (and missing/closed ones) don't block the PCR extension.
+// TestIgnoredVolumes verifies that volumes which don't use TPM (and missing/closed ones) don't block the PCR extension.
 func (suite *PCRStatusSuite) TestIgnoredVolumes() {
 	suite.startController(runtimetalos.ModeMetal)
 
 	suite.assertExtended(enterMachined)
-
-	suite.bringUpRequiredVolumes()
 
 	// not encryptable, so pending phases don't matter
 	suite.createVolumeStatus("run", block.VolumeTypeTmpfs, block.VolumePhaseWaiting)
@@ -250,9 +288,26 @@ func (suite *PCRStatusSuite) TestIgnoredVolumes() {
 	suite.createVolumeConfig("etc-hosts", block.VolumeTypeSymlink)
 	suite.createVolumeConfig("overlay-etc", block.VolumeTypeOverlay)
 
-	// encryptable, but not going to be provisioned
+	// encryptable, but not encrypted, so it doesn't need the TPM
+	suite.createVolumeConfig("u-plain", block.VolumeTypePartition)
+	suite.createVolumeStatus("u-plain", block.VolumeTypePartition, block.VolumePhaseFailed)
+
+	// encrypted, but with keys which don't need the TPM
+	suite.createVolumeConfig("u-static", block.VolumeTypePartition, block.EncryptionKeyStatic)
+	suite.createVolumeStatus("u-static", block.VolumeTypePartition, block.VolumePhaseWaiting)
+	suite.createVolumeConfig("u-kms", block.VolumeTypeDisk, block.EncryptionKeyKMS, block.EncryptionKeyNodeID)
+
+	// a volume status without a volume config
+	suite.createVolumeStatus("u-orphan", block.VolumeTypePartition, block.VolumePhaseProvisioned)
+
+	// TPM-encrypted, but not going to be provisioned
+	suite.createVolumeConfig("IMAGECACHE", block.VolumeTypePartition, block.EncryptionKeyTPM)
 	suite.createVolumeStatus("IMAGECACHE", block.VolumeTypePartition, block.VolumePhaseMissing)
+	suite.createVolumeConfig("OLD", block.VolumeTypePartition, block.EncryptionKeyTPM)
 	suite.createVolumeStatus("OLD", block.VolumeTypePartition, block.VolumePhaseClosed)
+
+	// bring up the required volumes last, so that all the volumes above are taken into account
+	suite.bringUpRequiredVolumes()
 
 	suite.assertExtended(enterMachined, startTheWorld)
 	suite.assertPCRStatusDestroyed()
@@ -282,4 +337,59 @@ func (suite *PCRStatusSuite) TestFinalizerBlocksExtension() {
 
 	suite.assertExtended(enterMachined, startTheWorld)
 	suite.assertPCRStatusDestroyed()
+}
+
+// TestLockWarning verifies that a warning is logged periodically while the PCR is not locked.
+func (suite *PCRStatusSuite) TestLockWarning() {
+	suite.startControllerWithWarningInterval(runtimetalos.ModeMetal, 100*time.Millisecond)
+
+	suite.assertExtended(enterMachined)
+
+	// create the pending volume first, so that the PCR doesn't get locked before it shows up
+	suite.createVolumeConfig("u-data", block.VolumeTypePartition, block.EncryptionKeyTPM)
+	suite.createVolumeStatus("u-data", block.VolumeTypePartition, block.VolumePhaseLocated)
+	suite.updateVolumeStatus("u-data", block.VolumePhaseFailed, "no disks matched selector for volume")
+	suite.bringUpRequiredVolumes()
+
+	warnings := suite.warnings
+
+	// the warning should be repeated, and it should explain what the PCR extension is waiting for
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		entries := warnings.FilterMessageSnippet("TPM is not locked yet").AllUntimed()
+
+		if !assert.GreaterOrEqual(collect, len(entries), 2) {
+			return
+		}
+
+		assert.Equal(collect,
+			[]any{`volume "u-data" (failed: no disks matched selector for volume)`},
+			entries[len(entries)-1].ContextMap()["waiting_for"],
+		)
+	}, 10*time.Second, 10*time.Millisecond)
+
+	suite.assertNotExtended(enterMachined)
+
+	suite.markVolumeReady("u-data")
+
+	suite.assertExtended(enterMachined, startTheWorld)
+	suite.assertPCRStatusDestroyed()
+
+	// once the PCR is locked, the warnings should stop
+	numWarnings := warnings.Len()
+
+	suite.Assert().Never(func() bool {
+		return warnings.Len() != numWarnings
+	}, time.Second, 20*time.Millisecond)
+}
+
+// TestNoLockWarning verifies that no warning is logged when the PCR gets locked in time.
+func (suite *PCRStatusSuite) TestNoLockWarning() {
+	suite.startController(runtimetalos.ModeMetal)
+
+	suite.assertExtended(enterMachined)
+
+	suite.bringUpRequiredVolumes()
+
+	suite.assertExtended(enterMachined, startTheWorld)
+	suite.Assert().Zero(suite.warnings.Len())
 }

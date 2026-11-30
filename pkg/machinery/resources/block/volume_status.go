@@ -97,6 +97,26 @@ func (s *VolumeStatusSpec) SetSize(size uint64) {
 	s.PrettySize = humanize.Bytes(size)
 }
 
+// IsReady returns true if the volume is ready.
+func (s *VolumeStatusSpec) IsReady() bool {
+	return s.Phase == VolumePhaseReady
+}
+
+// IsPending returns true if the volume is still going to be provisioned.
+//
+// Volumes which are ready, missing or closed are not pending.
+func (s *VolumeStatusSpec) IsPending() bool {
+	switch s.Phase {
+	case VolumePhaseReady, VolumePhaseMissing, VolumePhaseClosed:
+		return false
+	case VolumePhaseWaiting, VolumePhaseFailed, VolumePhaseLocated, VolumePhaseProvisioned, VolumePhasePrepared:
+		return true
+	}
+
+	// unknown phase, so stay on the safe side
+	return true
+}
+
 // NewVolumeStatus initializes a BlockVolumeStatus resource.
 func NewVolumeStatus(namespace resource.Namespace, id resource.ID) *VolumeStatus {
 	return typed.NewResource[VolumeStatusSpec, VolumeStatusExtension](

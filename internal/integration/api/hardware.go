@@ -86,12 +86,18 @@ func (suite *HardwareSuite) TestHardwareInfo() {
 	}
 }
 
-// TestPCRStatus tests that the PCR was correctly extended.
+// TestPCRStatus tests that the PCR was correctly extended on every node.
+//
+// The PCRStatus resource is destroyed right before the PCR is locked, so it should be gone on a booted node,
+// both when the TPM is not available, and when the TPM was locked.
 func (suite *HardwareSuite) TestPCRStatus() {
-	node := suite.RandomDiscoveredNodeInternalIP()
-	ctx := client.WithNode(suite.ctx, node)
+	for _, node := range suite.DiscoverNodeInternalIPs(suite.ctx) {
+		suite.Run(node, func() {
+			ctx := client.WithNode(suite.ctx, node)
 
-	rtestutils.AssertNoResource[*hardware.PCRStatus](ctx, suite.T(), suite.Client.COSI, hardware.NewPCCRStatus(constants.UKIPCR).Metadata().ID())
+			rtestutils.AssertNoResource[*hardware.PCRStatus](ctx, suite.T(), suite.Client.COSI, hardware.NewPCCRStatus(constants.UKIPCR).Metadata().ID())
+		})
+	}
 }
 
 // TestBIOSVersion tests that SystemInformation.BIOSVersion is populated.

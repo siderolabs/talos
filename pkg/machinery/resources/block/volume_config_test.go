@@ -84,3 +84,43 @@ func TestPartitionSpec_ResolveMaxSize(t *testing.T) {
 		})
 	}
 }
+
+func TestVolumeConfigSpecUsesTPMKey(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		keys []block.EncryptionKeyType
+		want bool
+	}{
+		{
+			name: "not encrypted",
+		},
+		{
+			name: "static and KMS keys",
+			keys: []block.EncryptionKeyType{block.EncryptionKeyStatic, block.EncryptionKeyKMS, block.EncryptionKeyNodeID},
+		},
+		{
+			name: "TPM key only",
+			keys: []block.EncryptionKeyType{block.EncryptionKeyTPM},
+			want: true,
+		},
+		{
+			name: "TPM key with a fallback",
+			keys: []block.EncryptionKeyType{block.EncryptionKeyStatic, block.EncryptionKeyTPM},
+			want: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var spec block.VolumeConfigSpec
+
+			for slot, keyType := range test.keys {
+				spec.Encryption.Keys = append(spec.Encryption.Keys, block.EncryptionKey{Slot: slot, Type: keyType})
+			}
+
+			assert.Equal(t, test.want, spec.UsesTPMKey())
+		})
+	}
+}

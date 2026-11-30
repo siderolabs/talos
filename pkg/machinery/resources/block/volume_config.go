@@ -7,6 +7,7 @@ package block
 import (
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
@@ -59,6 +60,13 @@ type VolumeConfigSpec struct {
 	ScrubEnabled bool `yaml:"scrubEnabled,omitempty" protobuf:"10"`
 	// ScrubInterval is the resolved period at which the volume filesystem should be scrubbed.
 	ScrubInterval time.Duration `yaml:"scrubInterval,omitempty" protobuf:"11"`
+}
+
+// UsesTPMKey returns true if the volume is encrypted with at least one TPM-sealed key.
+func (s *VolumeConfigSpec) UsesTPMKey() bool {
+	return slices.ContainsFunc(s.Encryption.Keys, func(key EncryptionKey) bool {
+		return key.Type == EncryptionKeyTPM
+	})
 }
 
 // Wave constants.

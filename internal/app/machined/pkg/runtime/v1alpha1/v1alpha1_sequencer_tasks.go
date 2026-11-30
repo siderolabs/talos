@@ -451,7 +451,6 @@ func KillWorkloads(runtime.Sequence, any) (runtime.TaskExecutionFunc, string) {
 			constants.CgroupKubepods,
 			constants.CgroupPodRuntimeRoot,
 			constants.CgroupTalosContainersRoot,
-			constants.CgroupVirtualMachines,
 		} {
 			killCtx, cancel := context.WithTimeout(ctx, killWorkloadsTimeout)
 			killed, err := cgroup.KillCgroupProcesses(killCtx, name)

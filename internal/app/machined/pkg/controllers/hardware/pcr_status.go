@@ -7,11 +7,13 @@ package hardware
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/cosi-project/runtime/pkg/state"
 	"go.uber.org/zap"
 
 	runtimetalos "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
@@ -22,12 +24,21 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 )
 
+// DefaultPCRLockWarningInterval is the default interval between warnings about the PCR not being locked yet.
+const DefaultPCRLockWarningInterval = 5 * time.Minute
+
 // PCRStatusController manages TPM PCR extension.
 type PCRStatusController struct {
 	V1Alpha1Mode runtimetalos.Mode
 	TPMExtender  func(pcr int, data []byte) error
 
+	// LockWarningInterval is the interval between warnings logged while the PCR is not locked yet.
+	//
+	// If not set, DefaultPCRLockWarningInterval is used.
+	LockWarningInterval time.Duration
+
 	numberOfExtensions int
+	unlockedSince      time.Time
 }
 
 // Name implements controller.Controller interface.
@@ -79,17 +90,35 @@ func (ctrl *PCRStatusController) Run(ctx context.Context, r controller.Runtime, 
 		ctrl.TPMExtender = tpm2.PCRExtend
 	}
 
+	if ctrl.LockWarningInterval == 0 {
+		ctrl.LockWarningInterval = DefaultPCRLockWarningInterval
+	}
+
+	// warn periodically while the PCR is not locked yet, as the TPM-sealed keys can be unsealed until then
+	var warnCh <-chan time.Time
+
+	if ctrl.numberOfExtensions < 2 {
+		warnTicker := time.NewTicker(ctrl.LockWarningInterval)
+		defer warnTicker.Stop()
+
+		warnCh = warnTicker.C
+	}
+
 	for {
+		warn := false
+
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-r.EventCh():
+		case <-warnCh:
+			warn = true
 		}
 
 		switch ctrl.numberOfExtensions {
 		case 0:
 			// extend the PCR for the first time
-			// this unlock initial PCR extension
+			// this unlocks initial PCR extension
 			if err := ctrl.TPMExtender(constants.UKIPCR, []byte(secureboot.EnterMachined)); err != nil {
 				return fmt.Errorf("error performing initial PCR extension: %w", err)
 			}
@@ -101,109 +130,168 @@ func (ctrl *PCRStatusController) Run(ctx context.Context, r controller.Runtime, 
 			logger.Info("TPM is ready for disk encryption operations (if available)")
 
 			ctrl.numberOfExtensions++
+			ctrl.unlockedSince = time.Now()
 		case 1:
 			// as long as Volumes were provisioned, we extend the PCR once again locking further access to the TPM
-			volumeStatuses, err := safe.ReaderListAll[*block.VolumeStatus](ctx, r)
+			waitingFor, err := ctrl.lockPCR(ctx, r)
 			if err != nil {
-				return fmt.Errorf("error listing volume statuses: %w", err)
+				return err
 			}
 
-			volumesReady := map[string]struct{}{}
-			volumesPending := map[string]struct{}{}
-			volumeStatusObserved := map[string]struct{}{}
-
-			for volumeStatus := range volumeStatuses.All() {
-				switch volumeStatus.TypedSpec().Type {
-				case block.VolumeTypeDisk, block.VolumeTypePartition:
-					// can be encrypted
-				case block.VolumeTypeDirectory, block.VolumeTypeOverlay, block.VolumeTypeSymlink, block.VolumeTypeTmpfs, block.VolumeTypeExternal:
-					// skip it, not encryptable
-					continue
+			if len(waitingFor) > 0 {
+				if warn {
+					logger.Warn("TPM is not locked yet, privileged processes can unseal TPM-sealed disk encryption keys",
+						zap.Duration("unlocked_for", time.Since(ctrl.unlockedSince).Round(time.Second)),
+						zap.Strings("waiting_for", waitingFor),
+					)
+				} else {
+					logger.Debug("skipping PCR extension", zap.Strings("waiting_for", waitingFor))
 				}
-
-				volumeStatusObserved[volumeStatus.Metadata().ID()] = struct{}{}
-
-				switch volumeStatus.TypedSpec().Phase {
-				case block.VolumePhaseMissing:
-					// skip it, missing
-				case block.VolumePhaseReady:
-					volumesReady[volumeStatus.Metadata().ID()] = struct{}{}
-				case block.VolumePhaseClosed:
-					// skip it, closed
-				case block.VolumePhaseLocated, block.VolumePhaseWaiting, block.VolumePhaseFailed,
-					block.VolumePhaseProvisioned, block.VolumePhasePrepared:
-					volumesPending[volumeStatus.Metadata().ID()] = struct{}{}
-				}
-			}
-
-			volumeConfigs, err := safe.ReaderListAll[*block.VolumeConfig](ctx, r)
-			if err != nil {
-				return fmt.Errorf("error listing volume statuses: %w", err)
-			}
-
-			for volumeConfig := range volumeConfigs.All() {
-				switch volumeConfig.TypedSpec().Type {
-				case block.VolumeTypeDisk, block.VolumeTypePartition:
-					// can be encrypted
-				case block.VolumeTypeDirectory, block.VolumeTypeOverlay, block.VolumeTypeSymlink, block.VolumeTypeTmpfs, block.VolumeTypeExternal:
-					// skip it, not encryptable
-					continue
-				}
-
-				// if we have a volume config, but no status, it means the volume is pending, so stay on the safe side and don't extend the PCR yet
-				if _, observed := volumeStatusObserved[volumeConfig.Metadata().ID()]; !observed {
-					volumesPending[volumeConfig.Metadata().ID()] = struct{}{}
-				}
-			}
-
-			notReady := false
-
-			for _, requiredVolumeID := range []string{constants.StatePartitionLabel, constants.EphemeralPartitionLabel} {
-				if _, ready := volumesReady[requiredVolumeID]; !ready {
-					logger.Debug("skipping PCR extension, volume not ready", zap.String("volume", requiredVolumeID))
-
-					notReady = true
-
-					break
-				}
-			}
-
-			if notReady {
-				continue
-			}
-
-			if len(volumesPending) > 0 {
-				pendingVolumes := slices.Sorted(maps.Keys(volumesPending))
-
-				logger.Debug("skipping PCR extension, volumes not ready", zap.Strings("volumes", pendingVolumes))
 
 				continue
-			}
-
-			// ready to extend
-			readyToDestroy, err := r.Teardown(ctx, hardware.NewPCCRStatus(constants.UKIPCR).Metadata())
-			if err != nil {
-				return fmt.Errorf("error tearing down PCRStatus resource: %w", err)
-			}
-
-			if !readyToDestroy {
-				continue
-			}
-
-			if err = r.Destroy(ctx, hardware.NewPCCRStatus(constants.UKIPCR).Metadata()); err != nil {
-				return fmt.Errorf("error destroying PCRStatus resource: %w", err)
-			}
-
-			if err := ctrl.TPMExtender(constants.UKIPCR, []byte(secureboot.StartTheWorld)); err != nil {
-				return fmt.Errorf("error performing PCR extension: %w", err)
 			}
 
 			logger.Info("TPM is locked to block any disk encryption operation (if available)")
 
 			ctrl.numberOfExtensions++
+			warnCh = nil
 		case 2: // nothing to do, we are done
 		}
 
 		r.ResetRestartBackoff()
 	}
+}
+
+// lockPCR extends the PCR to lock access to the TPM-sealed keys once all volumes which need the TPM are ready.
+//
+// If the PCR can't be locked yet, it returns the human-readable list of the reasons the PCR extension is waiting for.
+func (ctrl *PCRStatusController) lockPCR(ctx context.Context, r controller.Runtime) ([]string, error) {
+	waitingFor, err := pendingVolumes(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(waitingFor) > 0 {
+		return waitingFor, nil
+	}
+
+	// ready to extend
+	pcrStatusMD := hardware.NewPCCRStatus(constants.UKIPCR).Metadata()
+
+	readyToDestroy, err := r.Teardown(ctx, pcrStatusMD)
+	if err != nil {
+		return nil, fmt.Errorf("error tearing down PCRStatus resource: %w", err)
+	}
+
+	if !readyToDestroy {
+		return pcrLockHolders(ctx, r)
+	}
+
+	if err = r.Destroy(ctx, pcrStatusMD); err != nil {
+		return nil, fmt.Errorf("error destroying PCRStatus resource: %w", err)
+	}
+
+	if err = ctrl.TPMExtender(constants.UKIPCR, []byte(secureboot.StartTheWorld)); err != nil {
+		return nil, fmt.Errorf("error performing PCR extension: %w", err)
+	}
+
+	return nil, nil
+}
+
+// pendingVolumes returns the human-readable list of volumes which should become ready before the PCR is locked.
+//
+// STATE and EPHEMERAL should always be ready, and any other volume which needs the TPM to be unlocked should be
+// either ready or not going to be provisioned.
+func pendingVolumes(ctx context.Context, r controller.Reader) ([]string, error) {
+	volumeStatuses, err := safe.ReaderListAll[*block.VolumeStatus](ctx, r)
+	if err != nil {
+		return nil, fmt.Errorf("error listing volume statuses: %w", err)
+	}
+
+	volumeConfigs, err := safe.ReaderListAll[*block.VolumeConfig](ctx, r)
+	if err != nil {
+		return nil, fmt.Errorf("error listing volume configs: %w", err)
+	}
+
+	volumeStatusByID := make(map[string]*block.VolumeStatus, volumeStatuses.Len())
+
+	for volumeStatus := range volumeStatuses.All() {
+		volumeStatusByID[volumeStatus.Metadata().ID()] = volumeStatus
+	}
+
+	// STATE and EPHEMERAL should always be ready before the PCR is locked
+	waitingFor := pendingRequiredVolumes(volumeStatusByID)
+
+	// any other volume should be either ready or not going to be provisioned, but only if it needs the TPM to be unlocked
+	return append(waitingFor, pendingTPMVolumes(volumeConfigs, volumeStatusByID)...), nil
+}
+
+// pendingRequiredVolumes returns the human-readable list of the required volumes which are not ready yet.
+func pendingRequiredVolumes(volumeStatusByID map[string]*block.VolumeStatus) []string {
+	var waitingFor []string
+
+	for _, volumeID := range requiredVolumeIDs {
+		if volumeStatus := volumeStatusByID[volumeID]; volumeStatus == nil || !volumeStatus.TypedSpec().IsReady() {
+			waitingFor = append(waitingFor, describePendingVolume(volumeID, volumeStatus))
+		}
+	}
+
+	return waitingFor
+}
+
+// pendingTPMVolumes returns the human-readable list of the volumes encrypted with a TPM key which are still pending.
+func pendingTPMVolumes(volumeConfigs safe.List[*block.VolumeConfig], volumeStatusByID map[string]*block.VolumeStatus) []string {
+	var waitingFor []string
+
+	for volumeConfig := range volumeConfigs.All() {
+		volumeID := volumeConfig.Metadata().ID()
+
+		if !volumeConfig.TypedSpec().UsesTPMKey() || slices.Contains(requiredVolumeIDs, volumeID) {
+			continue
+		}
+
+		// if we have a volume config, but no status, it means the volume is pending, so stay on the safe side and don't extend the PCR yet
+		if volumeStatus := volumeStatusByID[volumeID]; volumeStatus == nil || volumeStatus.TypedSpec().IsPending() {
+			waitingFor = append(waitingFor, describePendingVolume(volumeID, volumeStatus))
+		}
+	}
+
+	return waitingFor
+}
+
+// pcrLockHolders returns the human-readable list of the holders of the PCRStatus resource lock.
+func pcrLockHolders(ctx context.Context, r controller.Reader) ([]string, error) {
+	pcrStatus, err := safe.ReaderGetByID[*hardware.PCRStatus](ctx, r, strconv.Itoa(constants.UKIPCR))
+	if err != nil && !state.IsNotFoundError(err) {
+		return nil, fmt.Errorf("error getting PCRStatus resource: %w", err)
+	}
+
+	var holders []string
+
+	if pcrStatus != nil {
+		for _, finalizer := range *pcrStatus.Metadata().Finalizers() {
+			holders = append(holders, fmt.Sprintf("TPM in use by %q", finalizer))
+		}
+	}
+
+	if len(holders) == 0 {
+		holders = append(holders, "TPM in use")
+	}
+
+	return holders, nil
+}
+
+// requiredVolumeIDs are the volumes which should always be ready before the PCR is locked.
+var requiredVolumeIDs = []string{constants.StatePartitionLabel, constants.EphemeralPartitionLabel}
+
+func describePendingVolume(volumeID string, volumeStatus *block.VolumeStatus) string {
+	if volumeStatus == nil {
+		return fmt.Sprintf("volume %q (no status)", volumeID)
+	}
+
+	if volumeStatus.TypedSpec().ErrorMessage != "" {
+		return fmt.Sprintf("volume %q (%s: %s)", volumeID, volumeStatus.TypedSpec().Phase, volumeStatus.TypedSpec().ErrorMessage)
+	}
+
+	return fmt.Sprintf("volume %q (%s)", volumeID, volumeStatus.TypedSpec().Phase)
 }
