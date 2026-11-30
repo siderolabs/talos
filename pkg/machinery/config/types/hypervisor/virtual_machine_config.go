@@ -120,8 +120,7 @@ type VirtualMachineConfigV1Alpha1 struct {
 	//     Optional; omitting it leaves the guest to boot its image unmodified.
 	GuestConfig VirtualMachineGuest `yaml:"guest,omitempty"`
 	//   description: |
-	//     Video device presented to the guest when a VNC console is enabled.
-	//     Without VNC this block has no effect.
+	//     Video device presented to the guest, with or without a VNC console.
 	//     Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.
 	VideoConfig VirtualMachineVideo `yaml:"video,omitempty"`
 }

@@ -26,7 +26,7 @@ const (
 
 type VirtualMachineScreenshotRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Name of the virtual machine, which must be running and have VNC enabled.
+	// Name of the virtual machine, which must be running.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Maximum width of the image in pixels, or 0 for no bound.
 	// The image is scaled down to fit within max_width × max_height, keeping its aspect ratio.

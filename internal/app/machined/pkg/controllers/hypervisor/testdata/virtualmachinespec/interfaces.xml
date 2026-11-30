@@ -38,6 +38,9 @@
       <source mode="bind"></source>
       <target type="virtio" name="org.qemu.guest_agent.0"></target>
     </channel>
+    <video>
+      <model type="vga"></model>
+    </video>
     <memballoon model="none"></memballoon>
   </devices>
 </domain>

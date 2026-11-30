@@ -62,7 +62,6 @@ func createScreenshotVM(t *testing.T, st state.State) {
 
 	vm := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "vm1")
 	vm.TypedSpec().PowerState = "running"
-	vm.TypedSpec().Console.VNC = true
 	require.NoError(t, st.Create(t.Context(), vm))
 }
 
@@ -369,16 +368,15 @@ func TestScreenshotSendError(t *testing.T) {
 
 func TestScreenshotPreconditions(t *testing.T) {
 	for _, tt := range []struct {
-		name, vmName, power        string
-		exists, enabled, connector bool
-		code                       codes.Code
+		name, vmName, power string
+		exists, connector   bool
+		code                codes.Code
 	}{
-		{"unconfigured", "vm1", "running", true, true, false, codes.Unimplemented},
-		{"empty name", "", "running", true, true, true, codes.InvalidArgument},
-		{"missing", "vm1", "running", false, true, true, codes.NotFound},
-		{"VNC disabled", "vm1", "running", true, false, true, codes.FailedPrecondition},
-		{"stopped", "vm1", "stopped", true, true, true, codes.FailedPrecondition},
-		{"suspended", "vm1", "suspended", true, true, true, codes.FailedPrecondition},
+		{"unconfigured", "vm1", "running", true, false, codes.Unimplemented},
+		{"empty name", "", "running", true, true, codes.InvalidArgument},
+		{"missing", "vm1", "running", false, true, codes.NotFound},
+		{"stopped", "vm1", "stopped", true, true, codes.FailedPrecondition},
+		{"suspended", "vm1", "suspended", true, true, codes.FailedPrecondition},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			st := setup(t)
@@ -386,8 +384,6 @@ func TestScreenshotPreconditions(t *testing.T) {
 			if tt.exists {
 				vm := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "vm1")
 				vm.TypedSpec().PowerState = tt.power
-				vm.TypedSpec().Console.VNC = tt.enabled
-				vm.TypedSpec().Console.Serial = true
 				require.NoError(t, st.Create(t.Context(), vm))
 			}
 

@@ -25,6 +25,9 @@
     <timer name="hpet" present="no"></timer>
   </clock>
   <devices>
+    <video>
+      <model type="vga"></model>
+    </video>
     <memballoon model="none"></memballoon>
   </devices>
 </domain>

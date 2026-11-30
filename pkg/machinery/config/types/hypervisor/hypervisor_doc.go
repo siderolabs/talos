@@ -158,8 +158,8 @@ func (VirtualMachineConfigV1Alpha1) Doc() *encoder.Doc {
 				Name:        "video",
 				Type:        "VirtualMachineVideo",
 				Note:        "",
-				Description: "Video device presented to the guest when a VNC console is enabled.\nWithout VNC this block has no effect.\nOptional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "Video device presented to the guest when a VNC console is enabled." /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "Video device presented to the guest, with or without a VNC console.\nOptional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Video device presented to the guest, with or without a VNC console." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 		},
 	}

@@ -3253,9 +3253,9 @@
         "video": {
           "$ref": "#/$defs/hypervisor.VirtualMachineVideo",
           "title": "video",
-          "description": "Video device presented to the guest when a VNC console is enabled.\nWithout VNC this block has no effect.\nOptional; omitting it uses vga on amd64 and virtio on arm64, with libvirt’s default VRAM.\n",
-          "markdownDescription": "Video device presented to the guest when a VNC console is enabled.\nWithout VNC this block has no effect.\nOptional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.",
-          "x-intellij-html-description": "\u003cp\u003eVideo device presented to the guest when a VNC console is enabled.\nWithout VNC this block has no effect.\nOptional; omitting it uses \u003ccode\u003evga\u003c/code\u003e on amd64 and \u003ccode\u003evirtio\u003c/code\u003e on arm64, with libvirt\u0026rsquo;s default VRAM.\u003c/p\u003e\n"
+          "description": "Video device presented to the guest, with or without a VNC console.\nOptional; omitting it uses vga on amd64 and virtio on arm64, with libvirt’s default VRAM.\n",
+          "markdownDescription": "Video device presented to the guest, with or without a VNC console.\nOptional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.",
+          "x-intellij-html-description": "\u003cp\u003eVideo device presented to the guest, with or without a VNC console.\nOptional; omitting it uses \u003ccode\u003evga\u003c/code\u003e on amd64 and \u003ccode\u003evirtio\u003c/code\u003e on arm64, with libvirt\u0026rsquo;s default VRAM.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,

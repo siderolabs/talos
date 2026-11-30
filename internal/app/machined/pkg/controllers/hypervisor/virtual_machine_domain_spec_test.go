@@ -5,6 +5,7 @@
 package hypervisor_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -271,18 +272,7 @@ func (suite *VirtualMachineSpecSuite) TestVNCDevices() {
 						asrt.Empty(domain.Devices.Graphics)
 					}
 
-					switch {
-					case vnc && runtime.GOARCH == constants.ArchArm64:
-						if asrt.Len(domain.Devices.Videos, 1) {
-							asrt.Equal("virtio", domain.Devices.Videos[0].Model.Type)
-						}
-
-						asrt.Empty(domain.Devices.Inputs)
-					case vnc && runtime.GOARCH == constants.ArchAmd64:
-						if asrt.Len(domain.Devices.Videos, 1) {
-							asrt.Equal("vga", domain.Devices.Videos[0].Model.Type)
-						}
-
+					if vnc {
 						if asrt.Len(domain.Devices.Controllers, 1) {
 							asrt.Equal("usb", domain.Devices.Controllers[0].Type)
 							asrt.Equal("qemu-xhci", domain.Devices.Controllers[0].Model)
@@ -294,8 +284,7 @@ func (suite *VirtualMachineSpecSuite) TestVNCDevices() {
 							asrt.Equal("keyboard", domain.Devices.Inputs[1].Type)
 							asrt.Equal("usb", domain.Devices.Inputs[1].Bus)
 						}
-					default:
-						asrt.Empty(domain.Devices.Videos)
+					} else {
 						asrt.Empty(domain.Devices.Controllers)
 						asrt.Empty(domain.Devices.Inputs)
 					}
@@ -924,24 +913,33 @@ func (suite *VirtualMachineSpecSuite) TestProfileTimers() {
 	assertClock(defaults.RTCTickPolicy.String(), defaults.PITTickPolicy.String(), "no")
 }
 
-// Video model + VRAM flow through to <video><model type="…" vram="…">; empty model falls
-// back to the platform default ("vga" on amd64, "virtio" on arm64) and zero vramMiB omits the
-// attribute. VRAM without an explicit model is rejected; see TestInjectedInvalidVideo.
+// expectedVideo is the video model and VRAM in KiB rendered for the settings on this architecture.
+func expectedVideo(video hypervisor.VirtualMachineVideoSpec) (string, uint) {
+	if runtime.GOARCH == constants.ArchArm64 {
+		return "virtio", 0
+	}
+
+	return cmp.Or(video.Model, "vga"), uint(video.VRAMMiB) * 1024
+}
+
+// TestVideoDevice checks the rendered video device against expectedVideo, with and without VNC.
 func (suite *VirtualMachineSpecSuite) TestVideoDevice() {
 	for _, tc := range []struct {
-		name    string
-		video   hypervisor.VirtualMachineVideoSpec
-		model   string
-		vramKiB uint
-		noVNC   bool
+		name  string
+		video hypervisor.VirtualMachineVideoSpec
+		noVNC bool
 	}{
-		{name: "default", model: "vga"},
-		{name: "vga-512", video: hypervisor.VirtualMachineVideoSpec{Model: "vga", VRAMMiB: 512}, model: "vga", vramKiB: 512 * 1024},
-		{name: "bochs-32", video: hypervisor.VirtualMachineVideoSpec{Model: "bochs", VRAMMiB: 32}, model: "bochs", vramKiB: 32 * 1024},
-		{name: "virtio-no-vram", video: hypervisor.VirtualMachineVideoSpec{Model: "virtio"}, model: "virtio"},
-		{name: "cirrus-no-vram", video: hypervisor.VirtualMachineVideoSpec{Model: "cirrus"}, model: "cirrus"},
+		{name: "default"},
+		{name: "default-vram", video: hypervisor.VirtualMachineVideoSpec{VRAMMiB: 32}},
+		{name: "vga-512", video: hypervisor.VirtualMachineVideoSpec{Model: "vga", VRAMMiB: 512}},
+		{name: "bochs-32", video: hypervisor.VirtualMachineVideoSpec{Model: "bochs", VRAMMiB: 32}},
+		{name: "virtio-no-vram", video: hypervisor.VirtualMachineVideoSpec{Model: "virtio"}},
+		{name: "cirrus-no-vram", video: hypervisor.VirtualMachineVideoSpec{Model: "cirrus"}},
 		{name: "no-vnc", video: hypervisor.VirtualMachineVideoSpec{Model: "bochs", VRAMMiB: 32}, noVNC: true},
+		{name: "no-vnc-default", noVNC: true},
 	} {
+		model, vramKiB := expectedVideo(tc.video)
+
 		spec := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "video-"+tc.name)
 		*spec.TypedSpec() = hypervisor.VirtualMachineSpecSpec{
 			CPU:        hypervisor.VirtualMachineCPUSpec{Count: 1},
@@ -961,23 +959,12 @@ func (suite *VirtualMachineSpecSuite) TestVideoDevice() {
 
 			asrt.NoError(validateDomainXML([]byte(res.TypedSpec().DomainXML)))
 
-			if tc.noVNC {
-				asrt.Empty(domain.Devices.Videos)
-
-				return
-			}
-
 			if !asrt.Len(domain.Devices.Videos, 1) {
 				return
 			}
 
-			model := tc.model
-			if runtime.GOARCH == constants.ArchArm64 && tc.video.Model == "" {
-				model = "virtio"
-			}
-
 			asrt.Equal(model, domain.Devices.Videos[0].Model.Type)
-			asrt.Equal(tc.vramKiB, domain.Devices.Videos[0].Model.VRam)
+			asrt.Equal(vramKiB, domain.Devices.Videos[0].Model.VRam)
 		})
 	}
 }

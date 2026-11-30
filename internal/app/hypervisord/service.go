@@ -172,10 +172,15 @@ func domainError(err error, action string) error {
 }
 
 func (s *Service) identity(ctx context.Context, name string) (domain.Domain, error) {
-	return s.attachmentIdentity(ctx, name, false)
+	return s.attachmentIdentity(ctx, name, serialConsole)
 }
 
-func (s *Service) attachmentIdentity(ctx context.Context, name string, vnc bool) (domain.Domain, error) {
+func serialConsole(console hypervisor.VirtualMachineConsoleSpec) bool { return console.Serial }
+
+func vncConsole(console hypervisor.VirtualMachineConsoleSpec) bool { return console.VNC }
+
+// attachmentIdentity resolves a managed, running virtual machine whose console satisfies enabled, if set.
+func (s *Service) attachmentIdentity(ctx context.Context, name string, enabled func(hypervisor.VirtualMachineConsoleSpec) bool) (domain.Domain, error) {
 	spec, err := safe.StateGetByID[*hypervisor.VirtualMachineSpec](ctx, s.resources, name)
 	if state.IsNotFoundError(err) {
 		return domain.Domain{}, status.Error(codes.NotFound, "virtual machine is not managed")
@@ -185,12 +190,7 @@ func (s *Service) attachmentIdentity(ctx context.Context, name string, vnc bool)
 		return domain.Domain{}, fmt.Errorf("read virtual machine spec: %w", err)
 	}
 
-	enabled := spec.TypedSpec().Console.Serial
-	if vnc {
-		enabled = spec.TypedSpec().Console.VNC
-	}
-
-	if spec.Metadata().Phase() != resource.PhaseRunning || !enabled || spec.TypedSpec().PowerState != "running" {
+	if spec.Metadata().Phase() != resource.PhaseRunning || (enabled != nil && !enabled(spec.TypedSpec().Console)) || spec.TypedSpec().PowerState != "running" {
 		return domain.Domain{}, status.Error(codes.FailedPrecondition, "virtual machine attachment is not enabled and running")
 	}
 

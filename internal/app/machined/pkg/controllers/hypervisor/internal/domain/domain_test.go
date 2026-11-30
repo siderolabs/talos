@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"libvirt.org/go/libvirtxml"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -59,6 +60,45 @@ func TestBuildSeedAndResolvedHardware(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestBuildVideoWithoutVNC(t *testing.T) {
+	for _, tc := range []struct {
+		platform domain.Platform
+		model    string
+	}{
+		{domain.AMD64{}, "vga"},
+		{domain.ARM64{}, "virtio"},
+	} {
+		t.Run(tc.platform.QEMUArch(), func(t *testing.T) {
+			inputs := testInputs(tc.platform)
+			inputs.Spec.Console.VNC = false
+
+			definition, _, err := domain.Build(inputs)
+			require.NoError(t, err)
+
+			require.Len(t, definition.Devices.Videos, 1)
+			require.Equal(t, tc.model, definition.Devices.Videos[0].Model.Type)
+			require.Empty(t, definition.Devices.Graphics)
+			require.Empty(t, definition.Devices.Inputs)
+
+			for _, controller := range definition.Devices.Controllers {
+				require.NotEqual(t, "usb", controller.Type)
+			}
+		})
+	}
+}
+
+// VRAM without a model applies to the default vga device on amd64.
+func TestAMD64DefaultVideoVRAM(t *testing.T) {
+	inputs := testInputs(domain.AMD64{})
+	inputs.Spec.Video = hypervisor.VirtualMachineVideoSpec{VRAMMiB: 32}
+
+	definition, _, err := domain.Build(inputs)
+	require.NoError(t, err)
+
+	require.Len(t, definition.Devices.Videos, 1)
+	require.Equal(t, libvirtxml.DomainVideoModel{Type: "vga", VRam: 32 * 1024}, definition.Devices.Videos[0].Model)
 }
 
 func TestPlatformFor(t *testing.T) {

@@ -141,7 +141,10 @@ func Build(input Inputs) (*libvirtxml.Domain, []string, error) {
 
 	renderVirtualMachineFirmware(&domain, spec.Firmware)
 
-	renderVirtualMachineConsole(&domain, platform, spec.Console, spec.Video)
+	renderVirtualMachineConsole(&domain, spec.Console)
+
+	// Every guest gets a display, so it can be captured whether or not VNC is enabled.
+	domain.Devices.Videos = []libvirtxml.DomainVideo{platform.Video(spec.Video)}
 
 	renderVirtualMachineGuest(&domain, spec.Guest)
 
@@ -159,7 +162,7 @@ func Build(input Inputs) (*libvirtxml.Domain, []string, error) {
 	return &domain, attachedDisks, nil
 }
 
-func renderVirtualMachineConsole(domain *libvirtxml.Domain, platform Platform, console hypervisor.VirtualMachineConsoleSpec, video hypervisor.VirtualMachineVideoSpec) {
+func renderVirtualMachineConsole(domain *libvirtxml.Domain, console hypervisor.VirtualMachineConsoleSpec) {
 	if console.Serial {
 		// libvirt allocates the PTY; no host device path is prescribed.
 		// The definition adapter adds capture after assigning the host-specific UUID.
@@ -182,7 +185,13 @@ func renderVirtualMachineConsole(domain *libvirtxml.Domain, platform Platform, c
 			},
 		}
 
-		platform.Video(domain, video)
+		domain.Devices.Controllers = append(domain.Devices.Controllers, libvirtxml.DomainController{
+			Type: "usb", Model: "qemu-xhci", USB: &libvirtxml.DomainControllerUSB{},
+		})
+		domain.Devices.Inputs = []libvirtxml.DomainInput{
+			{Type: "tablet", Bus: "usb"},
+			{Type: "keyboard", Bus: "usb"},
+		}
 	}
 }
 

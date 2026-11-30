@@ -43,7 +43,7 @@ type VirtualMachineConfig interface {
 	Video() VirtualMachineVideoConfig
 }
 
-// VirtualMachineVideoConfig is the graphics device attached when a VNC console is enabled.
+// VirtualMachineVideoConfig is the graphics device attached to every virtual machine.
 // The model defaults to vga on amd64 and virtio on arm64.
 //
 //nolint:iface
