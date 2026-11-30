@@ -69,6 +69,18 @@ func hasSecretsConfigSpec(spec *ConfigSpec) bool {
 		return true
 	}
 
+	if spec.Identity != nil && len(spec.Identity.Key) > 0 {
+		return true
+	}
+
+	if len(spec.Certificate.Key) > 0 {
+		return true
+	}
+
+	if spec.Signing != nil && len(spec.Signing.Key) > 0 {
+		return true
+	}
+
 	if hasSecretsNestedSpec(&spec.Nested) {
 		return true
 	}
@@ -132,6 +144,18 @@ func redactConfigSpec(spec *ConfigSpec) {
 
 	if spec.Location.User != nil {
 		spec.Location.User = url.UserPassword(spec.Location.User.Username(), constants.Redacted)
+	}
+
+	if spec.Identity != nil && len(spec.Identity.Key) > 0 {
+		spec.Identity.Key = []byte(constants.Redacted)
+	}
+
+	if len(spec.Certificate.Key) > 0 {
+		spec.Certificate.Key = []byte(constants.Redacted)
+	}
+
+	if spec.Signing != nil && len(spec.Signing.Key) > 0 {
+		spec.Signing.Key = []byte(constants.Redacted)
 	}
 
 	redactNestedSpec(&spec.Nested)

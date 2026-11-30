@@ -5,7 +5,11 @@
 // Package specs is the input for the redactgen tests.
 package specs
 
-import "net/url"
+import (
+	"net/url"
+
+	"github.com/siderolabs/crypto/x509"
+)
 
 // SecretKey is a named string type.
 type SecretKey string
@@ -26,6 +30,10 @@ type ConfigSpec struct {
 	Sealed   SecretBytes `redact:"replace"`
 	Endpoint *url.URL    `redact:"replace"`
 	Location url.URL     `redact:"replace"`
+
+	Identity    *x509.PEMEncodedCertificateAndKey `redact:"replace"`
+	Certificate x509.PEMEncodedCertificateAndKey  `redact:"replace"`
+	Signing     *x509.PEMEncodedKey               `redact:"replace"`
 
 	Nested   NestedSpec
 	Optional *NestedSpec

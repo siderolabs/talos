@@ -35,6 +35,12 @@ func hasSecretsRegistriesConfigSpec(spec *RegistriesConfigSpec) bool {
 		}
 	}
 
+	for _, item := range spec.RegistryTLSs {
+		if item != nil && hasSecretsRegistryTLSConfig(item) {
+			return true
+		}
+	}
+
 	return false
 }
 
@@ -43,6 +49,12 @@ func redactRegistriesConfigSpec(spec *RegistriesConfigSpec) {
 	for _, item := range spec.RegistryAuths {
 		if item != nil {
 			redactRegistryAuthConfig(item)
+		}
+	}
+
+	for _, item := range spec.RegistryTLSs {
+		if item != nil {
+			redactRegistryTLSConfig(item)
 		}
 	}
 }
@@ -76,5 +88,21 @@ func redactRegistryAuthConfig(spec *RegistryAuthConfig) {
 
 	if spec.RegistryIdentityToken != "" {
 		spec.RegistryIdentityToken = constants.Redacted
+	}
+}
+
+// hasSecretsRegistryTLSConfig checks if RegistryTLSConfig carries any sensitive value.
+func hasSecretsRegistryTLSConfig(spec *RegistryTLSConfig) bool {
+	if spec.TLSClientIdentity != nil && len(spec.TLSClientIdentity.Key) > 0 {
+		return true
+	}
+
+	return false
+}
+
+// redactRegistryTLSConfig redacts sensitive values in RegistryTLSConfig in place.
+func redactRegistryTLSConfig(spec *RegistryTLSConfig) {
+	if spec.TLSClientIdentity != nil && len(spec.TLSClientIdentity.Key) > 0 {
+		spec.TLSClientIdentity.Key = []byte(constants.Redacted)
 	}
 }

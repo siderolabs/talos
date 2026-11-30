@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cosi-project/runtime/pkg/resource"
+	"github.com/siderolabs/crypto/x509"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -33,6 +34,15 @@ func TestRegistriesConfigRedaction(t *testing.T) {
 				RegistryIdentityToken: "identity-token",
 			},
 		},
+		RegistryTLSs: map[string]*cri.RegistryTLSConfig{
+			"registry.local": {
+				TLSClientIdentity: &x509.PEMEncodedCertificateAndKey{
+					Crt: []byte("client-certificate"),
+					Key: []byte("client-private-key"),
+				},
+				TLSCA: []byte("registry-ca"),
+			},
+		},
 	}
 
 	assert.True(t, spec.HasSecrets(resource.Metadata{}))
@@ -48,11 +58,45 @@ func TestRegistriesConfigRedaction(t *testing.T) {
 	assert.Equal(t, constants.Redacted, auth.RegistryAuth)
 	assert.Equal(t, constants.Redacted, auth.RegistryIdentityToken)
 
+	tls := redacted.RegistryTLSs["registry.local"]
+
+	// the client certificate and the CA are public, the private key is not
+	assert.Equal(t, []byte("client-certificate"), tls.TLSClientIdentity.Crt)
+	assert.Equal(t, []byte(constants.Redacted), tls.TLSClientIdentity.Key)
+	assert.Equal(t, []byte("registry-ca"), []byte(tls.TLSCA))
+
 	// the mirrors are not secrets: which registry is pulled from where stays readable
 	assert.Equal(t, spec.RegistryMirrors, redacted.RegistryMirrors)
 
 	assert.Equal(t, "hunter2", spec.RegistryAuths["registry.local"].RegistryPassword,
 		"redacting the copy should not mutate the spec it was copied from")
+	assert.Equal(t, []byte("client-private-key"), spec.RegistryTLSs["registry.local"].TLSClientIdentity.Key,
+		"redacting the copy should not mutate the spec it was copied from")
+}
+
+// TestRegistriesConfigRedactionTLSOnly makes sure the client key alone is enough to have the spec
+// redacted: a registry authenticated with a client certificate needs no password.
+func TestRegistriesConfigRedactionTLSOnly(t *testing.T) {
+	t.Parallel()
+
+	spec := cri.RegistriesConfigSpec{
+		RegistryTLSs: map[string]*cri.RegistryTLSConfig{
+			"registry.local": {
+				TLSClientIdentity: &x509.PEMEncodedCertificateAndKey{
+					Crt: []byte("client-certificate"),
+					Key: []byte("client-private-key"),
+				},
+			},
+		},
+	}
+
+	assert.True(t, spec.HasSecrets(resource.Metadata{}))
+
+	// a CA alone, or a certificate without a key, is nothing to hide
+	spec.RegistryTLSs["registry.local"].TLSClientIdentity.Key = nil
+	spec.RegistryTLSs["registry.local"].TLSCA = []byte("registry-ca")
+
+	assert.False(t, spec.HasSecrets(resource.Metadata{}))
 }
 
 // TestRegistriesConfigRedactionEmpty makes sure a config with no credentials in it is not reported as

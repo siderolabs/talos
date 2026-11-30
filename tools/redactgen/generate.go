@@ -25,8 +25,9 @@ const (
 	// tagKey is the struct tag key which marks a field as sensitive.
 	tagKey = "redact"
 
-	// strategyReplace replaces the value with constants.Redacted (strings and byte slices) or redacts
-	// the password part of the URL (url.URL).
+	// strategyReplace replaces the value with constants.Redacted (strings and byte slices), redacts
+	// the password part of the URL (url.URL), or the private key of a PEM-encoded certificate and key
+	// or a PEM-encoded key (siderolabs/crypto x509), leaving the certificate in place.
 	strategyReplace = "replace"
 	// strategyZero resets the value to the zero value of its type.
 	strategyZero = "zero"
@@ -35,7 +36,11 @@ const (
 	redactablePkgPath = "github.com/siderolabs/talos/pkg/machinery/redactable"
 	constantsPkgPath  = "github.com/siderolabs/talos/pkg/machinery/constants"
 	urlPkgPath        = "net/url"
+	x509PkgPath       = "github.com/siderolabs/crypto/x509"
 )
+
+// x509KeyTypes are the types of siderolabs/crypto x509 which carry a private key in the Key field.
+var x509KeyTypes = []string{"PEMEncodedCertificateAndKey", "PEMEncodedKey"}
 
 // options control the generated output.
 type options struct {
@@ -390,6 +395,21 @@ func (g *generator) replaceCode(expr string, typ types.Type, path string) (field
 		}, nil
 	}
 
+	if isX509Key(typ) || isX509KeyPointer(typ) {
+		g.imports[constantsPkgPath] = struct{}{}
+
+		// the certificate is public, it is the private key which has to go
+		cond := fmt.Sprintf("len(%s.Key) > 0", expr)
+		if isX509KeyPointer(typ) {
+			cond = fmt.Sprintf("%s != nil && len(%s.Key) > 0", expr, expr)
+		}
+
+		return fieldCode{
+			check:  []string{fmt.Sprintf("if %s {\n\treturn true\n}", cond)},
+			redact: []string{fmt.Sprintf("if %s {\n\t%s.Key = []byte(constants.Redacted)\n}", cond, expr)},
+		}, nil
+	}
+
 	if basic, ok := typ.Underlying().(*types.Basic); ok && basic.Info()&types.IsString != 0 {
 		g.imports[constantsPkgPath] = struct{}{}
 
@@ -409,7 +429,8 @@ func (g *generator) replaceCode(expr string, typ types.Type, path string) (field
 		}, nil
 	}
 
-	return fieldCode{}, fmt.Errorf("%s: redact:%q is not supported for type %s (supported: string kinds, byte slices, url.URL, *url.URL), use redact:%q instead",
+	return fieldCode{}, fmt.Errorf("%s: redact:%q is not supported for type %s (supported: string kinds, byte slices, url.URL, *url.URL, "+
+		"x509.PEMEncodedCertificateAndKey, x509.PEMEncodedKey and pointers to them), use redact:%q instead",
 		path, strategyReplace, typ, strategyZero)
 }
 
@@ -597,6 +618,23 @@ func isURLPointer(typ types.Type) bool {
 	pointer, ok := typ.Underlying().(*types.Pointer)
 
 	return ok && isURL(pointer.Elem())
+}
+
+func isX509Key(typ types.Type) bool {
+	named, ok := typ.(*types.Named)
+	if !ok {
+		return false
+	}
+
+	obj := named.Obj()
+
+	return obj.Pkg() != nil && obj.Pkg().Path() == x509PkgPath && slices.Contains(x509KeyTypes, obj.Name())
+}
+
+func isX509KeyPointer(typ types.Type) bool {
+	pointer, ok := typ.Underlying().(*types.Pointer)
+
+	return ok && isX509Key(pointer.Elem())
 }
 
 func indent(code string) string {

@@ -147,6 +147,10 @@ func TestSensitiveResourcesWithSecretsAreRedactable(t *testing.T) {
 // either a non-sensitive one, which anyone reads in full, or a sensitive one which is handed out in
 // the redacted form.
 //
+// A name is all it goes by, though: a secret named like anything else gets through it. What a redacted
+// resource actually carries is checked by TestRedactionRoundTrip, and the private keys, whatever they
+// are named, by TestNonSensitiveResourcesCarryNoPrivateKeys.
+//
 // A resource which is sensitive and not redactable is skipped: it is served to an os:admin alone and
 // always in full, so there is nothing in it to take out. Registering such a type as redactable brings
 // it under this check, which is the point at which its fields have to be marked.

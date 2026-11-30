@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
 
@@ -385,6 +386,7 @@ func TestKubeletConfigRedaction(t *testing.T) {
 		ExtraArgs:                map[string]k8s.ArgValues{"node-labels": {Values: []string{"role=storage"}}},
 		ExtraConfig:              kubeletConfigFixture(),
 		CredentialProviderConfig: credentialProviderConfigFixture(),
+		CredentialProviderFiles:  credentialProviderFilesFixture(),
 		RegisterWithTaints:       map[string]string{"dedicated": "storage:NoSchedule"},
 	}
 
@@ -395,6 +397,7 @@ func TestKubeletConfigRedaction(t *testing.T) {
 
 	assert.Equal(t, []string{constants.Redacted}, redacted.ExtraArgs["node-labels"].Values)
 	assertKubeletConfigRedacted(t, redacted.ExtraConfig, redacted.CredentialProviderConfig)
+	assertCredentialProviderFilesRedacted(t, redacted.CredentialProviderFiles)
 
 	assert.Equal(t, spec.Image, redacted.Image)
 	assert.Equal(t, spec.ClusterDNS, redacted.ClusterDNS)
@@ -404,6 +407,7 @@ func TestKubeletConfigRedaction(t *testing.T) {
 	// catches a redaction written in place
 	assert.Equal(t, kubeletConfigFixture(), spec.ExtraConfig)
 	assert.Equal(t, credentialProviderConfigFixture(), spec.CredentialProviderConfig)
+	assert.Equal(t, credentialProviderFilesFixture(), spec.CredentialProviderFiles)
 	assert.Equal(t, []string{"role=storage"}, spec.ExtraArgs["node-labels"].Values)
 }
 
@@ -421,6 +425,7 @@ func TestKubeletSpecRedaction(t *testing.T) {
 		ExpectedNodename:         "worker-1",
 		Config:                   kubeletConfigFixture(),
 		CredentialProviderConfig: credentialProviderConfigFixture(),
+		CredentialProviderFiles:  credentialProviderFilesFixture(),
 	}
 
 	assert.True(t, spec.HasSecrets(resource.Metadata{}))
@@ -434,13 +439,53 @@ func TestKubeletSpecRedaction(t *testing.T) {
 		"--rotate-server-certificates",
 	}, redacted.Args)
 	assertKubeletConfigRedacted(t, redacted.Config, redacted.CredentialProviderConfig)
+	assertCredentialProviderFilesRedacted(t, redacted.CredentialProviderFiles)
 
 	assert.Equal(t, spec.Image, redacted.Image)
 	assert.Equal(t, spec.ExpectedNodename, redacted.ExpectedNodename)
 
 	assert.Equal(t, kubeletConfigFixture(), spec.Config)
 	assert.Equal(t, credentialProviderConfigFixture(), spec.CredentialProviderConfig)
+	assert.Equal(t, credentialProviderFilesFixture(), spec.CredentialProviderFiles)
 	assert.Equal(t, "--node-labels=role=storage", spec.Args[1])
+}
+
+// credentialProviderFilesFixture returns the credential provider configuration files, one of which
+// carries the client secret of a cloud provider plugin.
+func credentialProviderFilesFixture() map[string]string {
+	return map[string]string{
+		"azure.json": `{"aadClientId": "client-id", "aadClientSecret": "client-secret"}`,
+		"empty.json": "",
+	}
+}
+
+// assertCredentialProviderFilesRedacted checks the redacted form of the fixture above: the file names
+// stay, the contents go.
+func assertCredentialProviderFilesRedacted(t *testing.T, files map[string]string) {
+	t.Helper()
+
+	assert.Equal(t, map[string]string{
+		"azure.json": constants.Redacted,
+		"empty.json": "",
+	}, files)
+}
+
+// TestKubeletRedactionCredentialProviderFilesOnly makes sure the credential provider files alone are
+// enough to have the kubelet resources redacted.
+func TestKubeletRedactionCredentialProviderFilesOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, spec := range []redactable.Spec{
+		&k8s.KubeletConfigSpec{CredentialProviderFiles: credentialProviderFilesFixture()},
+		&k8s.KubeletSpecSpec{CredentialProviderFiles: credentialProviderFilesFixture()},
+	} {
+		assert.True(t, spec.HasSecrets(resource.Metadata{}), "%T", spec)
+	}
+
+	// a file which is named without any contents is nothing to hide
+	assert.False(t, (&k8s.KubeletSpecSpec{
+		CredentialProviderFiles: map[string]string{"empty.json": ""},
+	}).HasSecrets(resource.Metadata{}))
 }
 
 // TestKubeletRedactionEmpty makes sure a kubelet with no credential configured on it is not reported

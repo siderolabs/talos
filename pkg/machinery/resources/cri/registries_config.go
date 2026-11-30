@@ -146,7 +146,7 @@ func (r *RegistryAuthConfig) IdentityToken() string {
 //
 //gotagsrewrite:gen
 type RegistryTLSConfig struct {
-	TLSClientIdentity     *x509.PEMEncodedCertificateAndKey `yaml:"clientIdentity,omitempty" protobuf:"1"`
+	TLSClientIdentity     *x509.PEMEncodedCertificateAndKey `yaml:"clientIdentity,omitempty" protobuf:"1" redact:"replace"`
 	TLSCA                 v1alpha1.Base64Bytes              `yaml:"ca,omitempty" protobuf:"2"`
 	TLSInsecureSkipVerify bool                              `yaml:"insecureSkipVerify,omitempty" protobuf:"3"`
 }

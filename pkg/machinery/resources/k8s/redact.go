@@ -28,7 +28,9 @@ import (
 //
 // The kubelet resources are redacted the same way: the extra arguments of the machine configuration
 // and the rendered command line lose their values, while the kubelet configuration and the image
-// credential provider configuration keep everything but the few values which carry a credential.
+// credential provider configuration keep everything but the few values which carry a credential. The
+// credential provider configuration files are the exception: they keep their names, but lose their
+// contents altogether, see redactFileContents.
 
 // Check interfaces.
 var (
@@ -169,7 +171,9 @@ func (spec *KubeletConfigSpec) HasSecrets(resource.Metadata) bool {
 	_, configRedacted := redactKubeletConfig(spec.ExtraConfig)
 	_, credentialProviderRedacted := redactCredentialProviderConfig(spec.CredentialProviderConfig)
 
-	return hasArgValues(spec.ExtraArgs) || configRedacted || credentialProviderRedacted
+	_, filesRedacted := redactFileContents(spec.CredentialProviderFiles)
+
+	return hasArgValues(spec.ExtraArgs) || configRedacted || credentialProviderRedacted || filesRedacted
 }
 
 // RedactSecrets implements redactable.Spec interface.
@@ -177,6 +181,7 @@ func (spec *KubeletConfigSpec) RedactSecrets(resource.Metadata) {
 	spec.ExtraArgs = redactArgValues(spec.ExtraArgs)
 	spec.ExtraConfig, _ = redactKubeletConfig(spec.ExtraConfig)
 	spec.CredentialProviderConfig, _ = redactCredentialProviderConfig(spec.CredentialProviderConfig)
+	spec.CredentialProviderFiles, _ = redactFileContents(spec.CredentialProviderFiles)
 }
 
 // HasSecrets implements redactable.Spec interface.
@@ -184,7 +189,9 @@ func (spec *KubeletSpecSpec) HasSecrets(resource.Metadata) bool {
 	_, configRedacted := redactKubeletConfig(spec.Config)
 	_, credentialProviderRedacted := redactCredentialProviderConfig(spec.CredentialProviderConfig)
 
-	return redactable.HasKeyValues(spec.Args) || configRedacted || credentialProviderRedacted
+	_, filesRedacted := redactFileContents(spec.CredentialProviderFiles)
+
+	return redactable.HasKeyValues(spec.Args) || configRedacted || credentialProviderRedacted || filesRedacted
 }
 
 // RedactSecrets implements redactable.Spec interface.
@@ -192,6 +199,7 @@ func (spec *KubeletSpecSpec) RedactSecrets(resource.Metadata) {
 	spec.Args = redactable.RedactKeyValues(spec.Args)
 	spec.Config, _ = redactKubeletConfig(spec.Config)
 	spec.CredentialProviderConfig, _ = redactCredentialProviderConfig(spec.CredentialProviderConfig)
+	spec.CredentialProviderFiles, _ = redactFileContents(spec.CredentialProviderFiles)
 }
 
 // hasArgValues reports whether any of the extra arguments carries a value.
@@ -310,6 +318,37 @@ func redactCredentialProviderConfig(config map[string]any) (map[string]any, bool
 
 	out := maps.Clone(config)
 	out["providers"] = redactedProviders
+
+	return out, true
+}
+
+// redactFileContents returns the credential provider configuration files with their contents
+// replaced, and reports whether it replaced anything.
+//
+// The files are whatever a credential provider plugin reads its settings from, and those settings are
+// where a cloud provider plugin keeps the credential it authenticates with (azure.json carries
+// aadClientSecret), in a format only the plugin knows. So there is no telling which part of a file is
+// safe to show, and the whole contents go; the file names stay, as the provider args refer to them.
+//
+// The files are not redacted in place, see redactPodValues.
+func redactFileContents(files map[string]string) (map[string]string, bool) {
+	var (
+		out      = make(map[string]string, len(files))
+		redacted bool
+	)
+
+	for name, content := range files {
+		if content != "" {
+			content = constants.Redacted
+			redacted = true
+		}
+
+		out[name] = content
+	}
+
+	if !redacted {
+		return files, false
+	}
 
 	return out, true
 }
