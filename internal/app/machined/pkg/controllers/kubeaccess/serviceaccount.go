@@ -15,6 +15,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/crypto/x509"
 	"github.com/siderolabs/gen/optional"
+	"github.com/siderolabs/gen/panicsafe"
 	"go.uber.org/zap"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -169,13 +170,15 @@ func (ctrl *CRDController) Run(ctx context.Context, r controller.Runtime, logger
 		crdControllerCtx, crdControllerCtxCancel = context.WithCancel(ctx) //nolint:govet
 
 		go func() {
-			crdControllerErrCh <- ctrl.runCRDController(
-				crdControllerCtx,
-				osSecretsSpec.IssuingCA,
-				kubeconfig,
-				kubeaccessConfigSpec,
-				logger,
-			)
+			crdControllerErrCh <- panicsafe.RunErr(func() error {
+				return ctrl.runCRDController(
+					crdControllerCtx,
+					osSecretsSpec.IssuingCA,
+					kubeconfig,
+					kubeaccessConfigSpec,
+					logger,
+				)
+			})
 		}()
 
 		r.ResetRestartBackoff()
