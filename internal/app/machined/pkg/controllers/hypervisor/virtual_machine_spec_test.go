@@ -969,6 +969,7 @@ func (suite *VirtualMachineSpecSuite) TestInjectedInvalidVideo() {
 	for _, video := range []hypervisor.VirtualMachineVideoSpec{
 		{Model: "qxl"},
 		{Model: "unknown"},
+		{VRAMMiB: 3},
 		{Model: "virtio", VRAMMiB: 32},
 		{Model: "cirrus", VRAMMiB: 32},
 		{Model: "vga", VRAMMiB: 1024},
