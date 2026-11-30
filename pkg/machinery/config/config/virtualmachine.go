@@ -44,12 +44,12 @@ type VirtualMachineConfig interface {
 }
 
 // VirtualMachineVideoConfig is the graphics device attached when a VNC console is enabled.
-// Observed on amd64 only; other architectures use libvirt's defaults.
+// The model defaults to vga on amd64 and virtio on arm64.
 //
 //nolint:iface
 type VirtualMachineVideoConfig interface {
 	// Model is the video model: "vga", "virtio", "cirrus", or "bochs".
-	// Empty falls back to "vga".
+	// Empty falls back to the platform default.
 	Model() string
 	// VRAMMiB is the video RAM in MiB for vga and bochs; zero leaves libvirt's default.
 	// Nonzero values must be powers of two: 1–512 for vga, 4–256 for bochs.

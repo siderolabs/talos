@@ -122,9 +122,9 @@ type VirtualMachineConfigV1Alpha1 struct {
 	//     Optional; omitting it leaves the guest to boot its image unmodified.
 	GuestConfig VirtualMachineGuest `yaml:"guest,omitempty"`
 	//   description: |
-	//     Video device presented to the guest on amd64 when a VNC console is enabled.
-	//     Other architectures use libvirt's defaults; without VNC this block has no effect.
-	//     Optional; omitting it uses `vga` with libvirt's default VRAM on amd64.
+	//     Video device presented to the guest when a VNC console is enabled.
+	//     Without VNC this block has no effect.
+	//     Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.
 	VideoConfig VirtualMachineVideo `yaml:"video,omitempty"`
 }
 
@@ -132,6 +132,7 @@ type VirtualMachineConfigV1Alpha1 struct {
 type VirtualMachineVideo struct {
 	//   description: |
 	//     Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.
+	//     On arm64 the device is always `virtio`, as the UEFI firmware draws only to it; this setting is ignored there.
 	//   examples:
 	//     - value: >
 	//        "vga"
@@ -142,6 +143,7 @@ type VirtualMachineVideo struct {
 	//     Video RAM in MiB for `vga` and `bochs`. Zero leaves libvirt's default.
 	//     Nonzero values must be powers of two: 1–512 MiB for `vga`, 4–256 MiB for `bochs`.
 	//     Must be zero for `virtio` and `cirrus`, for which libvirt ignores this setting.
+	//     Ignored on arm64, where the device is always `virtio`.
 	//     This does not set the guest's resolution or enable 3D acceleration.
 	VRAMMiBConfig uint32 `yaml:"vramMiB,omitempty"`
 }
@@ -503,7 +505,12 @@ func (c *VirtualMachineConfigV1Alpha1) Validate(validation.RuntimeMode, ...valid
 	validationErrors = errors.Join(validationErrors, c.ValidateCPU())
 	validationErrors = errors.Join(validationErrors, c.ValidateMemory())
 	validationErrors = errors.Join(validationErrors, c.ValidateFirmware())
-	validationErrors = errors.Join(validationErrors, c.ValidateVideo())
+
+	videoWarnings, videoErrors := c.ValidateVideo()
+	validationErrors = errors.Join(validationErrors, videoErrors)
+
+	warnings = append(warnings, videoWarnings...)
+
 	validationErrors = errors.Join(validationErrors, c.ValidateDisks())
 	validationErrors = errors.Join(validationErrors, c.ValidateNetworking())
 
@@ -638,8 +645,14 @@ func (c *VirtualMachineConfigV1Alpha1) ValidateNetworking() error {
 }
 
 // ValidateVideo checks the graphics device settings.
-func (c *VirtualMachineConfigV1Alpha1) ValidateVideo() error {
-	return hypervisorhelpers.ValidateVirtualMachineVideo(c.VideoConfig.ModelConfig, c.VideoConfig.VRAMMiBConfig)
+func (c *VirtualMachineConfigV1Alpha1) ValidateVideo() ([]string, error) {
+	var warnings []string
+
+	if c.VideoConfig.ModelConfig == "" && c.VideoConfig.VRAMMiBConfig != 0 {
+		warnings = append(warnings, "video.vramMiB without video.model applies to the default vga device on amd64 hosts, and is ignored on arm64 hosts")
+	}
+
+	return warnings, hypervisorhelpers.ValidateVirtualMachineVideo(c.VideoConfig.ModelConfig, c.VideoConfig.VRAMMiBConfig)
 }
 
 // ValidateFirmware checks the firmware the virtual machine boots.

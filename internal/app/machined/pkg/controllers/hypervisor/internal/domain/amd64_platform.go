@@ -37,21 +37,16 @@ func (AMD64) Clock(timers hypervisor.VirtualMachineProfileTimersSpec) *libvirtxm
 	}
 }
 
+// DefaultVideoModel implements [Platform].
+//
+// VGA needs no guest drivers; an explicitly selected model may.
+func (AMD64) DefaultVideoModel() string {
+	return "vga"
+}
+
 // Video implements [Platform].
-func (AMD64) Video(domain *libvirtxml.Domain, video hypervisor.VirtualMachineVideoSpec) {
-	// Default to VGA; an explicitly selected model may require guest drivers.
-	videoModel := video.Model
-	if videoModel == "" {
-		videoModel = "vga"
-	}
-
-	videoDev := libvirtxml.DomainVideo{Model: libvirtxml.DomainVideoModel{Type: videoModel}}
-	if video.VRAMMiB > 0 {
-		// libvirt's vram attribute is in KiB.
-		videoDev.Model.VRam = uint(video.VRAMMiB) * 1024
-	}
-
-	domain.Devices.Videos = []libvirtxml.DomainVideo{videoDev}
+func (p AMD64) Video(domain *libvirtxml.Domain, video hypervisor.VirtualMachineVideoSpec) {
+	domain.Devices.Videos = []libvirtxml.DomainVideo{videoDevice(video, p.DefaultVideoModel())}
 	domain.Devices.Controllers = append(domain.Devices.Controllers, libvirtxml.DomainController{
 		Type: "usb", Model: "qemu-xhci", USB: &libvirtxml.DomainControllerUSB{},
 	})

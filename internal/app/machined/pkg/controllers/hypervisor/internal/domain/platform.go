@@ -5,6 +5,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 
 	"libvirt.org/go/libvirtxml"
@@ -24,6 +25,8 @@ type Platform interface {
 	RequiresUEFI() bool
 	// Clock renders the guest clock and platform timers.
 	Clock(timers hypervisor.VirtualMachineProfileTimersSpec) *libvirtxml.DomainClock
+	// DefaultVideoModel is the video model used when none is configured.
+	DefaultVideoModel() string
 	// Video adds the display devices of a VNC console.
 	Video(domain *libvirtxml.Domain, video hypervisor.VirtualMachineVideoSpec)
 	// DiskController adds any controller a disk on the bus needs.
@@ -42,4 +45,15 @@ func PlatformFor(arch string) (Platform, error) {
 	default:
 		return nil, fmt.Errorf("architecture %q is unsupported", arch)
 	}
+}
+
+// videoDevice renders the configured video model, or defaultModel when none is set.
+func videoDevice(video hypervisor.VirtualMachineVideoSpec, defaultModel string) libvirtxml.DomainVideo {
+	device := libvirtxml.DomainVideo{Model: libvirtxml.DomainVideoModel{Type: cmp.Or(video.Model, defaultModel)}}
+	if video.VRAMMiB > 0 {
+		// libvirt's vram attribute is in KiB.
+		device.Model.VRam = uint(video.VRAMMiB) * 1024
+	}
+
+	return device
 }

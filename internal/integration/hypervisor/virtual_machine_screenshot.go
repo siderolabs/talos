@@ -25,7 +25,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	hypervisorcfg "github.com/siderolabs/talos/pkg/machinery/config/types/hypervisor"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 )
 
@@ -78,11 +77,6 @@ func (suite *ScreenshotSuite) prepareScreenshotVM(node string, vnc bool) (contex
 // TestScreenshotVideoEnabled captures a PNG from a guest with a video device.
 func (suite *ScreenshotSuite) TestScreenshotVideoEnabled() {
 	node := suite.RandomDiscoveredNodeInternalIP()
-
-	// Talos renders a video device only on amd64; arm64 guests have no screen to capture yet.
-	if suite.guestArch(node).qemu != constants.KernelArchAmd64 {
-		suite.T().Skip("virtual machine video devices are only rendered on amd64")
-	}
 
 	nodeCtx, name := suite.prepareScreenshotVM(node, true)
 
