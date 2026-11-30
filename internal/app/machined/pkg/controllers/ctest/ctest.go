@@ -22,12 +22,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 )
 
 // DefaultSuite is a base suite for controller testing.
 type DefaultSuite struct {
 	suite.Suite
+
+	Logger *zap.Logger
 
 	state state.State
 
@@ -60,7 +63,11 @@ func (suite *DefaultSuite) SetupTest() {
 
 	var err error
 
-	suite.runtime, err = runtime.NewRuntime(suite.state, zaptest.NewLogger(suite.T()))
+	if suite.Logger == nil {
+		suite.Logger = zaptest.NewLogger(suite.T())
+	}
+
+	suite.runtime, err = runtime.NewRuntime(suite.state, suite.Logger)
 	suite.Require().NoError(err)
 
 	suite.startRuntime()

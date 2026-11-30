@@ -7,6 +7,7 @@ package block
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/resource/meta"
@@ -48,6 +49,13 @@ type VolumeConfigSpec struct {
 
 	// Symlink options for the volume.
 	Symlink SymlinkProvisioningSpec `yaml:"symlink,omitempty" protobuf:"7"`
+}
+
+// UsesTPMKey returns true if the volume is encrypted with at least one TPM-sealed key.
+func (s *VolumeConfigSpec) UsesTPMKey() bool {
+	return slices.ContainsFunc(s.Encryption.Keys, func(key EncryptionKey) bool {
+		return key.Type == EncryptionKeyTPM
+	})
 }
 
 // Wave constants.

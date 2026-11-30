@@ -101,9 +101,6 @@ func (suite *RebootSuite) TestRebootKillsLeftoverWorkloads() {
 	node := suite.RandomDiscoveredNodeInternalIP(machine.TypeWorker)
 	nodeCtx := client.WithNode(suite.ctx, node)
 
-	cfg, err := suite.ReadConfigFromNode(nodeCtx)
-	suite.Require().NoError(err)
-
 	workloadIsolation := false
 
 	suite.T().Logf("workload isolation enabled on node %s: %v", node, workloadIsolation)
