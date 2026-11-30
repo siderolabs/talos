@@ -70,6 +70,13 @@ type VolumeConfigSpec struct {
 	ScrubInterval time.Duration `yaml:"scrubInterval,omitempty" protobuf:"11"`
 }
 
+// UsesTPMKey returns true if the volume is encrypted with at least one TPM-sealed key.
+func (s *VolumeConfigSpec) UsesTPMKey() bool {
+	return slices.ContainsFunc(s.Encryption.Keys, func(key EncryptionKey) bool {
+		return key.Type == EncryptionKeyTPM
+	})
+}
+
 // Wave constants.
 const (
 	WaveSystemDisk      = -1
