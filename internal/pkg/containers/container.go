@@ -10,16 +10,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 
 	"github.com/siderolabs/go-tail"
 
+	"github.com/siderolabs/talos/internal/pkg/containers/logfile"
 	"github.com/siderolabs/talos/pkg/chunker"
 	"github.com/siderolabs/talos/pkg/chunker/file"
-	"github.com/siderolabs/talos/pkg/chunker/stream"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // Container presents information about a container.
@@ -49,11 +49,6 @@ type ContainerMetrics struct {
 	CPUUsage    uint64
 }
 
-// GetProcessStderr returns process stderr.
-func (c *Container) GetProcessStderr() (string, error) {
-	return c.Inspector.GetProcessStderr(c.ID)
-}
-
 // GetLogFile returns path to log file, k8s-style.
 func (c *Container) GetLogFile() string {
 	if c.LogPath != "" {
@@ -75,43 +70,29 @@ func (c *Container) Kill(signal syscall.Signal) error {
 // GetLogChunker returns chunker for container log file.
 func (c *Container) GetLogChunker(ctx context.Context, follow bool, tailLines int) (chunker.Chunker, io.Closer, error) {
 	logFile := c.GetLogFile()
-	if logFile != "" {
-		f, err := os.OpenFile(logFile, os.O_RDONLY, 0)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		if tailLines >= 0 {
-			err = tail.SeekLines(f, tailLines)
-			if err != nil {
-				f.Close() //nolint:errcheck
-
-				return nil, nil, fmt.Errorf("error tailing log: %w", err)
-			}
-		}
-
-		var chunkerOptions []file.Option
-
-		if follow {
-			chunkerOptions = append(chunkerOptions, file.WithFollow())
-		}
-
-		return file.NewChunker(ctx, f, chunkerOptions...), f, nil
-	}
-
-	filename, err := c.GetProcessStderr()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if filename == "" {
+	if logFile == "" {
 		return nil, nil, errors.New("no log available")
 	}
 
-	f, err := os.OpenFile(filename, os.O_RDONLY, 0)
+	f, err := logfile.Open(constants.KubernetesPodLogsDirectory, logFile)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return stream.NewChunker(ctx, f), f, nil
+	if tailLines >= 0 {
+		err = tail.SeekLines(f, tailLines)
+		if err != nil {
+			f.Close() //nolint:errcheck
+
+			return nil, nil, fmt.Errorf("error tailing log: %w", err)
+		}
+	}
+
+	var chunkerOptions []file.Option
+
+	if follow {
+		chunkerOptions = append(chunkerOptions, file.WithFollow())
+	}
+
+	return file.NewChunker(ctx, f, chunkerOptions...), f, nil
 }
