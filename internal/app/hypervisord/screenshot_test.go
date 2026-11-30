@@ -5,19 +5,28 @@
 package hypervisord_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cosi-project/runtime/pkg/state"
 	libvirt "github.com/digitalocean/go-libvirt"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/siderolabs/talos/internal/app/hypervisord"
 	"github.com/siderolabs/talos/internal/pkg/libvirt/domain"
+	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
@@ -27,7 +36,14 @@ import (
 func screenshot(t *testing.T, c machine.HypervisorServiceClient, name string) ([]byte, error) {
 	t.Helper()
 
-	stream, err := c.Screenshot(t.Context(), &machine.VirtualMachineScreenshotRequest{Name: name})
+	return screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: name})
+}
+
+// screenshotRequest is screenshot with a full request.
+func screenshotRequest(t *testing.T, c machine.HypervisorServiceClient, req *machine.VirtualMachineScreenshotRequest) ([]byte, error) {
+	t.Helper()
+
+	stream, err := c.Screenshot(t.Context(), req)
 	require.NoError(t, err)
 
 	r, err := talosclient.ReadStream(stream)
@@ -86,6 +102,249 @@ func TestScreenshotErrorAfterData(t *testing.T) {
 	received, err := screenshot(t, c, "vm1")
 	require.Equal(t, codes.Unavailable, status.Code(err), "%v", err)
 	require.Equal(t, []byte("\x89PNG\r\n\x1a\npartial"), received)
+}
+
+func encodePNG(t *testing.T, img image.Image) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, img))
+
+	return buf.Bytes()
+}
+
+const nativeWidth, nativeHeight = 1280, 720
+
+// nativePNG is a grayscale screenshot at the native size the tests capture.
+func nativePNG(t *testing.T) []byte {
+	t.Helper()
+
+	return encodePNG(t, image.NewGray(image.Rect(0, 0, nativeWidth, nativeHeight)))
+}
+
+func TestScreenshotScaled(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	native := nativePNG(t)
+
+	c := client(t, st, nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+		_, err := w.Write(native)
+
+		return err
+	}))
+
+	for _, tt := range []struct {
+		name                string
+		maxWidth, maxHeight uint32
+		width, height       int
+	}{
+		{"width bound", 640, 0, 640, 360},
+		{"height bound", 0, 180, 320, 180},
+		{"box", 400, 400, 400, 225},
+		{"never enlarged", 4000, 4000, nativeWidth, nativeHeight},
+		{"exact fit", nativeWidth, nativeHeight, nativeWidth, nativeHeight},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			received, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{
+				Name:      "vm1",
+				MaxWidth:  tt.maxWidth,
+				MaxHeight: tt.maxHeight,
+			})
+			require.NoError(t, err)
+
+			if tt.width == nativeWidth && tt.height == nativeHeight {
+				require.Equal(t, native, received, "an image which fits must be sent as captured")
+			}
+
+			config, err := png.DecodeConfig(bytes.NewReader(received))
+			require.NoError(t, err)
+			require.Equal(t, tt.width, config.Width)
+			require.Equal(t, tt.height, config.Height)
+		})
+	}
+}
+
+// A scaled screenshot is streamed like a native one: an error may follow part of it.
+func TestScreenshotScaledErrors(t *testing.T) {
+	native := nativePNG(t)
+
+	for _, tt := range []struct {
+		name  string
+		image []byte
+		err   error
+		code  codes.Code
+		empty bool // the error comes before any data
+	}{
+		{"capture before header", []byte("\x89PNG\r\n\x1a\npartial"), libvirt.ErrInterrupted, codes.Unavailable, true},
+		{"capture after header", native[:len(native)/2], libvirt.ErrInterrupted, codes.Unavailable, false},
+		{"too large", nil, domain.ErrScreenshotTooLarge, codes.ResourceExhausted, true},
+		{"malformed", []byte("\x89PNG\r\n\x1a\nmalformed"), nil, codes.Internal, true},
+		{"truncated", native[:len(native)/2], nil, codes.Internal, false},
+		{"unsupported", encodePNG(t, image.NewGray16(image.Rect(0, 0, nativeWidth, nativeHeight))), nil, codes.FailedPrecondition, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st := setup(t)
+			createScreenshotVM(t, st)
+
+			c := client(t, st, nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+				if _, err := w.Write(tt.image); err != nil {
+					return err
+				}
+
+				return tt.err
+			}))
+
+			received, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
+			require.Equal(t, tt.code, status.Code(err), "%v", err)
+
+			if tt.empty {
+				require.Empty(t, received)
+			}
+		})
+	}
+}
+
+// TestScreenshotScaledStopsCapture checks that a capture is ended when its image cannot be scaled.
+func TestScreenshotScaledStopsCapture(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	data := encodePNG(t, image.NewGray16(image.Rect(0, 0, nativeWidth, nativeHeight)))
+	captureErr := make(chan error, 1)
+
+	c := client(t, st, nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+		for {
+			if _, err := w.Write(data); err != nil {
+				captureErr <- err
+
+				return err
+			}
+		}
+	}))
+
+	_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err), "%v", err)
+
+	// The request ends only once the capture has.
+	select {
+	case err = <-captureErr:
+		require.Error(t, err)
+	default:
+		t.Fatal("the capture is still running")
+	}
+}
+
+// TestScreenshotScaledConcurrent checks that a slow capture does not delay other scaled screenshots.
+func TestScreenshotScaledConcurrent(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	native := nativePNG(t)
+	slow, release := make(chan struct{}), make(chan struct{})
+
+	var calls atomic.Int32
+
+	c := client(t, st, nil, hypervisord.WithScreenshotConnector(func(ctx context.Context, _ domain.Domain, w io.Writer) error {
+		if calls.Add(1) == 1 {
+			close(slow)
+
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+
+		_, err := w.Write(native)
+
+		return err
+	}))
+
+	slowDone := make(chan error, 1)
+
+	go func() {
+		_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
+		slowDone <- err
+	}()
+
+	<-slow
+
+	_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
+	require.NoError(t, err)
+
+	close(release)
+	require.NoError(t, <-slowDone)
+}
+
+// TestScreenshotScaledCapturePanic checks that a panic in a capture fails the request, and is logged.
+func TestScreenshotScaledCapturePanic(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	native := nativePNG(t)
+
+	for name, capture := range map[string]func(w io.Writer){
+		"before data": func(io.Writer) { panic("boom") },
+		"after data": func(w io.Writer) {
+			w.Write(native[:len(native)/2]) //nolint:errcheck
+
+			panic("boom")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			core, logs := observer.New(zap.ErrorLevel)
+
+			c := clientWithLogger(t, st, zap.New(core), nil,
+				hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+					capture(w)
+
+					return nil
+				}),
+			)
+
+			_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
+			require.Equal(t, codes.Internal, status.Code(err), "%v", err)
+			require.ErrorContains(t, err, "boom")
+
+			entries := logs.All()
+			require.Len(t, entries, 1)
+			require.NotEmpty(t, entries[0].ContextMap()["stack"], "the panic must be logged with its stack")
+		})
+	}
+}
+
+// failingStream is a Screenshot stream whose every Send fails.
+type failingStream struct {
+	grpc.ServerStreamingServer[common.Data]
+
+	ctx context.Context //nolint:containedctx
+}
+
+func (s failingStream) Context() context.Context { return s.ctx }
+
+func (failingStream) Send(*common.Data) error { return errors.New("broken stream") }
+
+// A failed send maps to the same status whether or not the screenshot is scaled.
+func TestScreenshotSendError(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	native := nativePNG(t)
+
+	service := hypervisord.NewService(st, zap.NewNop(), nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+		_, err := w.Write(native)
+
+		return err
+	}))
+
+	for _, req := range []*machine.VirtualMachineScreenshotRequest{
+		{Name: "vm1"},
+		{Name: "vm1", MaxWidth: 640},
+	} {
+		err := service.Screenshot(req, failingStream{ctx: t.Context()})
+		require.Equal(t, codes.Unavailable, status.Code(err), "max width %d: %v", req.GetMaxWidth(), err)
+	}
 }
 
 func TestScreenshotPreconditions(t *testing.T) {

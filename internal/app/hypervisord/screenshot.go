@@ -5,16 +5,23 @@
 package hypervisord
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"math"
+	"runtime/debug"
+	"slices"
 
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/siderolabs/talos/internal/pkg/libvirt/domain"
+	"github.com/siderolabs/talos/internal/pkg/pngscale"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 )
@@ -25,10 +32,13 @@ func WithScreenshotConnector(capture func(ctx context.Context, d domain.Domain, 
 	return func(s *Service) { s.screenshot = capture }
 }
 
+// screenshotChunk is the largest message a screenshot is sent in, the size of libvirt stream packets.
+const screenshotChunk = 256 * 1024
+
 // Screenshot implements machine.HypervisorServiceServer.
 //
-// Only virtual machines with VNC enabled have a video device to capture. The image is always PNG,
-// streamed while it is captured; an error after the first chunk ends the stream with that error.
+// Only virtual machines with VNC enabled have a video device to capture. The image is streamed while it is
+// captured, scaled on the way when the request bounds its size.
 func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv grpc.ServerStreamingServer[common.Data]) error {
 	if s.screenshot == nil {
 		return status.Error(codes.Unimplemented, "screenshot connector is not configured")
@@ -45,22 +55,91 @@ func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv g
 		return err
 	}
 
-	if err = s.screenshot(ctx, identity, &chunkSender{srv: srv}); err != nil {
-		switch {
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-			return status.FromContextError(err).Err()
-		case errors.Is(err, domain.ErrScreenshotTooLarge):
-			return status.Error(codes.ResourceExhausted, err.Error())
-		default:
-			return domainError(err, "take virtual machine screenshot")
+	if req.GetMaxWidth() == 0 && req.GetMaxHeight() == 0 {
+		return screenshotError(s.screenshot(ctx, identity, &chunkSender{srv: srv}))
+	}
+
+	// Clamped to stay positive as int on 32-bit platforms.
+	maxWidth := int(min(req.GetMaxWidth(), math.MaxInt32))
+	maxHeight := int(min(req.GetMaxHeight(), math.MaxInt32))
+
+	return s.scaledScreenshot(ctx, identity, maxWidth, maxHeight, srv)
+}
+
+// scaledScreenshot streams the image scaled down to fit within maxWidth × maxHeight while it is captured.
+func (s *Service) scaledScreenshot(
+	ctx context.Context, identity domain.Domain, maxWidth, maxHeight int, srv grpc.ServerStreamingServer[common.Data],
+) error {
+	r, w := io.Pipe()
+	captured := make(chan struct{})
+
+	var writerErr error
+
+	go func() {
+		defer close(captured)
+
+		writerErr = w.CloseWithError(s.captureScreenshot(ctx, identity, w))
+	}()
+
+	// Shrink returns capture errors as they are; if it fails first, the capture fails with its error.
+	out := bufio.NewWriterSize(&chunkSender{srv: srv}, screenshotChunk)
+
+	err := pngscale.Shrink(r, out, maxWidth, maxHeight)
+	if err == nil {
+		err = out.Flush()
+	}
+
+	readerErr := r.CloseWithError(err)
+
+	<-captured
+
+	// Closing a pipe never fails, but no error is dropped.
+	for _, closeErr := range []error{readerErr, writerErr} {
+		if err == nil {
+			err = closeErr
 		}
 	}
 
-	return nil
+	return screenshotError(err)
 }
 
-// chunkSender sends each write as one common.Data message. libvirt writes stream
-// packets of at most 256 KiB, well within the gRPC message size limit.
+var errCapturePanic = errors.New("screenshot capture panicked")
+
+func (s *Service) captureScreenshot(ctx context.Context, identity domain.Domain, w io.Writer) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			s.logger.Error("screenshot capture panicked", zap.Any("panic", p), zap.ByteString("stack", debug.Stack()))
+
+			err = fmt.Errorf("%w: %v", errCapturePanic, p)
+		}
+	}()
+
+	return s.screenshot(ctx, identity, w)
+}
+
+// screenshotError maps a screenshot capture or scaling error to a gRPC status.
+func screenshotError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, pngscale.ErrUnsupported):
+		return status.Errorf(codes.FailedPrecondition, "scale virtual machine screenshot: %v", err)
+	case errors.Is(err, pngscale.ErrTooWide):
+		return status.Errorf(codes.ResourceExhausted, "scale virtual machine screenshot: %v", err)
+	case errors.Is(err, pngscale.ErrMalformed):
+		return status.Errorf(codes.Internal, "scale virtual machine screenshot: %v", err)
+	case errors.Is(err, errCapturePanic):
+		return status.Error(codes.Internal, err.Error())
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return status.FromContextError(err).Err()
+	case errors.Is(err, domain.ErrScreenshotTooLarge):
+		return status.Error(codes.ResourceExhausted, err.Error())
+	default:
+		return domainError(err, "take virtual machine screenshot")
+	}
+}
+
+// chunkSender sends writes as common.Data messages of at most screenshotChunk bytes, within the gRPC limit.
 type chunkSender struct {
 	srv grpc.ServerStreamingServer[common.Data]
 }
@@ -68,9 +147,15 @@ type chunkSender struct {
 // Write implements io.Writer. p is copied: a sent message may still be read
 // later by stats handlers, and an io.Writer must not retain p.
 func (c *chunkSender) Write(p []byte) (int, error) {
-	if err := c.srv.Send(&common.Data{Bytes: bytes.Clone(p)}); err != nil {
-		return 0, err
+	n := 0
+
+	for chunk := range slices.Chunk(p, screenshotChunk) {
+		if err := c.srv.Send(&common.Data{Bytes: bytes.Clone(chunk)}); err != nil {
+			return n, err
+		}
+
+		n += len(chunk)
 	}
 
-	return len(p), nil
+	return n, nil
 }

@@ -173,6 +173,7 @@ func (s *Server) Register(obj *grpc.Server) {
 	connector := libvirt.New().DomainConnector()
 	machine.RegisterHypervisorServiceServer(obj, hypervisord.NewService(
 		resourceState,
+		s.Logger,
 		connector.OpenConsole,
 		hypervisord.WithVNCConnector(connector.OpenVNC),
 		hypervisord.WithScreenshotConnector(connector.Screenshot),

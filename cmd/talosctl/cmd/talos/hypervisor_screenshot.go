@@ -20,16 +20,21 @@ import (
 )
 
 var hypervisorScreenshotCmdFlags struct {
-	output string
-	force  bool
+	output    string
+	force     bool
+	maxWidth  uint32
+	maxHeight uint32
 }
 
 // hypervisorScreenshotCmd represents the hypervisor screenshot command.
 var hypervisorScreenshotCmd = &cobra.Command{
 	Use:   "screenshot <vm-name>",
 	Short: "Capture the display of a virtual machine",
-	Long:  `Captures the current display of a running virtual machine with VNC enabled and writes it as a PNG image.`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Captures the current display of a running virtual machine with VNC enabled and writes it as a PNG image.
+
+The image is at the guest's native resolution, unless --max-width or --max-height is set:
+then it is scaled down on the node to fit, keeping its aspect ratio. It is never enlarged.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		output := hypervisorScreenshotCmdFlags.output
 		if output == "" {
@@ -44,7 +49,11 @@ var hypervisorScreenshotCmd = &cobra.Command{
 		}
 
 		return withHypervisorNode(cmd.Context(), "talosctl hypervisor screenshot", func(ctx context.Context, c *client.Client) error {
-			stream, err := c.HypervisorService().Screenshot(ctx, &machine.VirtualMachineScreenshotRequest{Name: args[0]})
+			stream, err := c.HypervisorService().Screenshot(ctx, &machine.VirtualMachineScreenshotRequest{
+				Name:      args[0],
+				MaxWidth:  hypervisorScreenshotCmdFlags.maxWidth,
+				MaxHeight: hypervisorScreenshotCmdFlags.maxHeight,
+			})
 			if err != nil {
 				return err
 			}
@@ -118,6 +127,10 @@ func init() {
 		"output file path (defaults to <vm-name>.png)")
 	hypervisorScreenshotCmd.Flags().BoolVarP(&hypervisorScreenshotCmdFlags.force, "force", "f", false,
 		"overwrite the output file if it already exists")
+	hypervisorScreenshotCmd.Flags().Uint32Var(&hypervisorScreenshotCmdFlags.maxWidth, "max-width", 0,
+		"scale the image down to at most this width in pixels, keeping its aspect ratio (0 for no bound)")
+	hypervisorScreenshotCmd.Flags().Uint32Var(&hypervisorScreenshotCmdFlags.maxHeight, "max-height", 0,
+		"scale the image down to at most this height in pixels, keeping its aspect ratio (0 for no bound)")
 
 	hypervisorCmd.AddCommand(hypervisorScreenshotCmd)
 }

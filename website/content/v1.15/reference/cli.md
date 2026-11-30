@@ -2318,6 +2318,9 @@ Capture the display of a virtual machine
 
 Captures the current display of a running virtual machine with VNC enabled and writes it as a PNG image.
 
+The image is at the guest's native resolution, unless --max-width or --max-height is set:
+then it is scaled down on the node to fit, keeping its aspect ratio. It is never enlarged.
+
 ```
 talosctl hypervisor screenshot <vm-name> [flags]
 ```
@@ -2327,6 +2330,8 @@ talosctl hypervisor screenshot <vm-name> [flags]
 ```
   -f, --force[=true|false]   overwrite the output file if it already exists
   -h, --help[=true|false]    help for screenshot
+      --max-height uint32    scale the image down to at most this height in pixels, keeping its aspect ratio (0 for no bound)
+      --max-width uint32     scale the image down to at most this width in pixels, keeping its aspect ratio (0 for no bound)
   -o, --output string        output file path (defaults to <vm-name>.png)
 ```
 

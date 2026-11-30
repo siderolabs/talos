@@ -380,7 +380,7 @@ func (s *VirtualMachineDomainSuite) TestAPIStartOverridesProducerPower() {
 	s.Require().NoError(s.Runtime().RegisterController(&hypervisorctrl.VirtualMachineDomainSpecController{}))
 	s.start()
 
-	service := hypervisord.NewService(s.State(), nil, hypervisord.WithPowerState(s.State()))
+	service := hypervisord.NewService(s.State(), zap.NewNop(), nil, hypervisord.WithPowerState(s.State()))
 
 	for _, power := range []string{"stopped", "suspended"} {
 		name := "override-" + power
@@ -2218,7 +2218,7 @@ func (s *VirtualMachineDomainSuite) TestStartsMatchingProjectedCloudInitSeed() {
 	}
 	s.Create(vm)
 
-	service := hypervisord.NewService(s.State(), nil, hypervisord.WithPowerState(s.State()))
+	service := hypervisord.NewService(s.State(), zap.NewNop(), nil, hypervisord.WithPowerState(s.State()))
 	_, err := service.Start(s.Ctx(), &machine.VirtualMachineStartRequest{Name: diskStatusVM})
 	s.Require().NoError(err)
 

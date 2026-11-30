@@ -27,7 +27,13 @@ const (
 type VirtualMachineScreenshotRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Name of the virtual machine, which must be running and have VNC enabled.
-	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Maximum width of the image in pixels, or 0 for no bound.
+	// The image is scaled down to fit within max_width × max_height, keeping its aspect ratio.
+	// It is never enlarged: an image which already fits is returned at its native resolution.
+	MaxWidth uint32 `protobuf:"varint,2,opt,name=max_width,json=maxWidth,proto3" json:"max_width,omitempty"`
+	// Maximum height of the image in pixels, or 0 for no bound. See max_width.
+	MaxHeight     uint32 `protobuf:"varint,3,opt,name=max_height,json=maxHeight,proto3" json:"max_height,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -67,6 +73,20 @@ func (x *VirtualMachineScreenshotRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *VirtualMachineScreenshotRequest) GetMaxWidth() uint32 {
+	if x != nil {
+		return x.MaxWidth
+	}
+	return 0
+}
+
+func (x *VirtualMachineScreenshotRequest) GetMaxHeight() uint32 {
+	if x != nil {
+		return x.MaxHeight
+	}
+	return 0
 }
 
 type VNCRequest struct {
@@ -678,9 +698,12 @@ var File_machine_hypervisor_proto protoreflect.FileDescriptor
 
 const file_machine_hypervisor_proto_rawDesc = "" +
 	"\n" +
-	"\x18machine/hypervisor.proto\x12\amachine\x1a\x13common/common.proto\"5\n" +
+	"\x18machine/hypervisor.proto\x12\amachine\x1a\x13common/common.proto\"q\n" +
 	"\x1fVirtualMachineScreenshotRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"[\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
+	"\tmax_width\x18\x02 \x01(\rR\bmaxWidth\x12\x1d\n" +
+	"\n" +
+	"max_height\x18\x03 \x01(\rR\tmaxHeight\"[\n" +
 	"\n" +
 	"VNCRequest\x12,\n" +
 	"\x06attach\x18\x01 \x01(\v2\x12.machine.VNCAttachH\x00R\x06attach\x12\x14\n" +

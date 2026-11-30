@@ -1753,6 +1753,8 @@ DebugService provides debugging and inspection capabilities for a Talos node.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | name | [string](#string) |  | Name of the virtual machine, which must be running and have VNC enabled. |
+| max_width | [uint32](#uint32) |  | Maximum width of the image in pixels, or 0 for no bound. The image is scaled down to fit within max_width × max_height, keeping its aspect ratio. It is never enlarged: an image which already fits is returned at its native resolution. |
+| max_height | [uint32](#uint32) |  | Maximum height of the image in pixels, or 0 for no bound. See max_width. |
 
 
 
@@ -1828,7 +1830,7 @@ HypervisorService exposes virtual machine APIs.
 | Start | [VirtualMachineStartRequest](#machine.VirtualMachineStartRequest) | [VirtualMachineStartResponse](#machine.VirtualMachineStartResponse) | Start temporarily overrides a virtual machine's power state to running for the current host boot. The machine configuration is unchanged; a host reboot drops the override. |
 | Stop | [VirtualMachineStopRequest](#machine.VirtualMachineStopRequest) | [VirtualMachineStopResponse](#machine.VirtualMachineStopResponse) | Stop temporarily overrides a virtual machine's power state to stopped for the current host boot. The machine configuration is unchanged; a host reboot drops the override. |
 | Reboot | [VirtualMachineRebootRequest](#machine.VirtualMachineRebootRequest) | [VirtualMachineRebootResponse](#machine.VirtualMachineRebootResponse) | Reboot restarts a running virtual machine, leaving the machine configuration alone. |
-| Screenshot | [VirtualMachineScreenshotRequest](#machine.VirtualMachineScreenshotRequest) | [.common.Data](#common.Data) stream | Screenshot captures the current display of a running virtual machine with VNC enabled. The image is PNG at the guest's native resolution, without scaling, streamed in chunks. An error after the first chunk aborts the stream, and the received data must be discarded. |
+| Screenshot | [VirtualMachineScreenshotRequest](#machine.VirtualMachineScreenshotRequest) | [.common.Data](#common.Data) stream | Screenshot captures the current display of a running virtual machine with VNC enabled. The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request bounds its size, in which case it is scaled down to fit, keeping its aspect ratio. An error after the first chunk aborts the stream, and the received data must be discarded. |
 
  <!-- end services -->
 

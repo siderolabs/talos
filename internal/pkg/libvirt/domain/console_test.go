@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -471,7 +472,7 @@ func TestConsoleLiveValidationRPCStatus(t *testing.T) {
 
 			listener := bufconn.Listen(1024 * 1024)
 			server := grpc.NewServer()
-			machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, connector.OpenConsole))
+			machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, zap.NewNop(), connector.OpenConsole))
 
 			serveDone := make(chan error, 1)
 			go func() { serveDone <- server.Serve(listener) }()
@@ -610,7 +611,7 @@ func TestConsoleImmediatePostHandshakeDisconnectReleasesServiceSlot(t *testing.T
 	server := grpc.NewServer()
 	openDone := make(chan struct{}, connections)
 
-	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, func(ctx context.Context, identity libvirtdomain.Domain) (io.ReadWriteCloser, error) {
+	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, zap.NewNop(), func(ctx context.Context, identity libvirtdomain.Domain) (io.ReadWriteCloser, error) {
 		defer func() { openDone <- struct{}{} }()
 
 		return connector.OpenConsole(ctx, identity)
@@ -953,7 +954,7 @@ func testMalformedHandshakeReleasesServiceSlot(t *testing.T, mode string) {
 	server := grpc.NewServer()
 	openDone := make(chan struct{}, connections)
 
-	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, func(ctx context.Context, identity libvirtdomain.Domain) (io.ReadWriteCloser, error) {
+	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, zap.NewNop(), func(ctx context.Context, identity libvirtdomain.Domain) (io.ReadWriteCloser, error) {
 		defer func() { openDone <- struct{}{} }()
 
 		return connector.OpenConsole(ctx, identity)

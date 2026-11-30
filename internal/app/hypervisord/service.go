@@ -16,6 +16,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/digitalocean/go-libvirt"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -41,6 +42,7 @@ type Service struct {
 	domains     func(context.Context) (domain.Client, error)
 	power       state.State
 	powerMu     sync.Mutex
+	logger      *zap.Logger
 }
 
 // ServiceOption configures optional hypervisor service capabilities.
@@ -74,12 +76,13 @@ func WithPowerState(power state.State) ServiceOption {
 // NewService binds resource state and a dedicated libvirt console connector.
 // The connector must verify live ownership, UUID and running state, honor ctx,
 // and return a console whose Close interrupts concurrent reads and writes.
-func NewService(resources state.State, open func(context.Context, domain.Domain) (io.ReadWriteCloser, error), options ...ServiceOption) *Service {
+func NewService(resources state.State, logger *zap.Logger, open func(context.Context, domain.Domain) (io.ReadWriteCloser, error), options ...ServiceOption) *Service {
 	s := &Service{
 		resources:   resources,
 		open:        open,
 		attached:    make(map[string]struct{}),
 		vncAttached: make(map[string]struct{}),
+		logger:      logger,
 	}
 
 	for _, option := range options {

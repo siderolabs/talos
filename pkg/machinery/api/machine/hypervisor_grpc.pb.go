@@ -56,7 +56,8 @@ type HypervisorServiceClient interface {
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(ctx context.Context, in *VirtualMachineRebootRequest, opts ...grpc.CallOption) (*VirtualMachineRebootResponse, error)
 	// Screenshot captures the current display of a running virtual machine with VNC enabled.
-	// The image is PNG at the guest's native resolution, without scaling, streamed in chunks.
+	// The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request
+	// bounds its size, in which case it is scaled down to fit, keeping its aspect ratio.
 	// An error after the first chunk aborts the stream, and the received data must be discarded.
 	Screenshot(ctx context.Context, in *VirtualMachineScreenshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[common.Data], error)
 }
@@ -170,7 +171,8 @@ type HypervisorServiceServer interface {
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(context.Context, *VirtualMachineRebootRequest) (*VirtualMachineRebootResponse, error)
 	// Screenshot captures the current display of a running virtual machine with VNC enabled.
-	// The image is PNG at the guest's native resolution, without scaling, streamed in chunks.
+	// The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request
+	// bounds its size, in which case it is scaled down to fit, keeping its aspect ratio.
 	// An error after the first chunk aborts the stream, and the received data must be discarded.
 	Screenshot(*VirtualMachineScreenshotRequest, grpc.ServerStreamingServer[common.Data]) error
 	mustEmbedUnimplementedHypervisorServiceServer()

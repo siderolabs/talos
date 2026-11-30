@@ -17,6 +17,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -112,7 +113,7 @@ func powerClient(t *testing.T, st state.State, domains func(context.Context) (do
 		return nil, errors.New("no console in this test")
 	}
 
-	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, open,
+	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, zap.NewNop(), open,
 		hypervisord.WithDomainConnector(domains), hypervisord.WithPowerState(st)))
 
 	done := make(chan error, 1)

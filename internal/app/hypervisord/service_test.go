@@ -18,6 +18,7 @@ import (
 	"github.com/digitalocean/go-libvirt"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -58,9 +59,21 @@ func addVM(t *testing.T, st state.State, serial bool, power string) {
 func client(t *testing.T, st state.State, open func(context.Context, domain.Domain) (io.ReadWriteCloser, error), options ...hypervisord.ServiceOption) machine.HypervisorServiceClient {
 	t.Helper()
 
+	return clientWithLogger(t, st, zap.NewNop(), open, options...)
+}
+
+func clientWithLogger(
+	t *testing.T,
+	st state.State,
+	logger *zap.Logger,
+	open func(context.Context, domain.Domain) (io.ReadWriteCloser, error),
+	options ...hypervisord.ServiceOption,
+) machine.HypervisorServiceClient {
+	t.Helper()
+
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpc.NewServer()
-	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, open, options...))
+	machine.RegisterHypervisorServiceServer(server, hypervisord.NewService(st, logger, open, options...))
 
 	done := make(chan error, 1)
 
