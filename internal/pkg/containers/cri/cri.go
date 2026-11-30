@@ -377,12 +377,6 @@ func (i *inspector) Pods() ([]*ctrs.Pod, error) {
 	return result, nil
 }
 
-// GetProcessStderr returns process stderr.
-func (i *inspector) GetProcessStderr(string) (string, error) {
-	// CRI doesn't seem to have an easy way to do that
-	return "", nil
-}
-
 // Kill sends signal to container task.
 func (i *inspector) Kill(id string, isPodSandbox bool, _ syscall.Signal) error {
 	if isPodSandbox {
