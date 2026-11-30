@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/siderolabs/crypto/x509"
+	"github.com/siderolabs/gen/panicsafe"
 	"github.com/siderolabs/gen/xslices"
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
@@ -132,6 +133,25 @@ func NewCRDController(
 		return nil, err
 	}
 
+	controller, err := NewCRDControllerWithClients(talosCA, kubeCli, dynCli, allowedNamespaces, allowedRoles, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	controller.httpClient = httpClient
+
+	return controller, nil
+}
+
+// NewCRDControllerWithClients creates a new CRD controller which uses the provided Kubernetes clients.
+func NewCRDControllerWithClients(
+	talosCA *x509.PEMEncodedCertificateAndKey,
+	kubeCli kubernetes.Interface,
+	dynCli dynamic.Interface,
+	allowedNamespaces []string,
+	allowedRoles []string,
+	logger *zap.Logger,
+) (*CRDController, error) {
 	dynamicInformerFactory := dynamicinformer.NewDynamicSharedInformerFactory(dynCli, informerResyncPeriod)
 	resourceInformer := dynamicInformerFactory.ForResource(talosSAGVR)
 	informer := resourceInformer.Informer()
@@ -158,7 +178,6 @@ func NewCRDController(
 		kubeInformerFactory:    kubeInformerFactory,
 		kubeClient:             kubeCli,
 		dynamicClient:          dynCli,
-		httpClient:             httpClient,
 		dynamicLister:          lister,
 		queue: workqueue.NewTypedRateLimitingQueue(
 			workqueue.DefaultTypedControllerRateLimiter[string](),
@@ -169,7 +188,7 @@ func NewCRDController(
 		eventRecorder:  recorder,
 	}
 
-	if _, err = informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: controller.enqueueTalosSA,
 		UpdateFunc: func(oldTalosSA, newTalosSA any) {
 			controller.enqueueTalosSA(newTalosSA)
@@ -178,7 +197,7 @@ func NewCRDController(
 		return nil, err
 	}
 
-	if _, err = secrets.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+	if _, err := secrets.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: controller.handleSecret,
 		UpdateFunc: func(oldSec, newSec any) {
 			newSecret := newSec.(*corev1.Secret)
@@ -204,7 +223,10 @@ func (t *CRDController) Run(ctx context.Context, workers int) error {
 
 	defer func() {
 		t.queue.ShutDown()
-		t.httpClient.CloseIdleConnections()
+
+		if t.httpClient != nil {
+			t.httpClient.CloseIdleConnections()
+		}
 
 		wg.Wait()
 		t.logger.Debug("all workers have shut down")
@@ -258,7 +280,7 @@ func (t *CRDController) processNextWorkItem(ctx context.Context) bool {
 	err := func(obj string) error {
 		defer t.queue.Done(obj)
 
-		if err := t.syncHandler(ctx, obj); err != nil {
+		if err := panicsafe.RunErr(func() error { return t.syncHandler(ctx, obj) }); err != nil {
 			t.queue.AddRateLimited(obj)
 
 			return fmt.Errorf("error syncing '%s': %s, requeuing", obj, err.Error())
@@ -405,6 +427,10 @@ func (t *CRDController) syncHandler(ctx context.Context, key string) error {
 			return err
 		}
 
+		if secret.Data == nil {
+			secret.Data = map[string][]byte{}
+		}
+
 		secret.Data[constants.TalosconfigFilename] = newTalosconfigBytes
 
 		_, err = t.kubeClient.CoreV1().Secrets(namespace).Update(ctx, secret, metav1.UpdateOptions{})
@@ -520,6 +546,11 @@ func (t *CRDController) needsUpdate(secret *corev1.Secret, desiredRoles []string
 	}
 
 	talosconfigCtx := parsedTalosconfigInSecret.Contexts[parsedTalosconfigInSecret.Context]
+	if talosconfigCtx == nil {
+		t.logger.Debug("talosconfig context not found in secret", zap.String("context", parsedTalosconfigInSecret.Context))
+
+		return true
+	}
 
 	talosconfigCA, err := base64.StdEncoding.DecodeString(talosconfigCtx.CA)
 	if err != nil {
