@@ -5,6 +5,8 @@
 package domain
 
 import (
+	"cmp"
+
 	"libvirt.org/go/libvirtxml"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -37,23 +39,11 @@ func (AMD64) Clock(timers hypervisor.VirtualMachineProfileTimersSpec) *libvirtxm
 	}
 }
 
-// DefaultVideoModel implements [Platform].
-//
-// VGA needs no guest drivers; an explicitly selected model may.
-func (AMD64) DefaultVideoModel() string {
-	return "vga"
-}
-
 // Video implements [Platform].
-func (p AMD64) Video(domain *libvirtxml.Domain, video hypervisor.VirtualMachineVideoSpec) {
-	domain.Devices.Videos = []libvirtxml.DomainVideo{videoDevice(video, p.DefaultVideoModel())}
-	domain.Devices.Controllers = append(domain.Devices.Controllers, libvirtxml.DomainController{
-		Type: "usb", Model: "qemu-xhci", USB: &libvirtxml.DomainControllerUSB{},
-	})
-	domain.Devices.Inputs = []libvirtxml.DomainInput{
-		{Type: "tablet", Bus: "usb"},
-		{Type: "keyboard", Bus: "usb"},
-	}
+//
+// The model defaults to VGA, which needs no guest drivers; an explicitly selected model may.
+func (AMD64) Video(video hypervisor.VirtualMachineVideoSpec) libvirtxml.DomainVideo {
+	return videoDevice(cmp.Or(video.Model, "vga"), video.VRAMMiB)
 }
 
 // DiskController implements [Platform]: libvirt adds any controller the disk needs.

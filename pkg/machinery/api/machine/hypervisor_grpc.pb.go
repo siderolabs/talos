@@ -55,7 +55,7 @@ type HypervisorServiceClient interface {
 	Stop(ctx context.Context, in *VirtualMachineStopRequest, opts ...grpc.CallOption) (*VirtualMachineStopResponse, error)
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(ctx context.Context, in *VirtualMachineRebootRequest, opts ...grpc.CallOption) (*VirtualMachineRebootResponse, error)
-	// Screenshot captures the current display of a running virtual machine with VNC enabled.
+	// Screenshot captures the current display of a running virtual machine.
 	// The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request
 	// bounds its size, in which case it is scaled down to fit, keeping its aspect ratio.
 	// An error after the first chunk aborts the stream, and the received data must be discarded.
@@ -170,7 +170,7 @@ type HypervisorServiceServer interface {
 	Stop(context.Context, *VirtualMachineStopRequest) (*VirtualMachineStopResponse, error)
 	// Reboot restarts a running virtual machine, leaving the machine configuration alone.
 	Reboot(context.Context, *VirtualMachineRebootRequest) (*VirtualMachineRebootResponse, error)
-	// Screenshot captures the current display of a running virtual machine with VNC enabled.
+	// Screenshot captures the current display of a running virtual machine.
 	// The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request
 	// bounds its size, in which case it is scaled down to fit, keeping its aspect ratio.
 	// An error after the first chunk aborts the stream, and the received data must be discarded.

@@ -30,7 +30,7 @@ var hypervisorScreenshotCmdFlags struct {
 var hypervisorScreenshotCmd = &cobra.Command{
 	Use:   "screenshot <vm-name>",
 	Short: "Capture the display of a virtual machine",
-	Long: `Captures the current display of a running virtual machine with VNC enabled and writes it as a PNG image.
+	Long: `Captures the current display of a running virtual machine and writes it as a PNG image.
 
 The image is at the guest's native resolution, unless --max-width or --max-height is set:
 then it is scaled down on the node to fit, keeping its aspect ratio. It is never enlarged.`,

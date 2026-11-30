@@ -153,7 +153,7 @@ guest:
 |`console` |<a href="#VirtualMachineConfig.console">VirtualMachineConsole</a> |Consoles attached to the virtual machine.<br><br>Optional; omitting it leaves both consoles detached.  | |
 |`networking` |<a href="#VirtualMachineConfig.networking">VirtualMachineNetworking</a> |Networking settings for the virtual machine.<br><br>Optional; a virtual machine with no interfaces has no network connectivity at all.  | |
 |`guest` |<a href="#VirtualMachineConfig.guest">VirtualMachineGuest</a> |Settings which apply inside the guest.<br><br>Optional; omitting it leaves the guest to boot its image unmodified.  | |
-|`video` |<a href="#VirtualMachineConfig.video">VirtualMachineVideo</a> |Video device presented to the guest when a VNC console is enabled.<br>Without VNC this block has no effect.<br>Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.  | |
+|`video` |<a href="#VirtualMachineConfig.video">VirtualMachineVideo</a> |Video device presented to the guest, with or without a VNC console.<br>Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.  | |
 
 
 

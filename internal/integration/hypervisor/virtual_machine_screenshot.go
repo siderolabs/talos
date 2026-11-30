@@ -8,6 +8,7 @@ package hypervisor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"image/png"
 	"io"
@@ -16,8 +17,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngscale"
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngstream"
@@ -44,7 +43,7 @@ func (suite *ScreenshotSuite) SetupTest() {
 }
 
 // prepareScreenshotVM starts a diskless guest, whose firmware keeps drawing to the display.
-func (suite *ScreenshotSuite) prepareScreenshotVM(node string, vnc bool) (context.Context, string) {
+func (suite *ScreenshotSuite) prepareScreenshotVM(node string, vnc bool, video hypervisorcfg.VirtualMachineVideo) (context.Context, string) {
 	suite.T().Helper()
 
 	nodeCtx := client.WithNode(suite.ctx, node)
@@ -60,6 +59,7 @@ func (suite *ScreenshotSuite) prepareScreenshotVM(node string, vnc bool) (contex
 	doc.MemoryConfig.MemorySize = meta.MustByteSize("128MiB")
 	doc.ConsoleConfig.SerialConfig.SerialEnabled = new(true)
 	doc.ConsoleConfig.VNCConfig.VNCEnabled = new(vnc)
+	doc.VideoConfig = video
 
 	suite.T().Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -74,21 +74,58 @@ func (suite *ScreenshotSuite) prepareScreenshotVM(node string, vnc bool) (contex
 	return nodeCtx, name
 }
 
-// TestScreenshotVideoEnabled captures a PNG from a guest with a video device.
-func (suite *ScreenshotSuite) TestScreenshotVideoEnabled() {
-	node := suite.RandomDiscoveredNodeInternalIP()
+// TestScreenshotWithVNC captures a PNG from a guest with a VNC console.
+func (suite *ScreenshotSuite) TestScreenshotWithVNC() {
+	suite.assertScreenshot(true, hypervisorcfg.VirtualMachineVideo{})
+}
 
-	nodeCtx, name := suite.prepareScreenshotVM(node, true)
+// TestScreenshotWithoutVNC captures a PNG from a guest without a VNC console: every guest has a video device.
+func (suite *ScreenshotSuite) TestScreenshotWithoutVNC() {
+	suite.assertScreenshot(false, hypervisorcfg.VirtualMachineVideo{})
+}
+
+// TestScreenshotConfiguredVideo captures a PNG from a guest with a configured video model and VRAM,
+// which arm64 replaces with virtio: its firmware does not draw to vga.
+func (suite *ScreenshotSuite) TestScreenshotConfiguredVideo() {
+	suite.assertScreenshot(false, hypervisorcfg.VirtualMachineVideo{ModelConfig: "vga", VRAMMiBConfig: 32})
+}
+
+// QEMU shows a placeholder of this size until the guest draws to the display.
+const placeholderWidth, placeholderHeight = 640, 480
+
+func (suite *ScreenshotSuite) assertScreenshot(vnc bool, video hypervisorcfg.VirtualMachineVideo) {
+	node := suite.RandomDiscoveredNodeInternalIP()
+	arch := suite.guestArch(node)
+
+	nodeCtx, name := suite.prepareScreenshotVM(node, vnc, video)
+
+	model, vramKiB := cmp.Or(video.ModelConfig, arch.videoModel), uint(video.VRAMMiBConfig)*1024
+	if arch.videoFixed {
+		model, vramKiB = arch.videoModel, 0
+	}
+
+	suite.assertLiveVideo(node, name, model, vramKiB)
 
 	var captured []byte
 
-	// The domain is reported running before QEMU has necessarily initialized its display.
+	// The domain is reported running before QEMU has initialized its display, and the firmware draws to it later still.
+	// A device the firmware cannot draw to keeps showing the placeholder.
 	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
 		var err error
 
 		captured, err = suite.screenshot(nodeCtx, name)
-		assert.NoError(collect, err)
-	}, time.Minute, time.Second, "screenshot of %q must succeed", name)
+		if !assert.NoError(collect, err) {
+			return
+		}
+
+		config, err := png.DecodeConfig(bytes.NewReader(captured))
+		if !assert.NoError(collect, err, "screenshot must be a valid PNG") {
+			return
+		}
+
+		assert.False(collect, config.Width == placeholderWidth && config.Height == placeholderHeight,
+			"screenshot must not be QEMU's placeholder: the guest has not drawn to the display")
+	}, 2*time.Minute, time.Second, "screenshot of %q must show the guest's display", name)
 
 	img, err := png.Decode(bytes.NewReader(captured))
 	suite.Require().NoError(err, "screenshot must be a valid PNG")
@@ -217,15 +254,6 @@ func (suite *ScreenshotSuite) screenshotHeader(ctx context.Context, name string)
 	defer r.Close() //nolint:errcheck
 
 	return pngstream.ReadHeader(r)
-}
-
-// TestScreenshotVideoDisabled requires a guest without VNC, and so without a video device, to be refused.
-func (suite *ScreenshotSuite) TestScreenshotVideoDisabled() {
-	node := suite.RandomDiscoveredNodeInternalIP()
-	nodeCtx, name := suite.prepareScreenshotVM(node, false)
-
-	_, err := suite.screenshot(nodeCtx, name)
-	suite.Require().Equal(codes.FailedPrecondition, status.Code(err), "screenshot without video returned %v", err)
 }
 
 // screenshot reads a whole screenshot stream.

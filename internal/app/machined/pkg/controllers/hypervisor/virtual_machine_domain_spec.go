@@ -248,6 +248,11 @@ func updateRenderedDomain(ctx context.Context, r controller.Reader, logger *zap.
 		return nil
 	}
 
+	// Logged once per rendered change rather than on every reconcile.
+	if rendered.DomainXML != domain.TypedSpec().DomainXML {
+		warnVideoOverride(logger, name, vm.TypedSpec().Video, rendered.Video)
+	}
+
 	*domain.TypedSpec() = hypervisor.VirtualMachineDomainSpecSpec{
 		DomainXML:          rendered.DomainXML,
 		PowerState:         powerState,
@@ -535,11 +540,28 @@ func domainAttachesCurrentSeed(domainXML string, asset *hypervisor.CloudInitStat
 	return false
 }
 
-// renderedDomain is a rendered definition with the disk and seed status IDs it attaches.
+// warnVideoOverride logs when the platform renders a video device other than the configured one,
+// as arm64 does for any model but virtio.
+func warnVideoOverride(logger *zap.Logger, name string, video hypervisor.VirtualMachineVideoSpec, device libvirtxml.DomainVideo) {
+	modelOverridden := video.Model != "" && device.Model.Type != video.Model
+	vramIgnored := video.VRAMMiB != 0 && device.Model.VRam == 0
+
+	if modelOverridden || vramIgnored {
+		logger.Warn("virtual machine video settings are not supported on this architecture, using the platform's device",
+			zap.String("virtual_machine", name),
+			zap.String("configured_model", video.Model),
+			zap.Uint32("configured_vram_mib", video.VRAMMiB),
+			zap.String("model", device.Model.Type),
+		)
+	}
+}
+
+// renderedDomain is a rendered definition with the disk and seed status IDs and video device it attaches.
 type renderedDomain struct {
 	DomainXML string
 	Disks     []string
 	CloudInit string
+	Video     libvirtxml.DomainVideo
 }
 
 // renderVirtualMachineDomainWithSeed resolves host resources before building and serializing once.
@@ -628,7 +650,7 @@ func renderVirtualMachineDomainWithSeed(
 		return renderedDomain{}, fmt.Errorf("failed to marshal virtual machine %q: %w", name, err)
 	}
 
-	return renderedDomain{DomainXML: text, Disks: attachedDisks, CloudInit: seedID}, nil
+	return renderedDomain{DomainXML: text, Disks: attachedDisks, CloudInit: seedID, Video: definition.Devices.Videos[0]}, nil
 }
 
 // resolveCloudInit requires the exact projected seed and its current pool backing before rendering.

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,10 +69,14 @@ func (suite *DomainSuite) TestDomainDefinition() {
 	suite.PatchMachineConfig(nodeCtx, doc)
 	suite.assertStoppedDomain(nodeCtx, node, name)
 	suite.assertConsoleRejected(nodeCtx, name, codes.FailedPrecondition)
+	suite.assertScreenshotRejected(nodeCtx, name, codes.FailedPrecondition)
 
 	doc.PowerStateConfig = hypervisorhelpers.PowerStateRunning
 	suite.PatchMachineConfig(nodeCtx, doc)
 	suite.assertRunningTransientDomain(node, name, 1)
+
+	// Guests get a video device without VNC too.
+	suite.assertLiveVideo(node, name, suite.guestArch(node).videoModel, 0)
 
 	rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), name,
 		func(spec *hypervisor.VirtualMachineDomainSpec, asrt *assert.Assertions) {
@@ -284,6 +289,18 @@ func (suite *DomainSuite) TestVNCAttach() {
 
 	suite.PatchMachineConfig(nodeCtx, doc)
 	suite.assertVirtualMachineStatus(nodeCtx, name, hypervisorhelpers.VirtualMachinePowerStateRunning)
+
+	// Without a USB tablet and keyboard, a VNC client could watch the guest but not control it.
+	devices := suite.liveDomain(node, name).Devices
+	suite.Require().True(slices.ContainsFunc(devices.Controllers, func(controller libvirtxml.DomainController) bool {
+		return controller.Type == "usb" && controller.Model == "qemu-xhci"
+	}), "VNC guest must have a qemu-xhci controller: %#v", devices.Controllers)
+
+	for _, inputType := range []string{"tablet", "keyboard"} {
+		suite.Require().True(slices.ContainsFunc(devices.Inputs, func(input libvirtxml.DomainInput) bool {
+			return input.Type == inputType && input.Bus == "usb"
+		}), "VNC guest must have a USB %s: %#v", inputType, devices.Inputs)
+	}
 
 	ctx, cancel := context.WithTimeout(nodeCtx, 10*time.Second)
 	defer cancel()
@@ -537,6 +554,43 @@ func (suite *LibvirtSuite) assertConsoleRejected(ctx context.Context, name strin
 
 	_, err = stream.Recv()
 	suite.Require().Equal(code, status.Code(err), "console attach for %q returned %v", name, err)
+}
+
+// assertScreenshotRejected checks that a screenshot of the virtual machine fails with code.
+func (suite *LibvirtSuite) assertScreenshotRejected(ctx context.Context, name string, code codes.Code) {
+	suite.T().Helper()
+
+	stream, err := suite.Client.HypervisorService().Screenshot(ctx, &machine.VirtualMachineScreenshotRequest{Name: name})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+
+	suite.Require().Equal(code, status.Code(err), "screenshot of %q returned %v", name, err)
+}
+
+// liveDomain returns the definition libvirt runs for a virtual machine.
+func (suite *LibvirtSuite) liveDomain(node, name string) libvirtxml.Domain {
+	suite.T().Helper()
+
+	var domain libvirtxml.Domain
+
+	suite.Require().NoError(domain.Unmarshal(suite.runVirsh(node, "dumpxml", name)))
+	suite.Require().NotNil(domain.Devices)
+
+	return domain
+}
+
+// assertLiveVideo checks the single video device libvirt runs; zero vramKiB accepts libvirt's default.
+func (suite *LibvirtSuite) assertLiveVideo(node, name, model string, vramKiB uint) {
+	suite.T().Helper()
+
+	videos := suite.liveDomain(node, name).Devices.Videos
+	suite.Require().Len(videos, 1, "guest must have one video device")
+	suite.Require().Equal(model, videos[0].Model.Type, "video model")
+
+	if vramKiB != 0 {
+		suite.Require().Equal(vramKiB, videos[0].Model.VRam, "video VRAM in KiB")
+	}
 }
 
 func (suite *LibvirtSuite) libvirtDomainPID(ctx context.Context) (int32, error) {
