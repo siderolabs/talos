@@ -119,6 +119,7 @@ func (suite *ExtensionsSuiteQEMU) TestExtensionsExpectedModules() {
 		"cxgb4vf",
 		"drbd",
 		"ena",
+		"erofs",
 		"gasket",
 		"net1080",
 		"option",

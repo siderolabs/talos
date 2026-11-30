@@ -324,6 +324,7 @@ kernel/drivers/watchdog/wdat_wdt.ko
 kernel/drivers/watchdog/xen_wdt.ko
 kernel/fs/fuse/virtiofs.ko
 kernel/lib/crc/crc8.ko
+kernel/lib/lz4/lz4_decompress.ko
 kernel/lib/objagg.ko
 kernel/lib/parman.ko
 kernel/lib/raid/raid6/raid6_pq.ko

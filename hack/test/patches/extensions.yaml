@@ -64,6 +64,10 @@ name: ena
 ---
 apiVersion: v1alpha1
 kind: KernelModuleConfig
+name: erofs
+---
+apiVersion: v1alpha1
+kind: KernelModuleConfig
 name: gasket
 ---
 apiVersion: v1alpha1
