@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-cleanhttp"
+	"github.com/siderolabs/go-blockdevice/v2/devicemapper"
 	"github.com/siderolabs/go-cmd/pkg/cmd/proc"
 	"github.com/siderolabs/go-cmd/pkg/cmd/proc/reaper"
 	debug "github.com/siderolabs/go-debug"
@@ -106,6 +108,69 @@ func syncNonVolatileStorageBuffers() {
 	log.Printf("sync hasn't completed in time, aborting...")
 }
 
+// removeAllDeviceMapperDevices removes every device-mapper device which is not in use.
+//
+// The kernel refuses to remove a device which is open (still mounted, or holding another
+// device-mapper device stacked on top of it) with EBUSY, so such devices are left alone.
+// A device under a stack becomes removable once the device above it is gone, so removal
+// is repeated as long as the previous round removed something.
+//
+//nolint:gocyclo
+func removeAllDeviceMapperDevices() {
+	// a bound for the case of devices being created concurrently, it is way above any sane stack depth
+	const maxRounds = 32
+
+	if containermode.InContainer() {
+		// /dev/mapper/control would be the host's one
+		return
+	}
+
+	dm, err := devicemapper.NewControl()
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("error opening device-mapper control: %s", err)
+		}
+
+		return
+	}
+
+	defer dm.Close() //nolint:errcheck
+
+	for range maxRounds {
+		devices, err := dm.ListDevices()
+		if err != nil {
+			log.Printf("error listing device-mapper devices: %s", err)
+
+			return
+		}
+
+		removed := 0
+
+		for _, device := range devices {
+			if err = dm.RemoveDevice(devicemapper.ByName(device.Name)); err != nil {
+				// EBUSY: in use, ENXIO: gone since the listing
+				if !errors.Is(err, unix.EBUSY) && !errors.Is(err, unix.ENXIO) {
+					log.Printf("error removing device-mapper device: %s", err)
+				}
+
+				continue
+			}
+
+			log.Printf("removed device-mapper device %s", device.Name)
+
+			removed++
+		}
+
+		if removed == 0 {
+			if busy := len(devices); busy > 0 {
+				log.Printf("%d device-mapper device(s) are still in use", busy)
+			}
+
+			return
+		}
+	}
+}
+
 //nolint:gocyclo
 func handle(ctx context.Context, err error) {
 	rebootCmd := int(emergency.RebootCmd.Load())
@@ -144,6 +209,8 @@ func handle(ctx context.Context, err error) {
 	if err = mount.UnmountAll(); err != nil {
 		log.Printf("error unmounting: %s", err)
 	}
+
+	removeAllDeviceMapperDevices()
 
 	syncNonVolatileStorageBuffers()
 
