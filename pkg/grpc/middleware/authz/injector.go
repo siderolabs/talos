@@ -8,8 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"net/netip"
 
 	grpc_middleware "github.com/grpc-ecosystem/go-grpc-middleware/v2"
 	"google.golang.org/grpc"
@@ -19,7 +17,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	grpclog "github.com/siderolabs/talos/pkg/grpc/middleware/log"
-	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/role"
 )
 
@@ -33,9 +30,12 @@ const (
 	// ReadOnly is used to inject only the Reader role.
 	ReadOnly
 
-	// ReadOnlyWithAdminOnSiderolink is used to inject the Admin role if the peer is a SideroLink peer.
-	// Otherwise, the Reader role is injected.
-	ReadOnlyWithAdminOnSiderolink
+	// SideroLinkAdmin is used to inject the Admin role for all connections.
+	//
+	// This mode must be used only for the listener bound to the SideroLink interface:
+	// SideroLink (WireGuard) authenticates every peer on that interface, so the identity
+	// of the peer is established by the interface the connection arrived on, and not by the peer address.
+	SideroLinkAdmin
 
 	// MetadataOnly is used internally. Checks only metadata.
 	MetadataOnly
@@ -49,17 +49,10 @@ var (
 	readerRoleSet = role.MakeSet(role.Reader)
 )
 
-// SideroLinkPeerCheckFunc checks if the peer is a SideroLink peer.
-type SideroLinkPeerCheckFunc func(ctx context.Context) (netip.Addr, bool)
-
 // Injector sets roles to the context.
 type Injector struct {
 	// Mode.
 	Mode InjectorMode
-
-	// SideroLinkPeerCheckFunc checks if the peer is a SideroLink peer.
-	// When not specified, it defaults to isSideroLinkPeer.
-	SideroLinkPeerCheckFunc SideroLinkPeerCheckFunc
 
 	// Verbose enables reporting of the role extraction details as part of the request log line.
 	Verbose bool
@@ -92,19 +85,10 @@ func (i *Injector) extractRoles(ctx context.Context) (role.Set, error) {
 	case ReadOnly:
 		return readerRoleSet, nil
 
-	case ReadOnlyWithAdminOnSiderolink:
-		check := i.SideroLinkPeerCheckFunc
-		if check == nil {
-			check = isSideroLinkPeer
-		}
+	case SideroLinkAdmin:
+		i.annotatef(ctx, "inject admin role for SideroLink peer")
 
-		if siderolinkPeerAddr, siderolinkPeer := check(ctx); siderolinkPeer {
-			i.annotatef(ctx, "inject admin role for SideroLink peer %q", siderolinkPeerAddr)
-
-			return adminRoleSet, nil
-		}
-
-		return readerRoleSet, nil
+		return adminRoleSet, nil
 
 	case MetadataOnly:
 		roles, _, err := getFromMetadata(ctx, i.annotatef)
@@ -195,32 +179,4 @@ func (i *Injector) StreamInterceptor() grpc.StreamServerInterceptor {
 
 		return handler(srv, wrapped)
 	}
-}
-
-func isSideroLinkPeer(ctx context.Context) (netip.Addr, bool) {
-	addr, ok := peerAddress(ctx)
-	if !ok {
-		return netip.Addr{}, false
-	}
-
-	return addr, network.IsULA(addr, network.ULASideroLink)
-}
-
-func peerAddress(ctx context.Context) (netip.Addr, bool) {
-	remotePeer, ok := peer.FromContext(ctx)
-	if !ok {
-		return netip.Addr{}, false
-	}
-
-	ip, _, err := net.SplitHostPort(remotePeer.Addr.String())
-	if err != nil {
-		return netip.Addr{}, false
-	}
-
-	addr, err := netip.ParseAddr(ip)
-	if err != nil {
-		return netip.Addr{}, false
-	}
-
-	return addr, true
 }

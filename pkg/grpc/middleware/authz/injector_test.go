@@ -10,7 +10,6 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"net"
-	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,6 +41,13 @@ func withPeerCert(ctx context.Context, orgs ...string) context.Context {
 				},
 			},
 		},
+	})
+}
+
+// withPeerAddr returns a context with gRPC peer info carrying the given remote address.
+func withPeerAddr(ctx context.Context, addr string) context.Context {
+	return peer.NewContext(ctx, &peer.Peer{
+		Addr: &net.TCPAddr{IP: net.ParseIP(addr), Port: 12345},
 	})
 }
 
@@ -103,25 +109,23 @@ func TestInjector(t *testing.T) {
 			expectedRoles: role.MakeSet(role.Reader),
 		},
 		{
-			name: "read-only with admin on SideroLink: not a SideroLink peer",
-			injector: authz.Injector{
-				Mode: authz.ReadOnlyWithAdminOnSiderolink,
-				SideroLinkPeerCheckFunc: func(context.Context) (netip.Addr, bool) {
-					return netip.Addr{}, false
-				},
-			},
-			ctx:           withRoleMetadata(context.Background(), "os:admin"),
+			// the peer address doesn't matter: the source address can be chosen by anyone on the network,
+			// and the reader role is the only one granted outside of the SideroLink listener
+			name:          "read-only: SideroLink-looking peer address",
+			injector:      authz.Injector{Mode: authz.ReadOnly},
+			ctx:           withPeerAddr(withEmptyMetadata(context.Background()), "fd00:0:0:3::1"),
 			expectedRoles: role.MakeSet(role.Reader),
 		},
 		{
-			name: "read-only with admin on SideroLink: SideroLink peer",
-			injector: authz.Injector{
-				Mode: authz.ReadOnlyWithAdminOnSiderolink,
-				SideroLinkPeerCheckFunc: func(context.Context) (netip.Addr, bool) {
-					return netip.MustParseAddr("fdae:41e4:649b:9303::1"), true
-				},
-			},
-			ctx:           withEmptyMetadata(context.Background()),
+			name:          "SideroLink admin",
+			injector:      authz.Injector{Mode: authz.SideroLinkAdmin},
+			ctx:           withPeerAddr(withEmptyMetadata(context.Background()), "fdae:41e4:649b:9303::1"),
+			expectedRoles: role.MakeSet(role.Admin),
+		},
+		{
+			name:          "SideroLink admin ignores impersonation header",
+			injector:      authz.Injector{Mode: authz.SideroLinkAdmin},
+			ctx:           withRoleMetadata(context.Background(), "os:reader"),
 			expectedRoles: role.MakeSet(role.Admin),
 		},
 		{

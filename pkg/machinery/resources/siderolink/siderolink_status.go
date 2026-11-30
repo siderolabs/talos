@@ -5,6 +5,8 @@
 package siderolink
 
 import (
+	"net/netip"
+
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
@@ -35,6 +37,8 @@ type StatusSpec struct {
 	LinkName string `yaml:"linkName" protobuf:"3"`
 	// GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used.
 	GRPCTunnel bool `yaml:"grpcTunnel" protobuf:"4"`
+	// NodeAddress is the address of the node on the SideroLink interface.
+	NodeAddress netip.Prefix `yaml:"nodeAddress" protobuf:"5"`
 }
 
 // NewStatus initializes a Status resource.

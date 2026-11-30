@@ -75,6 +75,10 @@ func (ctrl *ManagerController) Outputs() []controller.Output {
 			Type: siderolink.TunnelType,
 			Kind: controller.OutputExclusive,
 		},
+		{
+			Type: siderolink.ProvisionStatusType,
+			Kind: controller.OutputExclusive,
+		},
 	}
 }
 
@@ -311,6 +315,17 @@ func (ctrl *ManagerController) Run(ctx context.Context, r controller.Runtime, lo
 			}
 		}
 
+		if err = safe.WriterModify(ctx, r, siderolink.NewProvisionStatus(),
+			func(status *siderolink.ProvisionStatus) error {
+				status.TypedSpec().LinkName = linkName
+				status.TypedSpec().NodeAddress = nodeAddress
+				status.TypedSpec().GRPCTunnel = useWgTunnel
+
+				return nil
+			}); err != nil {
+			return fmt.Errorf("error updating provision status: %w", err)
+		}
+
 		keepLinkSpecSet := map[resource.ID]struct{}{
 			linkSpec.Metadata().ID(): {},
 		}
@@ -339,6 +354,14 @@ func (ctrl *ManagerController) provision(ctx context.Context, r controller.Runti
 		if state.IsNotFoundError(err) {
 			if cleanupErr := ctrl.cleanup(ctx, r, nil, nil, logger); cleanupErr != nil {
 				return optional.None[provisionData](), fmt.Errorf("failed to do cleanup: %w", cleanupErr)
+			}
+
+			if destroyErr := r.Destroy(ctx, siderolink.NewProvisionStatus().Metadata()); destroyErr != nil && !state.IsNotFoundError(destroyErr) {
+				return optional.None[provisionData](), fmt.Errorf("failed to destroy provision status: %w", destroyErr)
+			}
+
+			if destroyErr := r.Destroy(ctx, siderolink.NewTunnel().Metadata()); destroyErr != nil && !state.IsNotFoundError(destroyErr) {
+				return optional.None[provisionData](), fmt.Errorf("failed to destroy tunnel: %w", destroyErr)
 			}
 
 			// no config

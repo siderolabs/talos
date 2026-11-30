@@ -285,6 +285,7 @@ func All() []meta.ResourceWithRD {
 		&security.ImageVerificationRule{},
 		&security.TUFTrustedRoot{},
 		&siderolink.Config{},
+		&siderolink.ProvisionStatus{},
 		&siderolink.Status{},
 		&siderolink.Tunnel{},
 		&storage.StoragePoolSpec{},

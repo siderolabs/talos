@@ -19,7 +19,6 @@ import (
 	"go.uber.org/zap"
 	"golang.zx2c4.com/wireguard/wgctrl"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/siderolink"
 )
@@ -56,8 +55,8 @@ func (ctrl *StatusController) Inputs() []controller.Input {
 		},
 		{
 			Namespace: config.NamespaceName,
-			Type:      siderolink.TunnelType,
-			ID:        optional.Some(siderolink.TunnelID),
+			Type:      siderolink.ProvisionStatusType,
+			ID:        optional.Some(siderolink.ProvisionStatusID),
 			Kind:      controller.InputWeak,
 		},
 	}
@@ -132,14 +131,16 @@ func (ctrl *StatusController) reconcileStatus(ctx context.Context, r controller.
 		return nil
 	}
 
-	tunnelConfig, err := safe.ReaderGetByID[*siderolink.Tunnel](ctx, r, siderolink.TunnelID)
+	// provision status is set once the SideroLink interface is provisioned
+	provisionStatus, err := safe.ReaderGetByID[*siderolink.ProvisionStatus](ctx, r, siderolink.ProvisionStatusID)
 	if err != nil && !state.IsNotFoundError(err) {
 		return err
 	}
 
-	linkName := constants.SideroLinkName
-	if tunnelConfig != nil {
-		linkName = constants.SideroLinkTunnelName
+	var provisioned siderolink.ProvisionStatusSpec
+
+	if provisionStatus != nil {
+		provisioned = *provisionStatus.TypedSpec()
 	}
 
 	host, _, err := net.SplitHostPort(cfg.TypedSpec().Host)
@@ -147,20 +148,25 @@ func (ctrl *StatusController) reconcileStatus(ctx context.Context, r controller.
 		host = cfg.TypedSpec().Host
 	}
 
-	down, err := peerDown(wgClient, linkName)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
+	down := true // not provisioned yet, we mark it as down
 
-		down = true // wireguard device does not exist, we mark it as down
+	if provisioned.LinkName != "" {
+		down, err = peerDown(wgClient, provisioned.LinkName)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+
+			down = true // wireguard device does not exist, we mark it as down
+		}
 	}
 
 	if err = safe.WriterModify(ctx, r, siderolink.NewStatus(), func(status *siderolink.Status) error {
 		status.TypedSpec().Host = host
 		status.TypedSpec().Connected = !down
-		status.TypedSpec().LinkName = linkName
-		status.TypedSpec().GRPCTunnel = tunnelConfig != nil
+		status.TypedSpec().LinkName = provisioned.LinkName
+		status.TypedSpec().GRPCTunnel = provisioned.GRPCTunnel
+		status.TypedSpec().NodeAddress = provisioned.NodeAddress
 
 		return nil
 	}); err != nil {

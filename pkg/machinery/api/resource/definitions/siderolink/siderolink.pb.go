@@ -101,6 +101,70 @@ func (x *ConfigSpec) GetTunnel() bool {
 	return false
 }
 
+// ProvisionStatusSpec describes the result of the SideroLink provisioning.
+type ProvisionStatusSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// LinkName is the name of the SideroLink interface.
+	LinkName string `protobuf:"bytes,1,opt,name=link_name,json=linkName,proto3" json:"link_name,omitempty"`
+	// NodeAddress is the address of the node on the SideroLink interface.
+	NodeAddress *common.NetIPPrefix `protobuf:"bytes,2,opt,name=node_address,json=nodeAddress,proto3" json:"node_address,omitempty"`
+	// GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used.
+	GrpcTunnel    bool `protobuf:"varint,3,opt,name=grpc_tunnel,json=grpcTunnel,proto3" json:"grpc_tunnel,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvisionStatusSpec) Reset() {
+	*x = ProvisionStatusSpec{}
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvisionStatusSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvisionStatusSpec) ProtoMessage() {}
+
+func (x *ProvisionStatusSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvisionStatusSpec.ProtoReflect.Descriptor instead.
+func (*ProvisionStatusSpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ProvisionStatusSpec) GetLinkName() string {
+	if x != nil {
+		return x.LinkName
+	}
+	return ""
+}
+
+func (x *ProvisionStatusSpec) GetNodeAddress() *common.NetIPPrefix {
+	if x != nil {
+		return x.NodeAddress
+	}
+	return nil
+}
+
+func (x *ProvisionStatusSpec) GetGrpcTunnel() bool {
+	if x != nil {
+		return x.GrpcTunnel
+	}
+	return false
+}
+
 // StatusSpec describes Siderolink status.
 type StatusSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -111,14 +175,16 @@ type StatusSpec struct {
 	// LinkName is the name of the interface used for the Siderolink tunnel.
 	LinkName string `protobuf:"bytes,3,opt,name=link_name,json=linkName,proto3" json:"link_name,omitempty"`
 	// GRPCTunnel is true if the Wireguard-over-GRPC tunnel is being used.
-	GrpcTunnel    bool `protobuf:"varint,4,opt,name=grpc_tunnel,json=grpcTunnel,proto3" json:"grpc_tunnel,omitempty"`
+	GrpcTunnel bool `protobuf:"varint,4,opt,name=grpc_tunnel,json=grpcTunnel,proto3" json:"grpc_tunnel,omitempty"`
+	// NodeAddress is the address of the node on the SideroLink interface.
+	NodeAddress   *common.NetIPPrefix `protobuf:"bytes,5,opt,name=node_address,json=nodeAddress,proto3" json:"node_address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatusSpec) Reset() {
 	*x = StatusSpec{}
-	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[1]
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -130,7 +196,7 @@ func (x *StatusSpec) String() string {
 func (*StatusSpec) ProtoMessage() {}
 
 func (x *StatusSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[1]
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -143,7 +209,7 @@ func (x *StatusSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusSpec.ProtoReflect.Descriptor instead.
 func (*StatusSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP(), []int{1}
+	return file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *StatusSpec) GetHost() string {
@@ -174,6 +240,13 @@ func (x *StatusSpec) GetGrpcTunnel() bool {
 	return false
 }
 
+func (x *StatusSpec) GetNodeAddress() *common.NetIPPrefix {
+	if x != nil {
+		return x.NodeAddress
+	}
+	return nil
+}
+
 // TunnelSpec describes Siderolink GRPC Tunnel configuration.
 type TunnelSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -192,7 +265,7 @@ type TunnelSpec struct {
 
 func (x *TunnelSpec) Reset() {
 	*x = TunnelSpec{}
-	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[2]
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -204,7 +277,7 @@ func (x *TunnelSpec) String() string {
 func (*TunnelSpec) ProtoMessage() {}
 
 func (x *TunnelSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[2]
+	mi := &file_resource_definitions_siderolink_siderolink_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -217,7 +290,7 @@ func (x *TunnelSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelSpec.ProtoReflect.Descriptor instead.
 func (*TunnelSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP(), []int{2}
+	return file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TunnelSpec) GetApiEndpoint() string {
@@ -260,14 +333,20 @@ const file_resource_definitions_siderolink_siderolink_proto_rawDesc = "" +
 	"\n" +
 	"join_token\x18\x03 \x01(\tR\tjoinToken\x12\x1a\n" +
 	"\binsecure\x18\x04 \x01(\bR\binsecure\x12\x16\n" +
-	"\x06tunnel\x18\x05 \x01(\bR\x06tunnel\"|\n" +
+	"\x06tunnel\x18\x05 \x01(\bR\x06tunnel\"\x8b\x01\n" +
+	"\x13ProvisionStatusSpec\x12\x1b\n" +
+	"\tlink_name\x18\x01 \x01(\tR\blinkName\x126\n" +
+	"\fnode_address\x18\x02 \x01(\v2\x13.common.NetIPPrefixR\vnodeAddress\x12\x1f\n" +
+	"\vgrpc_tunnel\x18\x03 \x01(\bR\n" +
+	"grpcTunnel\"\xb4\x01\n" +
 	"\n" +
 	"StatusSpec\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x1b\n" +
 	"\tlink_name\x18\x03 \x01(\tR\blinkName\x12\x1f\n" +
 	"\vgrpc_tunnel\x18\x04 \x01(\bR\n" +
-	"grpcTunnel\"\x94\x01\n" +
+	"grpcTunnel\x126\n" +
+	"\fnode_address\x18\x05 \x01(\v2\x13.common.NetIPPrefixR\vnodeAddress\"\x94\x01\n" +
 	"\n" +
 	"TunnelSpec\x12!\n" +
 	"\fapi_endpoint\x18\x01 \x01(\tR\vapiEndpoint\x12\x1b\n" +
@@ -288,20 +367,24 @@ func file_resource_definitions_siderolink_siderolink_proto_rawDescGZIP() []byte 
 	return file_resource_definitions_siderolink_siderolink_proto_rawDescData
 }
 
-var file_resource_definitions_siderolink_siderolink_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_resource_definitions_siderolink_siderolink_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_resource_definitions_siderolink_siderolink_proto_goTypes = []any{
-	(*ConfigSpec)(nil),       // 0: talos.resource.definitions.siderolink.ConfigSpec
-	(*StatusSpec)(nil),       // 1: talos.resource.definitions.siderolink.StatusSpec
-	(*TunnelSpec)(nil),       // 2: talos.resource.definitions.siderolink.TunnelSpec
-	(*common.NetIPPort)(nil), // 3: common.NetIPPort
+	(*ConfigSpec)(nil),          // 0: talos.resource.definitions.siderolink.ConfigSpec
+	(*ProvisionStatusSpec)(nil), // 1: talos.resource.definitions.siderolink.ProvisionStatusSpec
+	(*StatusSpec)(nil),          // 2: talos.resource.definitions.siderolink.StatusSpec
+	(*TunnelSpec)(nil),          // 3: talos.resource.definitions.siderolink.TunnelSpec
+	(*common.NetIPPrefix)(nil),  // 4: common.NetIPPrefix
+	(*common.NetIPPort)(nil),    // 5: common.NetIPPort
 }
 var file_resource_definitions_siderolink_siderolink_proto_depIdxs = []int32{
-	3, // 0: talos.resource.definitions.siderolink.TunnelSpec.node_address:type_name -> common.NetIPPort
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: talos.resource.definitions.siderolink.ProvisionStatusSpec.node_address:type_name -> common.NetIPPrefix
+	4, // 1: talos.resource.definitions.siderolink.StatusSpec.node_address:type_name -> common.NetIPPrefix
+	5, // 2: talos.resource.definitions.siderolink.TunnelSpec.node_address:type_name -> common.NetIPPort
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_siderolink_siderolink_proto_init() }
@@ -315,7 +398,7 @@ func file_resource_definitions_siderolink_siderolink_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resource_definitions_siderolink_siderolink_proto_rawDesc), len(file_resource_definitions_siderolink_siderolink_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

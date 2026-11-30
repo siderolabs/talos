@@ -101,17 +101,25 @@ func (ctrl *ConfigController) Run(ctx context.Context, r controller.Runtime, _ *
 }
 
 func (ctrl *ConfigController) apiEndpoint(machineConfig *config.MachineConfig) string {
+	return APIEndpoint(ctrl.Cmdline, ctrl.V1Alpha1Mode, machineConfig)
+}
+
+// APIEndpoint returns the SideroLink API endpoint, if SideroLink is configured.
+//
+// The machine configuration takes precedence over the kernel command line.
+// Returns an empty string if SideroLink is not configured.
+func APIEndpoint(cmdline *procfs.Cmdline, mode v1alpha1runtime.Mode, machineConfig *config.MachineConfig) string {
 	if machineConfig != nil && machineConfig.Config().SideroLink() != nil && machineConfig.Config().SideroLink().APIUrl() != nil {
 		return machineConfig.Config().SideroLink().APIUrl().String()
 	}
 
-	if ctrl.V1Alpha1Mode == v1alpha1runtime.ModeContainer {
+	if mode == v1alpha1runtime.ModeContainer {
 		return ""
 	}
 
-	if ctrl.Cmdline == nil || ctrl.Cmdline.Get(constants.KernelParamSideroLink).First() == nil {
+	if cmdline == nil || cmdline.Get(constants.KernelParamSideroLink).First() == nil {
 		return ""
 	}
 
-	return *ctrl.Cmdline.Get(constants.KernelParamSideroLink).First()
+	return *cmdline.Get(constants.KernelParamSideroLink).First()
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/optional"
-	"github.com/siderolabs/gen/xslices"
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -45,6 +44,15 @@ func (ctrl *MaintenanceConfigController) Inputs() []controller.Input {
 			Type:      network.NodeAddressType,
 			ID:        optional.Some(network.NodeAddressCurrentID),
 		},
+		{
+			Namespace: config.NamespaceName,
+			Type:      siderolink.StatusType,
+			ID:        optional.Some(siderolink.StatusID),
+		},
+		{
+			Namespace: network.NamespaceName,
+			Type:      network.AddressStatusType,
+		},
 	}
 }
 
@@ -75,8 +83,9 @@ func (ctrl *MaintenanceConfigController) Run(ctx context.Context, r controller.R
 		}
 
 		var (
-			listenAddress      string
-			reachableAddresses []netip.Addr
+			listenAddress       string
+			reachableAddresses  []netip.Addr
+			sideroLinkInterface *network.AddressStatus
 		)
 
 		if nodeAddresses != nil {
@@ -87,17 +96,18 @@ func (ctrl *MaintenanceConfigController) Run(ctx context.Context, r controller.R
 
 		// check if SideroLink config exists:
 		switch {
-		// * if it exists, find the SideroLink address and listen only on it
+		// * if it exists, wait for the SideroLink interface to be provisioned and listen only on it
 		case err == nil:
-			if nodeAddresses != nil {
-				sideroLinkAddresses := xslices.Filter(nodeAddresses.TypedSpec().IPs(), func(addr netip.Addr) bool {
-					return network.IsULA(addr, network.ULASideroLink)
-				})
+			sideroLinkInterface, err = getSideroLinkAddress(ctx, r)
+			if err != nil {
+				return err
+			}
 
-				if len(sideroLinkAddresses) > 0 {
-					listenAddress = nethelpers.JoinHostPort(sideroLinkAddresses[0].String(), constants.ApidPort)
-					reachableAddresses = sideroLinkAddresses[:1]
-				}
+			if sideroLinkInterface != nil {
+				addr := sideroLinkInterface.TypedSpec().Address.Addr()
+
+				listenAddress = nethelpers.JoinHostPort(addr.String(), constants.ApidPort)
+				reachableAddresses = []netip.Addr{addr}
 			}
 		// * if it doesn't exist, listen on '*'
 		case state.IsNotFoundError(err):
@@ -118,6 +128,14 @@ func (ctrl *MaintenanceConfigController) Run(ctx context.Context, r controller.R
 					config.TypedSpec().ListenAddress = listenAddress
 					config.TypedSpec().ReachableAddresses = reachableAddresses
 
+					if sideroLinkInterface != nil {
+						config.TypedSpec().SideroLinkInterface = sideroLinkInterface.TypedSpec().LinkName
+						config.TypedSpec().SideroLinkInterfaceIndex = sideroLinkInterface.TypedSpec().LinkIndex
+					} else {
+						config.TypedSpec().SideroLinkInterface = ""
+						config.TypedSpec().SideroLinkInterfaceIndex = 0
+					}
+
 					return nil
 				}); err != nil {
 				return fmt.Errorf("error updating maintenance config: %w", err)
@@ -126,4 +144,43 @@ func (ctrl *MaintenanceConfigController) Run(ctx context.Context, r controller.R
 
 		r.ResetRestartBackoff()
 	}
+}
+
+// getSideroLinkAddress returns the status of the node address on the SideroLink interface.
+//
+// The SideroLink interface name and the node address come from the SideroLink status, as provisioned.
+// The address is never guessed by its shape, as anyone on the network might announce an address which looks like a SideroLink one.
+//
+// The address status is required to make sure the address is actually assigned, and to get the interface index:
+// if the interface is re-created, the index changes.
+func getSideroLinkAddress(ctx context.Context, r controller.Reader) (*network.AddressStatus, error) {
+	status, err := safe.ReaderGetByID[*siderolink.Status](ctx, r, siderolink.StatusID)
+	if err != nil {
+		if state.IsNotFoundError(err) {
+			return nil, nil //nolint:nilnil
+		}
+
+		return nil, fmt.Errorf("error getting siderolink status: %w", err)
+	}
+
+	if status.TypedSpec().LinkName == "" || !status.TypedSpec().NodeAddress.IsValid() {
+		// not provisioned yet
+		return nil, nil //nolint:nilnil
+	}
+
+	address, err := safe.ReaderGetByID[*network.AddressStatus](ctx, r, network.AddressID(status.TypedSpec().LinkName, status.TypedSpec().NodeAddress))
+	if err != nil {
+		if state.IsNotFoundError(err) {
+			// address is not assigned yet
+			return nil, nil //nolint:nilnil
+		}
+
+		return nil, fmt.Errorf("error getting siderolink address status: %w", err)
+	}
+
+	if address.TypedSpec().LinkIndex == 0 {
+		return nil, nil //nolint:nilnil
+	}
+
+	return address, nil
 }
