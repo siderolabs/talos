@@ -261,7 +261,14 @@ func (apiSuite *APISuite) AssertClusterHealthy(ctx context.Context) {
 	clusterAccess := access.NewAdapter(apiSuite.Cluster, provision.WithTalosClient(apiSuite.Client))
 	defer clusterAccess.Close() //nolint:errcheck
 
-	apiSuite.Require().NoError(check.Wait(ctx, clusterAccess, append(check.DefaultClusterChecks(), check.ExtraClusterChecks()...), check.StderrReporter()))
+	checks := check.DefaultClusterChecks()
+
+	// without Kubernetes there are no nodes to report, as with talosctl cluster create --skip-k8s-node-readiness-check
+	if !apiSuite.Capabilities().SupportsKubernetes {
+		checks = slices.Concat(check.PreBootSequenceChecks(), check.K8sComponentsReadinessChecks())
+	}
+
+	apiSuite.Require().NoError(check.Wait(ctx, clusterAccess, slices.Concat(checks, check.ExtraClusterChecks()), check.StderrReporter()))
 }
 
 // ReadBootID reads node boot_id.

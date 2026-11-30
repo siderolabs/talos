@@ -265,6 +265,19 @@ In container mode the limits aren't applied,
 but `reserved.memory` still sets the kubelet `systemReserved.memory`.
 """
 
+    [notes.oom_containers_vms]
+        title = "OOM Handling for Talos Containers and Virtual Machines"
+        description = """\
+The Talos OOM handler now ranks containers declared via `ContainerConfig` as OOM victims in the `Besteffort` class,
+and virtual machines in the `Burstable` class, as killing a guest loses its state.
+Previously only Kubernetes pods and Talos services were considered.
+The trigger variables are unchanged.
+
+A killed container is restarted, and so is a killed virtual machine whose `powerState` is `running`,
+so under sustained memory pressure the same workload can be killed again after each cooldown.
+Use `path` in a custom `cgroupRankingExpression` to rank them differently, or score them `0.0` to exempt them.
+"""
+
     [notes.memory_protection_small_ram]
         title = "Memory Protection on Small Machines"
         description = """\

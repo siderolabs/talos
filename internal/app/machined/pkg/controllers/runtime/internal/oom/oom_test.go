@@ -146,6 +146,41 @@ func TestRankCgroups(t *testing.T) {
 	}
 }
 
+func TestRankCgroupsWorkloadRoots(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	writeMemory(t, filepath.Join(root, "kubepods/besteffort/pod1"), 1024, "max")
+	writeMemory(t, filepath.Join(root, "taloscontainers/ctr1"), 2048, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/vm1"), 3072, "max")
+
+	parsedExpr, err := cel.ParseDoubleExpression(expr1, celenv.OOMCgroupScoring())
+	require.NoError(t, err)
+
+	ranking := oom.RankCgroups(zap.New(nil), root, parsedExpr)
+
+	type ranked struct {
+		class runtime.QoSCgroupClass
+		score float64
+	}
+
+	result := map[string]ranked{}
+
+	for cgroup, score := range ranking {
+		rel, err := filepath.Rel(root, cgroup.Path)
+		require.NoError(t, err)
+
+		result[rel] = ranked{cgroup.Class, score}
+	}
+
+	assert.Equal(t, map[string]ranked{
+		"kubepods/besteffort/pod1":      {runtime.QoSCgroupClassBesteffort, 1024},
+		"taloscontainers/ctr1":          {runtime.QoSCgroupClassBesteffort, 2048},
+		"virtualmachines.partition/vm1": {runtime.QoSCgroupClassBurstable, 1536},
+	}, result)
+}
+
 func TestSelectVictim(t *testing.T) {
 	t.Parallel()
 

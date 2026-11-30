@@ -100,6 +100,9 @@ func RankCgroups(logger *zap.Logger, root string, scoringExpr cel.Expression) ma
 			cgroupBesteffort: {},
 			cgroupBurstable:  {},
 		}},
+		{constants.CgroupTalosContainersRoot, runtime.QoSCgroupClassBesteffort, nil},
+		// killing a guest loses its state, so it goes after Besteffort pods and containers
+		{constants.CgroupVirtualMachines, runtime.QoSCgroupClassBurstable, nil},
 		{constants.CgroupPodRuntimeRoot, runtime.QoSCgroupClassPodruntime, nil},
 		{constants.CgroupSystem, runtime.QoSCgroupClassSystem, nil},
 	} {

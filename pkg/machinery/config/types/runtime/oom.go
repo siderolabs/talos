@@ -73,7 +73,8 @@ type OOMV1Alpha1 struct {
 	//     - memory_current - Optional<uint> - in bytes
 	//     - memory_peak - Optional<uint> - in bytes
 	//     - path - string, path to the cgroup
-	//     - class - int. This represents cgroup QoS class, and matches one of the constants, which are also provided: Besteffort, Burstable, Guaranteed, Podruntime, System
+	//     - class - int. This represents cgroup QoS class, and matches one of the constants, which are also provided: Besteffort, Burstable, Guaranteed, Podruntime, System.
+	//       Containers are in the Besteffort class, and virtual machines in the Burstable class.
 	//   schema:
 	//     type: string
 	OOMCgroupRankingExpression cel.Expression `yaml:"cgroupRankingExpression,omitempty"`

@@ -135,7 +135,7 @@ func (OOMV1Alpha1) Doc() *encoder.Doc {
 				Name:        "cgroupRankingExpression",
 				Type:        "Expression",
 				Note:        "",
-				Description: "This expression defines how to rank cgroups for OOM handler.\n\nThe cgroup with the highest rank (score) will be evicted first.\nThe expression must evaluate to a double value.\n\nThis expression receives the following parameters:\n- memory_max - Optional<uint> - in bytes\n- memory_current - Optional<uint> - in bytes\n- memory_peak - Optional<uint> - in bytes\n- path - string, path to the cgroup\n- class - int. This represents cgroup QoS class, and matches one of the constants, which are also provided: Besteffort, Burstable, Guaranteed, Podruntime, System",
+				Description: "This expression defines how to rank cgroups for OOM handler.\n\nThe cgroup with the highest rank (score) will be evicted first.\nThe expression must evaluate to a double value.\n\nThis expression receives the following parameters:\n- memory_max - Optional<uint> - in bytes\n- memory_current - Optional<uint> - in bytes\n- memory_peak - Optional<uint> - in bytes\n- path - string, path to the cgroup\n- class - int. This represents cgroup QoS class, and matches one of the constants, which are also provided: Besteffort, Burstable, Guaranteed, Podruntime, System.\n  Containers are in the Besteffort class, and virtual machines in the Burstable class.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "This expression defines how to rank cgroups for OOM handler." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
