@@ -14,8 +14,6 @@ type Inspector interface {
 	Container(id string) (*Container, error)
 	// Close frees associated resources.
 	Close() error
-	// Returns path to the container's stderr pipe
-	GetProcessStderr(ID string) (string, error)
 	// Kill sends signal to container's process
 	Kill(ID string, isPodSandbox bool, signal syscall.Signal) error
 }

@@ -405,16 +405,6 @@ func (i *inspector) Pods() ([]*ctrs.Pod, error) {
 	return pods, multiErr.ErrorOrNil()
 }
 
-// GetProcessStderr returns process stderr.
-func (i *inspector) GetProcessStderr(id string) (string, error) {
-	task, err := i.client.TaskService().Get(i.nsctx, &tasks.GetRequest{ContainerID: id})
-	if err != nil {
-		return "", err
-	}
-
-	return task.Process.Stderr, nil
-}
-
 // Kill sends signal to container task.
 func (i *inspector) Kill(id string, isPodSandbox bool, signal syscall.Signal) error {
 	_, err := i.client.TaskService().Kill(i.nsctx, &tasks.KillRequest{ContainerID: id, Signal: uint32(signal)})

@@ -1448,6 +1448,9 @@ const (
 	// LogMountPoint is the path to the logs mount point.
 	LogMountPoint = "/var/log"
 
+	// KubernetesPodLogsDirectory is the directory kubelet writes pod container logs to.
+	KubernetesPodLogsDirectory = "/var/log/pods"
+
 	// UserVolumePrefix is the prefix for the user volumes.
 	UserVolumePrefix = "u-"
 
