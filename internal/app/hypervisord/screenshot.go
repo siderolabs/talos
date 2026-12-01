@@ -71,6 +71,8 @@ func (s *Service) scaledScreenshot(
 	ctx context.Context, identity domain.Domain, maxWidth, maxHeight int, srv grpc.ServerStreamingServer[common.Data],
 ) error {
 	r, w := io.Pipe()
+	defer r.Close() //nolint:errcheck // Unblocks the capture if scaling panics; a no-op after CloseWithError.
+
 	captured := make(chan struct{})
 
 	var writerErr error

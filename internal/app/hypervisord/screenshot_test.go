@@ -12,8 +12,10 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math/rand/v2"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/state"
 	libvirt "github.com/digitalocean/go-libvirt"
@@ -335,6 +337,47 @@ type failingStream struct {
 func (s failingStream) Context() context.Context { return s.ctx }
 
 func (failingStream) Send(*common.Data) error { return errors.New("broken stream") }
+
+// panickingStream is a Screenshot stream whose every Send panics.
+type panickingStream struct {
+	failingStream
+}
+
+func (panickingStream) Send(*common.Data) error { panic("send panicked") }
+
+// TestScreenshotScaledPanic checks that a panic while scaling ends the capture, rather than leaving it blocked.
+func TestScreenshotScaledPanic(t *testing.T) {
+	st := setup(t)
+	createScreenshotVM(t, st)
+
+	// Noise does not compress, so the scaled image fills a chunk, and is sent, while the capture is still writing.
+	img := image.NewGray(image.Rect(0, 0, 1024, 1024))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(rand.Uint32())
+	}
+
+	data := encodePNG(t, img)
+	captureErr := make(chan error, 1)
+
+	service := hypervisord.NewService(st, zap.NewNop(), nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
+		_, err := w.Write(data)
+		captureErr <- err
+
+		return err
+	}))
+
+	require.Panics(t, func() {
+		service.Screenshot(&machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 1000}, //nolint:errcheck
+			panickingStream{failingStream{ctx: t.Context()}})
+	})
+
+	select {
+	case err := <-captureErr:
+		require.ErrorIs(t, err, io.ErrClosedPipe)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the capture is still blocked")
+	}
+}
 
 // A failed send maps to the same status whether or not the screenshot is scaled.
 func TestScreenshotSendError(t *testing.T) {
