@@ -28,6 +28,8 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngscale"
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngstream"
 	"github.com/siderolabs/talos/internal/pkg/libvirt/domain"
+	"github.com/siderolabs/talos/internal/pkg/pngscale"
+	"github.com/siderolabs/talos/internal/pkg/pngscale/pngstream"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
@@ -115,6 +117,11 @@ func encodePNG(t *testing.T, img image.Image) []byte {
 	return buf.Bytes()
 }
 
+// tooLargePNG is the header of an RGB image too large to scale: Shrink rejects it before reading further.
+func tooLargePNG(width, height int) []byte {
+	return pngstream.AppendHeader(nil, pngstream.Header{Width: width, Height: height, BitDepth: 8, ColorType: pngstream.ColorRGB})
+}
+
 const nativeWidth, nativeHeight = 1280, 720
 
 // nativePNG is a grayscale screenshot at the native size the tests capture.
@@ -184,6 +191,8 @@ func TestScreenshotScaledErrors(t *testing.T) {
 		{"malformed", []byte("\x89PNG\r\n\x1a\nmalformed"), nil, codes.Internal, true},
 		{"truncated", native[:len(native)/2], nil, codes.Internal, false},
 		{"unsupported", encodePNG(t, image.NewGray16(image.Rect(0, 0, nativeWidth, nativeHeight))), nil, codes.FailedPrecondition, true},
+		{"too wide", tooLargePNG(pngscale.MaxWidth+1, 100), nil, codes.ResourceExhausted, true},
+		{"too tall", tooLargePNG(200, pngscale.MaxHeight+1), nil, codes.ResourceExhausted, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			st := setup(t)

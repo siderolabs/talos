@@ -67,8 +67,13 @@ func Encode(t testing.TB, img image.Image, level png.CompressionLevel) []byte {
 
 // Header is a PNG 100 pixels high holding only a signature and an IHDR chunk, which may be invalid.
 func Header(width uint32, depth, colorType, interlace byte) []byte {
+	return HeaderSized(width, 100, depth, colorType, interlace)
+}
+
+// HeaderSized is a PNG holding only a signature and an IHDR chunk, which may be invalid.
+func HeaderSized(width, height uint32, depth, colorType, interlace byte) []byte {
 	return pngstream.AppendHeader(nil, pngstream.Header{
-		Width: int(width), Height: 100, BitDepth: depth, ColorType: colorType, Interlace: interlace,
+		Width: int(width), Height: int(height), BitDepth: depth, ColorType: colorType, Interlace: interlace,
 	})
 }
 

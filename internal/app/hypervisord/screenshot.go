@@ -124,7 +124,7 @@ func screenshotError(err error) error {
 		return nil
 	case errors.Is(err, pngscale.ErrUnsupported):
 		return status.Errorf(codes.FailedPrecondition, "scale virtual machine screenshot: %v", err)
-	case errors.Is(err, pngscale.ErrTooWide):
+	case errors.Is(err, pngscale.ErrTooLarge):
 		return status.Errorf(codes.ResourceExhausted, "scale virtual machine screenshot: %v", err)
 	case errors.Is(err, pngscale.ErrMalformed):
 		return status.Errorf(codes.Internal, "scale virtual machine screenshot: %v", err)

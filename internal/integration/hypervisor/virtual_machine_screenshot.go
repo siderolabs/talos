@@ -108,6 +108,7 @@ func (suite *ScreenshotSuite) TestScreenshotVideoEnabled() {
 	suite.Require().NoError(err)
 	suite.Require().NoError(header.Check(), "QEMU's screenshot PNG layout is no longer supported by scaling: %+v", header)
 	suite.Require().LessOrEqual(header.Width, pngscale.MaxWidth, "screenshot must not be too wide to scale")
+	suite.Require().LessOrEqual(header.Height, pngscale.MaxHeight, "screenshot must not be too tall to scale")
 
 	suite.assertScreenshotScaled(nodeCtx, name)
 }

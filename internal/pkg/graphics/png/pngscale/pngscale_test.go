@@ -129,7 +129,8 @@ func TestShrinkUnsupported(t *testing.T) {
 		{"RGBA", pngtest.Header(100, 8, 6, 0), pngscale.ErrUnsupported},
 		{"palette", pngtest.Header(100, 8, 3, 0), pngscale.ErrUnsupported},
 		{"interlaced", pngtest.Header(100, 8, 2, 1), pngscale.ErrUnsupported},
-		{"too wide", pngtest.Header(pngscale.MaxWidth+1, 8, 2, 0), pngscale.ErrTooWide},
+		{"too wide", pngtest.Header(pngscale.MaxWidth+1, 8, 2, 0), pngscale.ErrTooLarge},
+		{"too tall", pngtest.HeaderSized(100, pngscale.MaxHeight+1, 8, 2, 0), pngscale.ErrTooLarge},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer

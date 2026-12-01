@@ -24,12 +24,15 @@ var (
 	// ErrUnsupported reports a PNG layout which Shrink does not decode, see pngstream.
 	ErrUnsupported = pngstream.ErrUnsupported
 
-	// ErrTooWide reports an image wider than MaxWidth.
-	ErrTooWide = errors.New("PNG image is too wide to scale")
+	// ErrTooLarge reports an image wider than MaxWidth or taller than MaxHeight.
+	ErrTooLarge = errors.New("PNG image is too large to scale")
 )
 
-// MaxWidth bounds the width of an image which is decoded to be scaled, as its rows are held in memory.
-const MaxWidth = 16384
+// Bounds of an image which is decoded to be scaled: its rows are held in memory, and the work grows with its area.
+const (
+	MaxWidth  = 16384
+	MaxHeight = 16384
+)
 
 // Shrink copies the PNG image read from r to w, scaled down to fit within maxWidth × maxHeight as
 // scale.Fit does. An image which already fits is copied unchanged, without being decoded.
@@ -50,12 +53,8 @@ func Shrink(r io.Reader, w io.Writer, maxWidth, maxHeight int) error {
 	}
 
 	// Decode checks the header too, but only after NewEncoder has written to w.
-	if err = h.Check(); err != nil {
+	if err = checkScalable(h); err != nil {
 		return err
-	}
-
-	if h.Width > MaxWidth {
-		return fmt.Errorf("%w: %d pixels", ErrTooWide, h.Width)
 	}
 
 	enc, err := pngstream.NewEncoder(w, pngstream.Header{Width: width, Height: height, BitDepth: 8, ColorType: h.ColorType})
@@ -80,4 +79,17 @@ func Shrink(r io.Reader, w io.Writer, maxWidth, maxHeight int) error {
 	_, err = io.Copy(io.Discard, r)
 
 	return err
+}
+
+// checkScalable returns an error if an image with header h is not decoded, or too large to scale.
+func checkScalable(h pngstream.Header) error {
+	if err := h.Check(); err != nil {
+		return err
+	}
+
+	if h.Width > MaxWidth || h.Height > MaxHeight {
+		return fmt.Errorf("%w: %d×%d pixels", ErrTooLarge, h.Width, h.Height)
+	}
+
+	return nil
 }
