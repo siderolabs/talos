@@ -5,6 +5,8 @@
 package hypervisor
 
 import (
+	"time"
+
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
@@ -42,6 +44,8 @@ type VirtualMachineStatusSpec struct {
 	Interfaces []VirtualMachineGuestInterfaceSpec `yaml:"interfaces,omitempty" protobuf:"5"`
 	// ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from.
 	ObservedGeneration string `yaml:"observedGeneration,omitempty" protobuf:"6"`
+	// StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
+	StateSince time.Time `yaml:"stateSince,omitempty" protobuf:"7"`
 }
 
 // NewVirtualMachineStatus initializes a VirtualMachineStatus resource.

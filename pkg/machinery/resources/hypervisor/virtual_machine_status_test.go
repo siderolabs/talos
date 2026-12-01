@@ -7,6 +7,7 @@ package hypervisor_test
 import (
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,7 @@ func TestVirtualMachineStatusRoundTrip(t *testing.T) {
 	status.TypedSpec().PowerState = hypervisorhelpers.VirtualMachinePowerStateRunning
 	status.TypedSpec().Stage = hypervisorhelpers.VirtualMachineStageReady
 	status.TypedSpec().ObservedGeneration = "7"
+	status.TypedSpec().StateSince = time.Date(2026, 12, 1, 10, 30, 0, 500, time.UTC)
 	status.TypedSpec().Interfaces = []hypervisor.VirtualMachineGuestInterfaceSpec{
 		{
 			Name: "eth0",
@@ -47,6 +49,7 @@ func TestVirtualMachineStatusRoundTrip(t *testing.T) {
 	require.Equal(t, enumsapi.HypervisorhelpersVirtualMachinePowerState_VIRTUAL_MACHINE_POWER_STATE_RUNNING, spec.GetPowerState())
 	require.Equal(t, enumsapi.HypervisorhelpersVirtualMachineStage_VIRTUAL_MACHINE_STAGE_READY, spec.GetStage())
 	require.Equal(t, "7", spec.GetObservedGeneration())
+	require.Equal(t, status.TypedSpec().StateSince, spec.GetStateSince().AsTime())
 
 	decoded, err := protobuf.Unmarshal(wire)
 	require.NoError(t, err)
@@ -60,6 +63,7 @@ func TestVirtualMachineStatusRoundTrip(t *testing.T) {
 	require.Contains(t, string(text), "powerState: running")
 	require.Contains(t, string(text), "stage: ready")
 	require.Contains(t, string(text), `observedGeneration: "7"`)
+	require.Contains(t, string(text), "stateSince: 2026-12-01T10:30:00.0000005Z")
 	require.Contains(t, string(text), "10.0.0.5/24")
 	require.Contains(t, string(text), "2001:db8::5/64")
 }

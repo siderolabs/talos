@@ -10305,6 +10305,7 @@ VirtualMachineStatusSpec describes observed power state and reconciliation stage
 | addresses | [string](#string) | repeated | Addresses is the flat list of guest IP addresses in CIDR form, as reported by qemu-guest-agent. |
 | interfaces | [VirtualMachineGuestInterfaceSpec](#talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec) | repeated | Interfaces is the per-interface view returned by qemu-guest-agent. |
 | observed_generation | [string](#string) |  | ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from. |
+| state_since | [google.protobuf.Timestamp](#google.protobuf.Timestamp) |  | StateSince is when PowerState or Stage last changed: how long the VM has been in its current state. |
 
 
 

@@ -2179,8 +2179,10 @@ type VirtualMachineStatusSpec struct {
 	Interfaces []*VirtualMachineGuestInterfaceSpec `protobuf:"bytes,5,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	// ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from.
 	ObservedGeneration string `protobuf:"bytes,6,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
+	StateSince    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=state_since,json=stateSince,proto3" json:"state_since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VirtualMachineStatusSpec) Reset() {
@@ -2253,6 +2255,13 @@ func (x *VirtualMachineStatusSpec) GetObservedGeneration() string {
 		return x.ObservedGeneration
 	}
 	return ""
+}
+
+func (x *VirtualMachineStatusSpec) GetStateSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StateSince
+	}
+	return nil
 }
 
 // VirtualMachineVCPUPinSpec pins one guest vCPU to a host CPU list.
@@ -2542,7 +2551,7 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"\x05guest\x18\t \x01(\v2>.talos.resource.definitions.hypervisor.VirtualMachineGuestSpecR\x05guest\x12T\n" +
 	"\x05video\x18\n" +
 	" \x01(\v2>.talos.resource.definitions.hypervisor.VirtualMachineVideoSpecR\x05video\x12\x18\n" +
-	"\aprofile\x18\v \x01(\tR\aprofile\"\xb4\x03\n" +
+	"\aprofile\x18\v \x01(\tR\aprofile\"\xf1\x03\n" +
 	"\x18VirtualMachineStatusSpec\x12l\n" +
 	"\vpower_state\x18\x01 \x01(\x0e2K.talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerStateR\n" +
 	"powerState\x12\\\n" +
@@ -2552,7 +2561,9 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"\n" +
 	"interfaces\x18\x05 \x03(\v2G.talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpecR\n" +
 	"interfaces\x12/\n" +
-	"\x13observed_generation\x18\x06 \x01(\tR\x12observedGeneration\"D\n" +
+	"\x13observed_generation\x18\x06 \x01(\tR\x12observedGeneration\x12;\n" +
+	"\vstate_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"stateSince\"D\n" +
 	"\x19VirtualMachineVCPUPinSpec\x12\x12\n" +
 	"\x04vcpu\x18\x01 \x01(\rR\x04vcpu\x12\x13\n" +
 	"\x05cp_us\x18\x02 \x01(\tR\x04cpUs\"K\n" +
@@ -2654,11 +2665,12 @@ var file_resource_definitions_hypervisor_hypervisor_proto_depIdxs = []int32{
 	35, // 31: talos.resource.definitions.hypervisor.VirtualMachineStatusSpec.power_state:type_name -> talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerState
 	42, // 32: talos.resource.definitions.hypervisor.VirtualMachineStatusSpec.stage:type_name -> talos.resource.definitions.enums.HypervisorhelpersVirtualMachineStage
 	16, // 33: talos.resource.definitions.hypervisor.VirtualMachineStatusSpec.interfaces:type_name -> talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec
-	34, // [34:34] is the sub-list for method output_type
-	34, // [34:34] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	37, // 34: talos.resource.definitions.hypervisor.VirtualMachineStatusSpec.state_since:type_name -> google.protobuf.Timestamp
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_hypervisor_hypervisor_proto_init() }

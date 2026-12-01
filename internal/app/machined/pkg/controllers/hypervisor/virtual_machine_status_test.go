@@ -775,6 +775,103 @@ func (s *VirtualMachineStatusSuite) TestStoppedAndRunningAreObserved() {
 	s.assertStatus("vm1", "running", hypervisorhelpers.VirtualMachineStageReady, "")
 }
 
+// stateSince waits for the named status to reach powerState and stage, and returns when it entered them.
+func (s *VirtualMachineStatusSuite) stateSince(name, powerState string, stage hypervisorhelpers.VirtualMachineStage) time.Time {
+	var since time.Time
+
+	s.Require().Eventually(func() bool {
+		status, err := safe.StateGetByID[*hypervisor.VirtualMachineStatus](s.Ctx(), s.State(), name)
+		if err != nil {
+			return false
+		}
+
+		since = status.TypedSpec().StateSince
+
+		return status.TypedSpec().PowerState.String() == powerState && status.TypedSpec().Stage == stage
+	}, 5*time.Second, 10*time.Millisecond)
+
+	s.Require().False(since.IsZero(), "a status must always say since when it is in its state")
+
+	return since
+}
+
+// assertStateSinceHolds checks that the named status keeps the time it entered its state across
+// reconciles which do not change its power state or stage.
+func (s *VirtualMachineStatusSuite) assertStateSinceHolds(name string, since time.Time) {
+	s.Require().Never(func() bool {
+		status, err := safe.StateGetByID[*hypervisor.VirtualMachineStatus](s.Ctx(), s.State(), name)
+
+		return err != nil || !status.TypedSpec().StateSince.Equal(since)
+	}, 200*time.Millisecond, 10*time.Millisecond)
+}
+
+// A status first composed in the zero power state and stage still starts its clock.
+func (s *VirtualMachineStatusSuite) TestStateSinceIsSetOnAnUnknownFirstStatus() {
+	s.openErr.Store(&openFailure{err: errors.New("daemon unavailable")})
+
+	s.Create(newRenderableSpec("vm1", "running"))
+	s.start()
+	s.stateSince("vm1", "unknown", hypervisorhelpers.VirtualMachineStageUnknown)
+}
+
+// StateSince moves when the power state or stage changes, and only then: neither guest addresses
+// nor reconciles caused by other virtual machines restart it.
+func (s *VirtualMachineStatusSuite) TestStateSinceFollowsPowerStateAndStage() {
+	name := "vm1"
+
+	s.Create(newRenderableSpec(name, "stopped"))
+	s.start()
+
+	stopped := s.stateSince(name, "stopped", hypervisorhelpers.VirtualMachineStageReady)
+
+	// Another virtual machine reconciles this one too, without changing its state.
+	s.Create(newRenderableSpec("vm2", "stopped"))
+	s.stateSince("vm2", "stopped", hypervisorhelpers.VirtualMachineStageReady)
+	s.assertStateSinceHolds(name, stopped)
+
+	updated, err := safe.StateGetByID[*hypervisor.VirtualMachineSpec](s.Ctx(), s.State(), name)
+	s.Require().NoError(err)
+
+	updated.TypedSpec().PowerState = "running"
+	s.Update(updated)
+
+	unobserved := s.stateSince(name, "unknown", hypervisorhelpers.VirtualMachineStageUnknown)
+	s.Require().True(unobserved.After(stopped), "leaving stopped/ready must restart the clock")
+
+	s.client.mu.Lock()
+	s.client.domains[name] = libvirtdomain.Domain{Name: name, UUID: libvirtdomain.UUID(uuid.MustParse(machineUUID), name)}
+	s.client.guestInterfaces = []libvirtdomain.GuestInterface{
+		{Name: "eth0", IPs: []netip.Prefix{netip.MustParsePrefix("10.0.0.5/24")}},
+	}
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	running := s.stateSince(name, "running", hypervisorhelpers.VirtualMachineStageReady)
+	s.Require().True(running.After(unobserved), "becoming running/ready must restart the clock")
+	s.assertGuestAddresses(name, []string{"10.0.0.5/24"}, 1)
+
+	// New guest addresses change the status, but not its state.
+	s.client.mu.Lock()
+	s.client.guestInterfaces[0].IPs = []netip.Prefix{netip.MustParsePrefix("10.0.0.6/24")}
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	s.assertGuestAddresses(name, []string{"10.0.0.6/24"}, 1)
+	s.assertStateSinceHolds(name, running)
+
+	// The domain is still running but the spec asks for a stop: the stage changes on its own.
+	updated, err = safe.StateGetByID[*hypervisor.VirtualMachineSpec](s.Ctx(), s.State(), name)
+	s.Require().NoError(err)
+
+	updated.TypedSpec().PowerState = "stopped"
+	s.Update(updated)
+
+	stopping := s.stateSince(name, "running", hypervisorhelpers.VirtualMachineStagePending)
+	s.Require().True(stopping.After(running), "a stage change alone must restart the clock")
+}
+
 // Guest-agent interfaces surface on the VirtualMachineStatus, loopback addresses are dropped
 // regardless of interface name, and the per-interface view is preserved.
 func (s *VirtualMachineStatusSuite) TestGuestAgentAddressesSurfaceOnStatus() {

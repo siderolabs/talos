@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -241,9 +242,14 @@ func (ctrl *VirtualMachineStatusController) reconcile(ctx context.Context, runti
 		status := composeVirtualMachineStatus(&effective, stopMode, name, released, machineUUID, machineErr, renderErr, byName[name])
 		setVirtualMachineStatusGeneration(&status, &effective, generation, definition, rendered)
 
-		if writeErr := safe.WriterModify(ctx, runtime,
-			hypervisor.NewVirtualMachineStatus(hypervisor.NamespaceName, name),
+		now := time.Now()
+
+		seed := hypervisor.NewVirtualMachineStatus(hypervisor.NamespaceName, name)
+		seed.TypedSpec().StateSince = now
+
+		if writeErr := safe.WriterModify(ctx, runtime, seed,
 			func(res *hypervisor.VirtualMachineStatus) error {
+				status.StateSince = stateSince(res.TypedSpec(), &status, now)
 				*res.TypedSpec() = status
 
 				return nil
@@ -271,6 +277,16 @@ func setVirtualMachineStatusGeneration(status *hypervisor.VirtualMachineStatusSp
 	if definition != nil && definition.TypedSpec().ObservedGeneration == generation {
 		status.ObservedGeneration = hypervisor.VirtualMachineStatusGeneration(generation, definition)
 	}
+}
+
+// stateSince carries the previous transition time forward while the power state and stage hold,
+// so a changing error message or address list does not restart the clock.
+func stateSince(previous, next *hypervisor.VirtualMachineStatusSpec, now time.Time) time.Time {
+	if previous.PowerState != next.PowerState || previous.Stage != next.Stage {
+		return now
+	}
+
+	return previous.StateSince
 }
 
 func listVirtualMachineDomainSpecs(ctx context.Context, reader controller.Reader) (map[string]*hypervisor.VirtualMachineDomainSpec, error) {

@@ -67,6 +67,9 @@ func (suite *LibvirtSuite) prepareDisklessVM() (string, context.Context, string)
 func (suite *PowerSuite) TestPowerUncooperativeVM() {
 	node, nodeCtx, name := suite.prepareDisklessVM()
 
+	running := suite.assertStatusStateSince(nodeCtx, name,
+		hypervisorhelpers.VirtualMachinePowerStateRunning, hypervisorhelpers.VirtualMachineStageReady, time.Time{})
+
 	// The diskless guest has no OS to answer the power button,
 	// so it stays up. We expect a forced stop to happen.
 	_, err := suite.Client.HypervisorService().Stop(nodeCtx, &machine.VirtualMachineStopRequest{Name: name})
@@ -80,6 +83,10 @@ func (suite *PowerSuite) TestPowerUncooperativeVM() {
 	suite.Require().False(suite.waitForGracefulStop(nodeCtx, node, name, gracefulStopTimeout),
 		"a guest with no OS cannot power itself off after the power button was pressed")
 
+	// Still running, but no longer ready: the stage alone moves the clock.
+	stopping := suite.assertStatusStateSince(nodeCtx, name,
+		hypervisorhelpers.VirtualMachinePowerStateRunning, hypervisorhelpers.VirtualMachineStagePending, running)
+
 	// Forced is the escape from a graceful stop a guest refuses, and the only stop a guest cannot
 	// refuse, so after it the domain is gone.
 	_, err = suite.Client.HypervisorService().Stop(nodeCtx, &machine.VirtualMachineStopRequest{Name: name, Force: true})
@@ -91,6 +98,9 @@ func (suite *PowerSuite) TestPowerUncooperativeVM() {
 	// The stop request of the override says how the stop was carried out.
 	suite.assertStopMode(nodeCtx, name, hypervisorhelpers.StopModeForced)
 
+	stopped := suite.assertStatusStateSince(nodeCtx, name,
+		hypervisorhelpers.VirtualMachinePowerStateStopped, hypervisorhelpers.VirtualMachineStageReady, stopping)
+
 	// Rebooting something which is not running has nothing to ask.
 	_, err = suite.Client.HypervisorService().Reboot(nodeCtx, &machine.VirtualMachineRebootRequest{Name: name})
 	suite.Require().Error(err, "a stopped virtual machine cannot be rebooted")
@@ -100,6 +110,8 @@ func (suite *PowerSuite) TestPowerUncooperativeVM() {
 
 	suite.assertPowerOverride(nodeCtx, name, "")
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 0, 0)
+	suite.assertStatusStateSince(nodeCtx, name,
+		hypervisorhelpers.VirtualMachinePowerStateRunning, hypervisorhelpers.VirtualMachineStageReady, stopped)
 
 	// A graceful reboot resets the guest inside the process it is already running in.
 	before := suite.qemuPID(nodeCtx, name)
@@ -217,6 +229,31 @@ func (suite *LibvirtSuite) assertPowerOverride(ctx context.Context, name, powerS
 			asrt.Equal(powerState, override.TypedSpec().PowerState)
 		},
 	)
+}
+
+// assertStatusStateSince waits for the status of this VM to report powerState and stage, entered
+// after the given time, and returns when it entered them. Times are only compared with each
+// other, as they come from the node's clock.
+func (suite *LibvirtSuite) assertStatusStateSince(
+	ctx context.Context, name string,
+	powerState hypervisorhelpers.VirtualMachinePowerState, stage hypervisorhelpers.VirtualMachineStage,
+	after time.Time,
+) time.Time {
+	suite.T().Helper()
+
+	var since time.Time
+
+	rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), name,
+		func(status *hypervisor.VirtualMachineStatus, asrt *assert.Assertions) {
+			since = status.TypedSpec().StateSince
+
+			asrt.Equal(powerState, status.TypedSpec().PowerState)
+			asrt.Equal(stage, status.TypedSpec().Stage)
+			asrt.True(since.After(after), "the state must have been entered after %s, not at %s", after, since)
+		},
+	)
+
+	return since
 }
 
 // assertStopMode checks the mode of the stop request this VM is overridden with.

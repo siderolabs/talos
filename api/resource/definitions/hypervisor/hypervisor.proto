@@ -336,6 +336,8 @@ message VirtualMachineStatusSpec {
   repeated VirtualMachineGuestInterfaceSpec interfaces = 5;
   // ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from.
   string observed_generation = 6;
+  // StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
+  google.protobuf.Timestamp state_since = 7;
 }
 
 // VirtualMachineVCPUPinSpec pins one guest vCPU to a host CPU list.
