@@ -79,6 +79,18 @@ type ContainerAsset struct {
 	OCIPath string `yaml:"ociPath,omitempty"`
 }
 
+// source returns the location the container asset is actually loaded from.
+func (c *ContainerAsset) source() string {
+	switch {
+	case c.TarballPath != "":
+		return c.TarballPath
+	case c.OCIPath != "":
+		return c.OCIPath
+	default:
+		return c.ImageRef
+	}
+}
+
 // SecureBootAssets describes secureboot assets.
 type SecureBootAssets struct {
 	// SecureBoot signing key & cert.

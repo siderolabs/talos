@@ -8,6 +8,7 @@ package profile
 import (
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/siderolabs/gen/xerrors"
 	"github.com/siderolabs/go-pointer"
@@ -114,6 +115,13 @@ func (p *Profile) Validate() error {
 		if p.Output.ImageOptions.Bootloader == BootLoaderKindNone {
 			return xerrors.NewTagged[InvalidInputTag](errors.New("bootloader cannot be 'none' for disk image output"))
 		}
+
+		// the sector size is passed down to the GPT writer, which doesn't handle arbitrary values
+		switch sectorSize := p.Output.ImageOptions.DiskSectorSize; sectorSize {
+		case 0, 512, 4096: // zero means "use the default" (512)
+		default:
+			return xerrors.NewTaggedf[InvalidInputTag]("invalid disk sector size %d: must be 512 or 4096", sectorSize)
+		}
 	case OutKindInstaller:
 		if len(p.Customization.MetaContents) > 0 {
 			return xerrors.NewTaggedf[UnsupportedTag]("customization of meta partition is not supported for %s output", p.Output.Kind)
@@ -131,6 +139,42 @@ func (p *Profile) Validate() error {
 			return xerrors.NewTaggedf[UnsupportedTag]("customization of meta partition is not supported for %s output", p.Output.Kind)
 		}
 	case OutKindUKI:
+	}
+
+	// Each extension is extracted and compressed into the image separately, so a
+	// repeated extension only costs build time and image size.
+	seenExtensions := make(map[string]struct{}, len(p.Input.SystemExtensions))
+
+	for _, ext := range p.Input.SystemExtensions {
+		source := ext.source()
+		if source == "" {
+			continue
+		}
+
+		if _, seen := seenExtensions[source]; seen {
+			return xerrors.NewTaggedf[InvalidInputTag]("duplicate system extension %q", source)
+		}
+
+		seenExtensions[source] = struct{}{}
+	}
+
+	// Only check that the embedded machine configuration is well-formed YAML (it might
+	// contain several documents), the contents are not validated.
+	if p.Customization.EmbeddedMachineConfiguration != "" {
+		dec := yaml.NewDecoder(strings.NewReader(p.Customization.EmbeddedMachineConfiguration))
+
+		for {
+			var document any
+
+			err := dec.Decode(&document)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+
+			if err != nil {
+				return xerrors.NewTaggedf[InvalidInputTag]("invalid embedded machine configuration: %w", err)
+			}
+		}
 	}
 
 	return nil

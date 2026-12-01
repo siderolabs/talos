@@ -14,6 +14,7 @@ import (
 
 	"github.com/blang/semver/v4"
 	"github.com/siderolabs/gen/maps"
+	"github.com/siderolabs/gen/xerrors"
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/imager/profile"
@@ -132,4 +133,124 @@ func TestSDBootEnrollKeysMergePreservesImageOptions(t *testing.T) {
 	// ...without clobbering the other image options inherited from the base profile.
 	require.Equal(t, origDiskSize, base.Output.ImageOptions.DiskSize)
 	require.Equal(t, origDiskFormat, base.Output.ImageOptions.DiskFormat)
+}
+
+func TestValidate(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+
+		mutate func(p *profile.Profile)
+
+		expectedError string
+	}{
+		{
+			name:   "default",
+			mutate: func(*profile.Profile) {},
+		},
+		{
+			name: "sector size 512",
+			mutate: func(p *profile.Profile) {
+				p.Output.ImageOptions.DiskSectorSize = 512
+			},
+		},
+		{
+			name: "sector size 4096",
+			mutate: func(p *profile.Profile) {
+				p.Output.ImageOptions.DiskSectorSize = 4096
+			},
+		},
+		{
+			name: "sector size too small",
+			mutate: func(p *profile.Profile) {
+				p.Output.ImageOptions.DiskSectorSize = 1
+			},
+			expectedError: "invalid disk sector size 1: must be 512 or 4096",
+		},
+		{
+			name: "sector size unsupported",
+			mutate: func(p *profile.Profile) {
+				p.Output.ImageOptions.DiskSectorSize = 2048
+			},
+			expectedError: "invalid disk sector size 2048: must be 512 or 4096",
+		},
+		{
+			name: "distinct extensions",
+			mutate: func(p *profile.Profile) {
+				p.Input.SystemExtensions = []profile.ContainerAsset{
+					{ImageRef: "ghcr.io/siderolabs/amd-ucode:20240101"},
+					{ImageRef: "ghcr.io/siderolabs/gvisor:20240101"},
+					{ImageRef: "ghcr.io/siderolabs/gvisor:20240101", OCIPath: "/tmp/one"},
+					{ImageRef: "ghcr.io/siderolabs/gvisor:20240101", TarballPath: "/tmp/two.tar"},
+				}
+			},
+		},
+		{
+			name: "duplicate extension image",
+			mutate: func(p *profile.Profile) {
+				p.Input.SystemExtensions = []profile.ContainerAsset{
+					{ImageRef: "ghcr.io/siderolabs/amd-ucode:20240101"},
+					{ImageRef: "ghcr.io/siderolabs/gvisor:20240101"},
+					{ImageRef: "ghcr.io/siderolabs/amd-ucode:20240101"},
+				}
+			},
+			expectedError: `duplicate system extension "ghcr.io/siderolabs/amd-ucode:20240101"`,
+		},
+		{
+			name: "duplicate extension OCI path",
+			mutate: func(p *profile.Profile) {
+				p.Input.SystemExtensions = []profile.ContainerAsset{
+					{ImageRef: "one", OCIPath: "/tmp/ext"},
+					{ImageRef: "two", OCIPath: "/tmp/ext"},
+				}
+			},
+			expectedError: `duplicate system extension "/tmp/ext"`,
+		},
+		{
+			name: "embedded config",
+			mutate: func(p *profile.Profile) {
+				p.Customization.EmbeddedMachineConfiguration = "version: v1alpha1\nmachine:\n  type: worker\n---\napiVersion: v1alpha1\nkind: HostnameConfig\n"
+			},
+		},
+		{
+			name: "embedded config malformed",
+			mutate: func(p *profile.Profile) {
+				p.Customization.EmbeddedMachineConfiguration = "version: v1alpha1\nmachine: [\n"
+			},
+			expectedError: "invalid embedded machine configuration",
+		},
+		{
+			name: "embedded config malformed second document",
+			mutate: func(p *profile.Profile) {
+				p.Customization.EmbeddedMachineConfiguration = "version: v1alpha1\n---\n\tkind: foo\n"
+			},
+			expectedError: "invalid embedded machine configuration",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := profile.Default["metal"].DeepCopy()
+
+			p.Arch = constants.ArchAmd64
+			p.Version = "1.15.0"
+
+			p.Input.FillDefaults(p.Arch, p.Version, false)
+			p.Output.FillDefaults(p.Arch, p.Version, false)
+
+			test.mutate(&p)
+
+			err := p.Validate()
+
+			if test.expectedError == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorContains(t, err, test.expectedError)
+			require.True(t, xerrors.TagIs[profile.InvalidInputTag](err))
+		})
+	}
 }
