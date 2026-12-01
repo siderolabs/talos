@@ -25,6 +25,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/siderolabs/talos/internal/app/hypervisord"
+	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngscale"
+	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngstream"
 	"github.com/siderolabs/talos/internal/pkg/libvirt/domain"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"

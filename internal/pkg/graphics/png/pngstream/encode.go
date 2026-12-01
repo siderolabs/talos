@@ -2,11 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package pngscale
+package pngstream
 
 import (
 	"compress/zlib"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"sync"
@@ -31,21 +33,29 @@ var zlibWriters = sync.Pool{
 // as differencing breaks up the exact repeats it finds.
 var noFilter = []byte{0}
 
-// encoder writes a PNG image row by row, starting with its header.
-type encoder struct {
-	idat *chunkWriter
-	zw   *zlib.Writer
+// Encoder writes a PNG image row by row, starting with its header.
+type Encoder struct {
+	idat     *chunkWriter
+	zw       *zlib.Writer
+	rowSize  int
+	rowsLeft int
 }
 
-// newEncoder writes the header h, and returns an encoder for its rows.
-func newEncoder(w io.Writer, h Header) (*encoder, error) {
-	if _, err := w.Write(appendHeader(nil, h)); err != nil {
+// NewEncoder writes the header h, and returns an Encoder for its rows.
+func NewEncoder(w io.Writer, h Header) (*Encoder, error) {
+	if err := h.Check(); err != nil {
 		return nil, err
 	}
 
-	e := &encoder{
-		idat: &chunkWriter{w: w, buf: make([]byte, 8, 8+idatSize+4)},
-		zw:   zlibWriters.Get().(*zlib.Writer), //nolint:forcetypeassert // The pool holds only those.
+	if _, err := w.Write(AppendHeader(nil, h)); err != nil {
+		return nil, err
+	}
+
+	e := &Encoder{
+		idat:     &chunkWriter{w: w, buf: make([]byte, 8, 8+idatSize+4)},
+		zw:       zlibWriters.Get().(*zlib.Writer), //nolint:forcetypeassert // The pool holds only those.
+		rowSize:  h.Width * h.Channels(),
+		rowsLeft: h.Height,
 	}
 
 	e.zw.Reset(e.idat)
@@ -53,8 +63,18 @@ func newEncoder(w io.Writer, h Header) (*encoder, error) {
 	return e, nil
 }
 
-// writeRow writes the next row.
-func (e *encoder) writeRow(row []byte) error {
+// WriteRow writes the next row, of Width pixels of Channels bytes each.
+func (e *Encoder) WriteRow(row []byte) error {
+	if len(row) != e.rowSize {
+		return fmt.Errorf("row of %d bytes, expected %d", len(row), e.rowSize)
+	}
+
+	if e.rowsLeft == 0 {
+		return errors.New("more rows than the image height")
+	}
+
+	e.rowsLeft--
+
 	if _, err := e.zw.Write(noFilter); err != nil {
 		return err
 	}
@@ -64,8 +84,12 @@ func (e *encoder) writeRow(row []byte) error {
 	return err
 }
 
-// close ends the image data, then writes IEND.
-func (e *encoder) close() error {
+// Close ends the image data, then writes IEND. Every row must have been written.
+func (e *Encoder) Close() error {
+	if e.rowsLeft != 0 {
+		return fmt.Errorf("%d rows were not written", e.rowsLeft)
+	}
+
 	if err := e.zw.Close(); err != nil {
 		return err
 	}
@@ -119,14 +143,4 @@ func (c *chunkWriter) flush() error {
 	c.buf = c.buf[:8]
 
 	return err
-}
-
-// appendChunk appends a chunk of the given kind and data to b.
-func appendChunk(b []byte, kind string, data ...byte) []byte {
-	b = binary.BigEndian.AppendUint32(b, uint32(len(data)))
-	start := len(b)
-	b = append(b, kind...)
-	b = append(b, data...)
-
-	return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b[start:]))
 }

@@ -19,7 +19,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/siderolabs/talos/internal/pkg/pngscale"
+	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngscale"
+	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngstream"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	hypervisorcfg "github.com/siderolabs/talos/pkg/machinery/config/types/hypervisor"
@@ -103,9 +104,10 @@ func (suite *ScreenshotSuite) TestScreenshotVideoEnabled() {
 	suite.Require().Positive(bounds.Dy(), "screenshot must have a height")
 
 	// Scaling decodes only the PNG layout QEMU writes: catch a QEMU or libvirt upgrade which changes it.
-	header, err := pngscale.ReadHeader(bytes.NewReader(captured))
+	header, err := pngstream.ReadHeader(bytes.NewReader(captured))
 	suite.Require().NoError(err)
 	suite.Require().NoError(header.Check(), "QEMU's screenshot PNG layout is no longer supported by scaling: %+v", header)
+	suite.Require().LessOrEqual(header.Width, pngscale.MaxWidth, "screenshot must not be too wide to scale")
 
 	suite.assertScreenshotScaled(nodeCtx, name)
 }
@@ -203,23 +205,23 @@ func (suite *ScreenshotSuite) assertScreenshotScaled(nodeCtx context.Context, na
 }
 
 // screenshotHeader reads only the PNG header of a screenshot, then cancels the rest of the capture.
-func (suite *ScreenshotSuite) screenshotHeader(ctx context.Context, name string) (pngscale.Header, error) {
+func (suite *ScreenshotSuite) screenshotHeader(ctx context.Context, name string) (pngstream.Header, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	stream, err := suite.Client.HypervisorService().Screenshot(ctx, &machine.VirtualMachineScreenshotRequest{Name: name})
 	if err != nil {
-		return pngscale.Header{}, err
+		return pngstream.Header{}, err
 	}
 
 	r, err := client.ReadStream(stream)
 	if err != nil {
-		return pngscale.Header{}, err
+		return pngstream.Header{}, err
 	}
 
 	defer r.Close() //nolint:errcheck
 
-	return pngscale.ReadHeader(r)
+	return pngstream.ReadHeader(r)
 }
 
 // TestScreenshotVideoDisabled requires a guest without VNC, and so without a video device, to be refused.

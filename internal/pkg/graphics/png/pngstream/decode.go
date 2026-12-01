@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package pngscale
+package pngstream
 
 import (
 	"compress/zlib"
@@ -17,9 +17,15 @@ import (
 // zlibReaders holds zlib readers for reuse, as each holds a 32 KiB window.
 var zlibReaders sync.Pool
 
-// decode reads the chunks following the header h from r up to IEND, and passes each row of the image to row,
+// Decode reads the chunks following the header h from r up to IEND, and passes each row of the image to row,
 // unfiltered. The row is only valid until row returns.
-func decode(r io.Reader, h Header, row func([]byte) error) error {
+//
+// Errors reading r are returned as they are, except for its premature end, which is ErrMalformed.
+func Decode(r io.Reader, h Header, row func([]byte) error) error {
+	if err := h.Check(); err != nil {
+		return err
+	}
+
 	chunks := &chunkReader{r: r, crc: crc32.NewIEEE()}
 
 	zr, err := newZlibReader(chunks)
@@ -29,7 +35,7 @@ func decode(r io.Reader, h Header, row func([]byte) error) error {
 
 	defer zlibReaders.Put(zr)
 
-	bpp := h.channels()
+	bpp := h.Channels()
 
 	// Each row starts with its filter type. The row before the first one is all zeros.
 	cur, prev := make([]byte, 1+h.Width*bpp), make([]byte, 1+h.Width*bpp)
