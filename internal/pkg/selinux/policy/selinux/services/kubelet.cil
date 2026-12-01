@@ -4,11 +4,26 @@
 (allow kubelet_t containerd_state_t (file (entrypoint execute execute_no_trans)))
 
 (type k8s_conf_t)
-(call system_f (k8s_conf_t))
+; protected_f: /etc/kubernetes holds the kubelet's kubeconfigs, so it is kept out of what a privileged pod reads
+(call protected_f (k8s_conf_t))
 (filecon "/etc/kubernetes(/.*)?" any (system_u object_r k8s_conf_t (systemLow systemLow)))
 ; /etc/kubernetes is a tmpfs mounted with context=k8s_conf_t (its superblock is k8s_conf_t
 ; too), so k8s_conf_t inodes must be allowed to associate with a k8s_conf_t filesystem.
 (allow k8s_conf_t k8s_conf_t (filesystem (associate)))
+
+; The kubelet is the only pod domain which uses /etc/kubernetes.
+; This explicitly forbids any pod domain (excluding the kubelet) from
+; accessing k8s configs.
+(typeattribute k8s_conf_denied_p)
+(typeattributeset k8s_conf_denied_p (and pod_p (not kubelet_t)))
+(neverallow k8s_conf_denied_p k8s_conf_t (file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (dir (not (getattr search))))
+(neverallow k8s_conf_denied_p k8s_conf_t (lnk_file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (chr_file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (blk_file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (sock_file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (fifo_file (not (getattr))))
+(neverallow k8s_conf_denied_p k8s_conf_t (filesystem (all)))
 
 (type k8s_credentialproviders_t)
 (call system_f (k8s_credentialproviders_t))

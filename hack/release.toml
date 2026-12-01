@@ -519,6 +519,15 @@ With the categories enabled, the CRI passes an SELinux label to every container 
 SELinux labels (e.g. gVisor, youki, Spin) fail to start pods.
 """
 
+    [notes.selinux_k8s_conf]
+        title = "SELinux Protection of /etc/kubernetes"
+        description = """\
+The SELinux policy now keeps pods away from `/etc/kubernetes`, which holds the kubelet's kubeconfigs: a privileged pod
+mounting the directory can no longer read its files, and no pod can execute files from it. The kubelet keeps its access.
+
+Workloads which read `/etc/kubernetes` from a hostPath mount are denied when SELinux is in enforcing mode.
+"""
+
     [notes.kubespan_peer_endpoint_filters]
         title = "KubeSpan Peer Endpoint Filters"
         description = """\

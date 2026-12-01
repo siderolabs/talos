@@ -61,7 +61,8 @@
 ; for every class of file: a new rule which grants more fails the build.
 ;
 ; A pod only gets what every domain has on every file: it may see the entries and their labels, never read, change or
-; relabel them. Executing a file is granted on every type as well, but it takes the read permission to do it.
+; relabel them. Executing a file is granted on pod_executable_f, which system_state_t is part of, but it takes the read
+; permission to do it.
 (neverallow pod_p system_state_t (file (not (getattr execute execute_no_trans))))
 (neverallow pod_p system_state_t (dir (not (getattr search))))
 (neverallow pod_p system_state_t (lnk_file (not (getattr))))

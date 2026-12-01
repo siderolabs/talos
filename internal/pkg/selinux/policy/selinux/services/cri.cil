@@ -234,8 +234,11 @@
 (allow pod_p self (capability2 (syslog)))
 (allow pod_p procfs_t (filesystem (mount remount unmount)))
 (allow pod_p kernel_t (system (syslog_read)))
-; Mainly ephemeral, but basically run anything without transitioning
-(allow pod_p any_f (file (execute execute_no_trans)))
+; Mainly ephemeral, but basically run anything without transitioning.
+; /etc/kubernetes is left out: it only holds configuration, and nothing runs from it.
+(typeattribute pod_executable_f)
+(typeattributeset pod_executable_f (and any_f (not k8s_conf_t)))
+(allow pod_p pod_executable_f (file (execute execute_no_trans)))
 ; /sys/firmware
 (allow pod_p sysfs_t (filesystem (mount remount unmount)))
 (allow pod_p sysfs_t (fs_classes (mounton)))
