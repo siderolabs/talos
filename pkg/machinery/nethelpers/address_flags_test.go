@@ -50,8 +50,14 @@ func TestAddressFlagsManaged(t *testing.T) {
 			name:  "SLAAC address",
 			flags: nethelpers.AddressFlags(nethelpers.AddressManagementTemp | nethelpers.AddressStablePrivacy | nethelpers.AddressDeprecated),
 
-			expectedManaged:   nethelpers.AddressFlags(nethelpers.AddressManagementTemp),
-			expectedUnmanaged: nethelpers.AddressFlags(nethelpers.AddressStablePrivacy | nethelpers.AddressDeprecated),
+			expectedManaged:   nethelpers.AddressFlags(nethelpers.AddressManagementTemp | nethelpers.AddressDeprecated),
+			expectedUnmanaged: nethelpers.AddressFlags(nethelpers.AddressStablePrivacy),
+		},
+		{
+			name:  "deprecated IPv6 VIP",
+			flags: nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD | nethelpers.AddressDeprecated),
+
+			expectedManaged: nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD | nethelpers.AddressDeprecated),
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

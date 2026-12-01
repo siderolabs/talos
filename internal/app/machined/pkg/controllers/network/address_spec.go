@@ -30,6 +30,9 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
 
+// infiniteLifetime is the address lifetime value meaning 'forever' (INFINITY_LIFE_TIME).
+const infiniteLifetime = 0xffffffff
+
 // AddressSpecController applies network.AddressSpec to the actual interfaces.
 type AddressSpecController struct{}
 
@@ -244,6 +247,17 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 			logger.Info("removed address", zap.Stringer("address", address.TypedSpec().Address), zap.String("link", address.TypedSpec().LinkName))
 		}
 
+		// the kernel derives the permanent and deprecated flags from the address lifetimes:
+		// the address is permanent with the infinite valid lifetime, and it is deprecated with the zero preferred lifetime
+		var cacheInfo rtnetlink.CacheInfo
+
+		if expectedFlags&nethelpers.AddressFlags(nethelpers.AddressDeprecated) != 0 {
+			cacheInfo = rtnetlink.CacheInfo{
+				Preferred: 0,
+				Valid:     infiniteLifetime,
+			}
+		}
+
 		// add address
 		if err := conn.Address.New(&rtnetlink.AddressMessage{
 			Family:       uint8(address.TypedSpec().Family),
@@ -255,6 +269,7 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 				Address:   address.TypedSpec().Address.Addr().AsSlice(),
 				Local:     address.TypedSpec().Address.Addr().AsSlice(),
 				Broadcast: addressutil.BroadcastAddr(address.TypedSpec().Address),
+				CacheInfo: cacheInfo,
 				Flags:     uint32(expectedFlags),
 				Priority:  address.TypedSpec().Priority,
 			},

@@ -44,7 +44,9 @@ var (
 //	description: |
 //	 Virtual IP configuration should be used only on controlplane nodes to provide virtual IP for Kubernetes API server.
 //	 Any other use cases are not supported and may lead to unexpected behavior.
-//	 Virtual IP will be announced from only one node at a time using gratuitous ARP announcements for IPv4.
+//	 Virtual IP will be announced from only one node at a time using gratuitous ARP announcements for IPv4,
+//	 and unsolicited Neighbor Advertisements for IPv6.
+//	 IPv6 virtual IP is assigned as deprecated (preferred lifetime 0), so it is never used as the source address for the outgoing connections.
 //	examples:
 //	  - value: exampleLayer2VIPConfigV1Alpha1()
 //	alias: Layer2VIPConfig

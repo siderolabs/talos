@@ -112,6 +112,12 @@ func (vip *VIP) AddressSpecs() []network.AddressSpecSpec {
 		// * if the previous leader still holds the address for a moment, DAD would fail, and the address
 		//   would stay in the 'dadfailed' state on the new leader
 		flags |= nethelpers.AddressFlags(nethelpers.AddressNoDAD)
+
+		// mark the VIP as deprecated (preferred lifetime 0), so that the kernel never picks it as the source address
+		// for the outgoing connections (RFC 6724, rule 3), e.g. when masquerading the traffic: the VIP might move
+		// to another node at any moment, breaking the connections and the routing of the replies;
+		// the VIP still accepts the incoming connections
+		flags |= nethelpers.AddressFlags(nethelpers.AddressDeprecated)
 	}
 
 	return []network.AddressSpecSpec{

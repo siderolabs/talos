@@ -1342,6 +1342,17 @@ They are merged in this order, later ones overriding earlier ones: configs match
 Avoid selectors that set the same setting of a link to different values.
 """
 
+    [notes.ipv6_vip]
+        title = "IPv6 Virtual IP"
+        description = """\
+Talos now announces an IPv6 Layer 2 virtual IP with an unsolicited Neighbor Advertisement when the VIP moves to another node,
+the same way gratuitous ARP is sent for an IPv4 VIP, so the neighbors no longer keep sending the traffic to the previous VIP owner.
+
+The IPv6 VIP is now assigned without duplicate address detection (`nodad`), as the uniqueness is guaranteed by the election,
+and as deprecated (preferred lifetime 0), so that it is never picked as the source address for outgoing connections
+(e.g. when `kube-proxy` masquerades the traffic), while it still accepts incoming connections.
+"""
+
 [make_deps]
 
     [make_deps.tools]

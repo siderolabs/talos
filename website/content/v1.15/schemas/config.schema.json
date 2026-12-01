@@ -7336,7 +7336,7 @@
         "kind",
         "name"
       ],
-      "description": "Layer2VIPConfig is a config document to configure virtual IP using Layer 2 (Ethernet) advertisement.\\nVirtual IP configuration should be used only on controlplane nodes to provide virtual IP for Kubernetes API server.\\nAny other use cases are not supported and may lead to unexpected behavior.\\nVirtual IP will be announced from only one node at a time using gratuitous ARP announcements for IPv4.\\n"
+      "description": "Layer2VIPConfig is a config document to configure virtual IP using Layer 2 (Ethernet) advertisement.\\nVirtual IP configuration should be used only on controlplane nodes to provide virtual IP for Kubernetes API server.\\nAny other use cases are not supported and may lead to unexpected behavior.\\nVirtual IP will be announced from only one node at a time using gratuitous ARP announcements for IPv4,\\nand unsolicited Neighbor Advertisements for IPv6.\\nIPv6 virtual IP is assigned as deprecated (preferred lifetime 0), so it is never used as the source address for the outgoing connections.\\n"
     },
     "network.LinkAliasConfigV1Alpha1": {
       "properties": {

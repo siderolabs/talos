@@ -412,7 +412,7 @@ func (suite *AddressSpecSuite) TestAnnounceIPv6() {
 		Family:          nethelpers.FamilyInet6,
 		Scope:           nethelpers.ScopeGlobal,
 		ConfigLayer:     network.ConfigOperator,
-		Flags:           nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD),
+		Flags:           nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD | nethelpers.AddressDeprecated),
 		AnnounceWithARP: true,
 	}
 
@@ -448,6 +448,7 @@ func (suite *AddressSpecSuite) TestAnnounceIPv6() {
 		existing := findLinkAddress(asrt, vethName, netip.PrefixFrom(vip, vip.BitLen()).String())
 		if asrt.NotNil(existing) {
 			asrt.NotZero(existing.Attributes.Flags&unix.IFA_F_NODAD, "expected nodad flag")
+			asrt.NotZero(existing.Attributes.Flags&unix.IFA_F_DEPRECATED, "expected deprecated flag")
 		}
 	}, 3*time.Second, 10*time.Millisecond)
 
@@ -458,6 +459,138 @@ func (suite *AddressSpecSuite) TestAnnounceIPv6() {
 	suite.Require().NoError(err)
 
 	suite.Destroy(address)
+}
+
+// TestDeprecated verifies that the deprecated address is not picked as the source address for the outgoing connections.
+func (suite *AddressSpecSuite) TestDeprecated() {
+	dummyInterface := uniqueDummyInterface()
+
+	conn, err := rtnetlink.Dial(nil)
+	suite.Require().NoError(err)
+
+	defer conn.Close() //nolint:errcheck
+
+	suite.Require().NoError(
+		conn.Link.New(
+			&rtnetlink.LinkMessage{
+				Type: unix.ARPHRD_ETHER,
+				Attributes: &rtnetlink.LinkAttributes{
+					Name: dummyInterface,
+					MTU:  1400,
+					Info: &rtnetlink.LinkInfo{
+						Kind: "dummy",
+					},
+				},
+			},
+		),
+	)
+
+	iface, err := net.InterfaceByName(dummyInterface)
+	suite.Require().NoError(err)
+
+	defer conn.Link.Delete(uint32(iface.Index)) //nolint:errcheck
+
+	suite.Require().NoError(conn.Link.Set(&rtnetlink.LinkMessage{
+		Index:  uint32(iface.Index),
+		Flags:  unix.IFF_UP,
+		Change: unix.IFF_UP,
+	}))
+
+	// unit tests from concurrent CI jobs might share the network namespace, so use a unique prefix
+	prefix := fmt.Sprintf("fd00:%x:%x::", rand.Uint32N(0x10000), rand.Uint32N(0x10000))
+
+	primary := netip.MustParsePrefix(prefix + "1/64")
+	vip := netip.MustParsePrefix(prefix + "98/128")
+
+	// the VIP shares a longer prefix with the destination, so it wins the source address selection (RFC 6724, rule 8),
+	// unless it is deprecated (rule 3)
+	destination := netip.MustParseAddr(prefix + "99")
+
+	primarySpec := network.NewAddressSpec(network.NamespaceName, network.AddressID(dummyInterface, primary))
+	*primarySpec.TypedSpec() = network.AddressSpecSpec{
+		Address:     primary,
+		LinkName:    dummyInterface,
+		Family:      nethelpers.FamilyInet6,
+		Scope:       nethelpers.ScopeGlobal,
+		ConfigLayer: network.ConfigDefault,
+		Flags:       nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD),
+	}
+
+	vipSpec := network.NewAddressSpec(network.NamespaceName, network.AddressID(dummyInterface, vip))
+	*vipSpec.TypedSpec() = network.AddressSpecSpec{
+		Address:     vip,
+		LinkName:    dummyInterface,
+		Family:      nethelpers.FamilyInet6,
+		Scope:       nethelpers.ScopeGlobal,
+		ConfigLayer: network.ConfigOperator,
+		Flags:       nethelpers.AddressFlags(nethelpers.AddressPermanent | nethelpers.AddressNoDAD),
+	}
+
+	suite.Create(primarySpec)
+	suite.Create(vipSpec)
+
+	sourceAddress := func(asrt *assert.Assertions) netip.Addr {
+		// connecting UDP socket doesn't send anything, but it picks the source address
+		udpConn, err := net.DialUDP("udp6", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(destination, 9)))
+		if !asrt.NoError(err) {
+			return netip.Addr{}
+		}
+
+		defer udpConn.Close() //nolint:errcheck
+
+		return udpConn.LocalAddr().(*net.UDPAddr).AddrPort().Addr() //nolint:forcetypeassert
+	}
+
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		asrt := assert.New(collect)
+
+		assertLinkAddress(asrt, dummyInterface, primary.String())
+		assertLinkAddress(asrt, dummyInterface, vip.String())
+
+		asrt.Equal(vip.Addr(), sourceAddress(asrt))
+	}, 3*time.Second, 10*time.Millisecond)
+
+	// mark the VIP as deprecated
+	ctest.UpdateWithConflicts(suite, vipSpec, func(r *network.AddressSpec) error {
+		r.TypedSpec().Flags |= nethelpers.AddressFlags(nethelpers.AddressDeprecated)
+
+		return nil
+	})
+
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		asrt := assert.New(collect)
+
+		existing := findLinkAddress(asrt, dummyInterface, vip.String())
+		if !asrt.NotNil(existing) {
+			return
+		}
+
+		asrt.NotZero(existing.Attributes.Flags&unix.IFA_F_DEPRECATED, "expected deprecated flag")
+		asrt.NotZero(existing.Attributes.Flags&unix.IFA_F_PERMANENT, "expected permanent flag")
+		asrt.Zero(existing.Attributes.CacheInfo.Preferred)
+		asrt.EqualValues(uint32(0xffffffff), existing.Attributes.CacheInfo.Valid)
+
+		asrt.Equal(primary.Addr(), sourceAddress(asrt))
+	}, 3*time.Second, 10*time.Millisecond)
+
+	// the deprecated address should not be re-created on reconcile
+	existing := findLinkAddress(suite.Assert(), dummyInterface, vip.String())
+	suite.Require().NotNil(existing)
+
+	created := existing.Attributes.CacheInfo.Created
+
+	for range 3 {
+		res, err := suite.State().Get(suite.Ctx(), vipSpec.Metadata())
+		suite.Require().NoError(err)
+
+		suite.Update(res)
+
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	existing = findLinkAddress(suite.Assert(), dummyInterface, vip.String())
+	suite.Require().NotNil(existing)
+	suite.Assert().Equal(created, existing.Attributes.CacheInfo.Created, "address was re-created")
 }
 
 func TestAddressSpecSuite(t *testing.T) {

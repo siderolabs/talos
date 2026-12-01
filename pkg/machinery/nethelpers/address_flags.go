@@ -98,12 +98,16 @@ const (
 //     an address already assigned to the link (and for the temporary IPv6 addresses)
 //   - AddressTentative and AddressOptimistic are set while IPv6 DAD is in progress, and cleared once it completes
 //   - AddressDADFailed is set when IPv6 DAD fails
-//   - AddressDeprecated and AddressStablePrivacy are set by the kernel for the addresses it manages itself (SLAAC)
+//   - AddressStablePrivacy is set by the kernel for the addresses it manages itself (SLAAC)
 //
-// AddressPermanent is kept in the managed set: the kernel derives it from the address lifetime, and Talos always
-// assigns addresses without a lifetime, so the flag is stable for the addresses Talos manages.
+// AddressPermanent and AddressDeprecated are kept in the managed set: the kernel derives them from the address
+// lifetimes, and Talos always assigns addresses with an infinite valid lifetime (so the address is permanent),
+// and the preferred lifetime is either infinite, or zero for the addresses with AddressDeprecated flag set
+// (the kernel never selects a deprecated address as the source address for the outgoing connections).
+// Both flags are stable for the addresses Talos manages.
 const AddressFlagsManaged = AddressFlags(
 	AddressPermanent |
+		AddressDeprecated |
 		AddressNoDAD |
 		AddressHome |
 		AddressManagementTemp |
