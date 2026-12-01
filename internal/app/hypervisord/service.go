@@ -32,17 +32,18 @@ const maxInputChunk = 64 * 1024
 // managed virtual machines.
 type Service struct {
 	machine.UnimplementedHypervisorServiceServer
-	resources   state.State
-	open        func(context.Context, domain.Domain) (io.ReadWriteCloser, error)
-	mu          sync.Mutex
-	attached    map[string]struct{}
-	openVNC     func(context.Context, domain.Domain) (io.ReadWriteCloser, error)
-	vncAttached map[string]struct{}
-	screenshot  func(context.Context, domain.Domain, io.Writer) error
-	domains     func(context.Context) (domain.Client, error)
-	power       state.State
-	powerMu     sync.Mutex
-	logger      *zap.Logger
+	resources       state.State
+	open            func(context.Context, domain.Domain) (io.ReadWriteCloser, error)
+	mu              sync.Mutex
+	attached        map[string]struct{}
+	openVNC         func(context.Context, domain.Domain) (io.ReadWriteCloser, error)
+	vncAttached     map[string]struct{}
+	screenshot      func(context.Context, domain.Domain, io.Writer) error
+	screenshotTurns *screenshotLimiter
+	domains         func(context.Context) (domain.Client, error)
+	power           state.State
+	powerMu         sync.Mutex
+	logger          *zap.Logger
 }
 
 // ServiceOption configures optional hypervisor service capabilities.
@@ -78,11 +79,12 @@ func WithPowerState(power state.State) ServiceOption {
 // and return a console whose Close interrupts concurrent reads and writes.
 func NewService(resources state.State, logger *zap.Logger, open func(context.Context, domain.Domain) (io.ReadWriteCloser, error), options ...ServiceOption) *Service {
 	s := &Service{
-		resources:   resources,
-		open:        open,
-		attached:    make(map[string]struct{}),
-		vncAttached: make(map[string]struct{}),
-		logger:      logger,
+		resources:       resources,
+		open:            open,
+		attached:        make(map[string]struct{}),
+		vncAttached:     make(map[string]struct{}),
+		logger:          logger,
+		screenshotTurns: newScreenshotLimiter(maxConcurrentScreenshots(), maxQueuedScreenshots, screenshotTurnTimeout),
 	}
 
 	for _, option := range options {

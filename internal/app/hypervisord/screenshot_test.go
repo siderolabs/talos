@@ -13,7 +13,6 @@ import (
 	"image/png"
 	"io"
 	"math/rand/v2"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,8 +29,6 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngscale"
 	"github.com/siderolabs/talos/internal/pkg/graphics/png/pngstream"
 	"github.com/siderolabs/talos/internal/pkg/libvirt/domain"
-	"github.com/siderolabs/talos/internal/pkg/pngscale"
-	"github.com/siderolabs/talos/internal/pkg/pngscale/pngstream"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
@@ -248,50 +245,9 @@ func TestScreenshotScaledStopsCapture(t *testing.T) {
 	}
 }
 
-// TestScreenshotScaledConcurrent checks that a slow capture does not delay other scaled screenshots.
-func TestScreenshotScaledConcurrent(t *testing.T) {
-	st := setup(t)
-	createScreenshotVM(t, st)
-
-	native := nativePNG(t)
-	slow, release := make(chan struct{}), make(chan struct{})
-
-	var calls atomic.Int32
-
-	c := client(t, st, nil, hypervisord.WithScreenshotConnector(func(ctx context.Context, _ domain.Domain, w io.Writer) error {
-		if calls.Add(1) == 1 {
-			close(slow)
-
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-
-		_, err := w.Write(native)
-
-		return err
-	}))
-
-	slowDone := make(chan error, 1)
-
-	go func() {
-		_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
-		slowDone <- err
-	}()
-
-	<-slow
-
-	_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
-	require.NoError(t, err)
-
-	close(release)
-	require.NoError(t, <-slowDone)
-}
-
-// TestScreenshotScaledCapturePanic checks that a panic in a capture fails the request, and is logged.
-func TestScreenshotScaledCapturePanic(t *testing.T) {
+// TestScreenshotCapturePanic checks that a panic in a capture fails the request, and is logged, whether or not the
+// screenshot is scaled.
+func TestScreenshotCapturePanic(t *testing.T) {
 	st := setup(t)
 	createScreenshotVM(t, st)
 
@@ -316,13 +272,18 @@ func TestScreenshotScaledCapturePanic(t *testing.T) {
 				}),
 			)
 
-			_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: 100})
-			require.Equal(t, codes.Internal, status.Code(err), "%v", err)
-			require.ErrorContains(t, err, "boom")
+			for _, maxWidth := range []uint32{0, 100} {
+				_, err := screenshotRequest(t, c, &machine.VirtualMachineScreenshotRequest{Name: "vm1", MaxWidth: maxWidth})
+				require.Equal(t, codes.Internal, status.Code(err), "max width %d: %v", maxWidth, err)
+				require.ErrorContains(t, err, "boom")
+			}
 
 			entries := logs.All()
-			require.Len(t, entries, 1)
-			require.NotEmpty(t, entries[0].ContextMap()["stack"], "the panic must be logged with its stack")
+			require.Len(t, entries, 2)
+
+			for _, entry := range entries {
+				require.NotEmpty(t, entry.ContextMap()["stack"], "the panic must be logged with its stack")
+			}
 		})
 	}
 }
@@ -345,7 +306,7 @@ type panickingStream struct {
 
 func (panickingStream) Send(*common.Data) error { panic("send panicked") }
 
-// TestScreenshotScaledPanic checks that a panic while scaling ends the capture, rather than leaving it blocked.
+// TestScreenshotScaledPanic checks that a panic while scaling ends the capture before the request ends.
 func TestScreenshotScaledPanic(t *testing.T) {
 	st := setup(t)
 	createScreenshotVM(t, st)
@@ -361,6 +322,10 @@ func TestScreenshotScaledPanic(t *testing.T) {
 
 	service := hypervisord.NewService(st, zap.NewNop(), nil, hypervisord.WithScreenshotConnector(func(_ context.Context, _ domain.Domain, w io.Writer) error {
 		_, err := w.Write(data)
+
+		// Ending takes a while, as tearing down a libvirt stream does: the request must still wait for it.
+		time.Sleep(50 * time.Millisecond)
+
 		captureErr <- err
 
 		return err
@@ -371,11 +336,12 @@ func TestScreenshotScaledPanic(t *testing.T) {
 			panickingStream{failingStream{ctx: t.Context()}})
 	})
 
+	// The capture has ended by the time the request does, so that its turn is not passed on while it runs.
 	select {
 	case err := <-captureErr:
 		require.ErrorIs(t, err, io.ErrClosedPipe)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the capture is still blocked")
+	default:
+		t.Fatal("the capture is still running")
 	}
 }
 

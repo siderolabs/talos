@@ -50,13 +50,26 @@ func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv g
 
 	ctx := srv.Context()
 
+	// Checked before waiting for a turn, to fail fast, then again once it comes, as the virtual machine may have
+	// changed meanwhile.
+	if _, err := s.attachmentIdentity(ctx, req.GetName(), true); err != nil {
+		return err
+	}
+
+	ctx, endTurn, err := s.screenshotTurns.acquire(ctx, req.GetName())
+	if err != nil {
+		return screenshotError(err)
+	}
+
+	defer endTurn()
+
 	identity, err := s.attachmentIdentity(ctx, req.GetName(), true)
 	if err != nil {
 		return err
 	}
 
 	if req.GetMaxWidth() == 0 && req.GetMaxHeight() == 0 {
-		return screenshotError(s.screenshot(ctx, identity, &chunkSender{srv: srv}))
+		return screenshotError(s.captureScreenshot(ctx, identity, &chunkSender{ctx: ctx, srv: srv}))
 	}
 
 	// Clamped to stay positive as int on 32-bit platforms.
@@ -71,9 +84,14 @@ func (s *Service) scaledScreenshot(
 	ctx context.Context, identity domain.Domain, maxWidth, maxHeight int, srv grpc.ServerStreamingServer[common.Data],
 ) error {
 	r, w := io.Pipe()
-	defer r.Close() //nolint:errcheck // Unblocks the capture if scaling panics; a no-op after CloseWithError.
-
 	captured := make(chan struct{})
+
+	// If scaling panics, the capture is unblocked, and waited for so that the turn ends only once it does.
+	// Both are no-ops on return.
+	defer func() {
+		r.Close() //nolint:errcheck // Never fails.
+		<-captured
+	}()
 
 	var writerErr error
 
@@ -84,7 +102,7 @@ func (s *Service) scaledScreenshot(
 	}()
 
 	// Shrink returns capture errors as they are; if it fails first, the capture fails with its error.
-	out := bufio.NewWriterSize(&chunkSender{srv: srv}, screenshotChunk)
+	out := bufio.NewWriterSize(&chunkSender{ctx: ctx, srv: srv}, screenshotChunk)
 
 	err := pngscale.Shrink(r, out, maxWidth, maxHeight)
 	if err == nil {
@@ -130,6 +148,8 @@ func screenshotError(err error) error {
 		return status.Errorf(codes.ResourceExhausted, "scale virtual machine screenshot: %v", err)
 	case errors.Is(err, pngscale.ErrMalformed):
 		return status.Errorf(codes.Internal, "scale virtual machine screenshot: %v", err)
+	case errors.Is(err, errScreenshotQueueFull):
+		return status.Error(codes.ResourceExhausted, err.Error())
 	case errors.Is(err, errCapturePanic):
 		return status.Error(codes.Internal, err.Error())
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -142,7 +162,9 @@ func screenshotError(err error) error {
 }
 
 // chunkSender sends writes as common.Data messages of at most screenshotChunk bytes, within the gRPC limit.
+// It stops once ctx is done, as a blocked send does not end with it.
 type chunkSender struct {
+	ctx context.Context //nolint:containedctx
 	srv grpc.ServerStreamingServer[common.Data]
 }
 
@@ -152,6 +174,10 @@ func (c *chunkSender) Write(p []byte) (int, error) {
 	n := 0
 
 	for chunk := range slices.Chunk(p, screenshotChunk) {
+		if err := c.ctx.Err(); err != nil {
+			return n, err
+		}
+
 		if err := c.srv.Send(&common.Data{Bytes: bytes.Clone(chunk)}); err != nil {
 			return n, err
 		}
