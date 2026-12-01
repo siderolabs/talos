@@ -87,7 +87,13 @@ func NewFooter(screenKeyToName map[string]string, nodes []string) *Footer {
 			return action, event
 		}
 
-		mx, _ := event.Position()
+		// The capture runs before the TextView's own rect check, and the parent Grid
+		// offers every click to the footer, so ignore clicks outside of it.
+		mx, my := event.Position()
+		if !widget.InRect(mx, my) {
+			return action, event
+		}
+
 		wx, _, _, _ := widget.GetRect()
 		clickX := mx - wx
 

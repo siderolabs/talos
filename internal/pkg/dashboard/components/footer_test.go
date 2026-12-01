@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+
 	"github.com/siderolabs/talos/internal/pkg/dashboard/components"
 )
 
@@ -120,5 +123,47 @@ func TestFooterRenderTruncatesSingleNode(t *testing.T) {
 
 	if !strings.Contains(text, "Monitor") {
 		t.Errorf("expected screen tabs to stay visible: %q", text)
+	}
+}
+
+func TestFooterScreenClickOnlyWithinFooter(t *testing.T) {
+	const footerY = 10
+
+	f := testFooter([]string{"node1"})
+	f.OnNodeSelect("node1")
+	f.SetRect(0, footerY, 80, 1)
+	f.Render(80)
+
+	var clicked []string
+
+	f.ScreenClick = func(screen string) {
+		clicked = append(clicked, screen)
+	}
+
+	text := f.GetText(true)
+
+	before, _, found := strings.Cut(text, "Monitor")
+	if !found {
+		t.Fatalf("expected the Monitor tab in %q", text)
+	}
+
+	monitorX := len([]rune(before))
+
+	click := func(x, y int) {
+		f.MouseHandler()(tview.MouseLeftClick, tcell.NewEventMouse(x, y, tcell.Button1, tcell.ModNone), func(tview.Primitive) {})
+	}
+
+	// Same column as the tab, but above and below the footer row.
+	click(monitorX, footerY-5)
+	click(monitorX, footerY+1)
+
+	if len(clicked) != 0 {
+		t.Fatalf("expected no screen click outside the footer, got %v", clicked)
+	}
+
+	click(monitorX, footerY)
+
+	if len(clicked) != 1 || clicked[0] != "Monitor" {
+		t.Fatalf("expected a click on the Monitor tab, got %v", clicked)
 	}
 }
