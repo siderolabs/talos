@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -41,54 +42,120 @@ func trySyncMount(target string) error {
 	return nil
 }
 
-func unmountLoop(ctx context.Context, printer func(string, ...any), target string, flags int, timeout time.Duration, extraMessage string) (bool, error) {
+// Unmount timeouts, variables to be overridden in tests.
+var (
+	// unmountTimeout bounds the regular unmount attempt, including the filesystem sync.
+	unmountTimeout = 90 * time.Second
+	// unmountForceTimeout bounds the unmount attempt with the force flag.
+	unmountForceTimeout = 10 * time.Second
+)
+
+// unmountLoop runs a single unmount attempt in the background, waiting for it for up to timeout.
+//
+// If sync is set, the filesystem is synced before unmounting. The sync blocks for as long as the
+// backing storage doesn't respond (e.g. an unreachable NFS server or a wedged block device), so it
+// runs under the same timeout as the unmount.
+//
+// It returns false if the attempt timed out. A syscall stuck in the kernel can't be interrupted, so
+// the attempt is abandoned: if it is still syncing, it skips the unmount once the sync returns, as
+// by then the caller has moved on (and might have detached the target).
+//
+//nolint:gocyclo
+func unmountLoop(ctx context.Context, printer func(string, ...any), target string, flags int, sync bool, timeout time.Duration, extraMessage string) (bool, error) {
+	var abandoned atomic.Bool
+
+	syncCh := make(chan error, 1)
 	errCh := make(chan error, 1)
 
-	// we need to try to sync fs before
-	if err := trySyncMount(target); err != nil {
-		printer("sync failed: %s", err)
-	}
-
 	go func() {
+		if sync {
+			syncCh <- trySyncMount(target)
+		}
+
+		if abandoned.Load() {
+			return
+		}
+
 		errCh <- unix.Unmount(target, flags)
 	}()
 
+	defer abandoned.Store(true)
+
+	syncing := sync
 	start := time.Now()
 
 	progressTicker := time.NewTicker(timeout / 5)
 	defer progressTicker.Stop()
 
-unmountLoop:
 	for {
 		select {
 		case <-ctx.Done():
 			return true, ctx.Err()
+		case err := <-syncCh:
+			syncing = false
+
+			if err != nil {
+				printer("sync failed: %s", err)
+			}
 		case err := <-errCh:
 			return true, err
 		case <-progressTicker.C:
 			timeLeft := timeout - time.Since(start)
 
 			if timeLeft <= 0 {
-				break unmountLoop
+				return false, nil
 			}
 
-			printer("unmounting %s%s is taking longer than expected, still waiting for %s", target, extraMessage, timeLeft)
+			if syncing {
+				printer("syncing %s before unmounting is taking longer than expected, still waiting for %s", target, timeLeft)
+			} else {
+				printer("unmounting %s%s is taking longer than expected, still waiting for %s", target, extraMessage, timeLeft)
+			}
 		}
 	}
-
-	return false, nil
 }
 
-// SafeUnmount unmounts the target path, first without force, then with force if the first attempt fails.
+// unmountWithForce unmounts target, retrying with the force flag if the regular unmount doesn't complete in time.
 //
-// It makes sure that unmounting has a finite operation timeout.
+// hung reports whether the regular unmount timed out, i.e. the filesystem doesn't respond. It is false
+// if the context is canceled during the forced attempt, so that the caller doesn't detach the target.
+func unmountWithForce(ctx context.Context, printer func(string, ...any), target string) (hung bool, err error) {
+	ok, err := unmountLoop(ctx, printer, target, 0, true, unmountTimeout, "")
+	if ok {
+		// the unmount syscall completed within the timeout: a hung unmount is the only case
+		// the force flag can help with, otherwise the result (success or e.g. EBUSY) is final.
+		return false, err
+	}
+
+	// The sync is skipped: it is likely what hangs, and an unmount with the force flag aborts
+	// the pending requests of a network filesystem (e.g. NFS), which unblocks it.
+	printer("unmounting %s with force", target)
+
+	ok, err = unmountLoop(ctx, printer, target, unix.MNT_FORCE, false, unmountForceTimeout, " with force flag")
+
+	switch {
+	case !ok:
+		return true, fmt.Errorf("unmounting %s with force flag timed out", target)
+	case err != nil && ctx.Err() != nil:
+		// the caller is aborting the operation: report the cancellation, the mount shouldn't be detached
+		return false, err
+	default:
+		// any error (including EINVAL if the hung unmount has already removed the target from the mount tree)
+		// is left for the caller to handle by detaching the target
+		return true, err
+	}
+}
+
+// SafeUnmount unmounts the target path, making sure that unmounting has a finite operation timeout.
+//
+// The filesystem is synced and unmounted first. If that doesn't complete in time (the filesystem
+// doesn't respond, e.g. an unreachable NFS server or a wedged block device), it is unmounted with
+// the force flag, and if that fails as well, it is detached with MNT_DETACH: it leaves the
+// mount tree immediately (so that the parent mount can be unmounted), and the kernel tears it
+// down once the hung operations complete, if ever.
+//
 // If recursive is true, it will first unmount all child mounts under target.
 func SafeUnmount(ctx context.Context, printer func(string, ...any), target string, recursive bool) error {
-	const (
-		unmountTimeout      = 90 * time.Second
-		unmountForceTimeout = 10 * time.Second
-	)
-
 	if printer == nil {
 		printer = discard
 	}
@@ -101,33 +168,53 @@ func SafeUnmount(ctx context.Context, printer func(string, ...any), target strin
 			for _, submount := range submounts {
 				printer("recursively unmounting submount %s", submount)
 
-				if err := safeUnmountSingle(ctx, printer, submount, unmountTimeout); err != nil {
+				if err := safeUnmountSingle(ctx, printer, submount); err != nil {
 					printer("failed to unmount submount %s: %v", submount, err)
 				}
 			}
 		}
 	}
 
-	ok, err := unmountLoop(ctx, printer, target, 0, unmountTimeout, "")
+	hung, err := unmountWithForce(ctx, printer, target)
 
-	if ok {
+	switch {
+	case err == nil:
+		return nil
+	case hung:
+		printer("failed to unmount %s: %v", target, err)
+
+		return lazyDetach(printer, target)
+	default:
 		return err
 	}
-
-	printer("unmounting %s with force", target)
-
-	ok, err = unmountLoop(ctx, printer, target, unix.MNT_FORCE, unmountForceTimeout, " with force flag")
-
-	if ok {
-		return err
-	}
-
-	return fmt.Errorf("unmounting %s with force flag timed out", target)
 }
 
-func safeUnmountSingle(ctx context.Context, printer func(string, ...any), target string, timeout time.Duration) error {
-	ok, err := unmountLoop(ctx, printer, target, 0, timeout, "")
-	if ok {
+// safeUnmountSingle unmounts a single submount that keeps a parent mount busy.
+//
+// It detaches the submount with MNT_DETACH if the unmount hangs: detaching the submount from the tree
+// is enough to let the parent be unmounted, and the kernel reaps it once it's no longer in use.
+// Otherwise it reports the unmount result for the caller to log.
+func safeUnmountSingle(ctx context.Context, printer func(string, ...any), target string) error {
+	hung, err := unmountWithForce(ctx, printer, target)
+
+	switch {
+	case err == nil, errors.Is(err, unix.EINVAL):
+		// unmounted, or already unmounted
+		return nil
+	case hung:
+		printer("failed to unmount %s: %v", target, err)
+
+		return lazyDetach(printer, target)
+	default:
+		return err
+	}
+}
+
+// lazyDetach detaches target with MNT_DETACH, ignoring an EINVAL (not mounted).
+func lazyDetach(printer func(string, ...any), target string) error {
+	printer("lazily detaching %s", target)
+
+	if err := unix.Unmount(target, unix.MNT_DETACH); err != nil && !errors.Is(err, unix.EINVAL) {
 		return err
 	}
 
