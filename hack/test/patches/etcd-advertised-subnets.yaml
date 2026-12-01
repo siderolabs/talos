@@ -1,0 +1,5 @@
+apiVersion: v1alpha1
+kind: EtcdMemberConfig
+# the subnet covers the virtual IP as well, which should be ignored by etcd (both advertised and listen addresses)
+advertisedSubnets:
+  - 172.20.1.0/24

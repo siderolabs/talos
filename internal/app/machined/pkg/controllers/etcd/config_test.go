@@ -142,6 +142,7 @@ func (suite *ConfigSuite) TestReconcile() {
 				AdvertiseValidSubnets:   nil,
 				AdvertiseExcludeSubnets: []string{"10.0.0.4"},
 				ListenValidSubnets:      nil,
+				ListenExcludeSubnets:    []string{"10.0.0.4"},
 			},
 		},
 		{
@@ -161,6 +162,7 @@ func (suite *ConfigSuite) TestReconcile() {
 				AdvertiseValidSubnets:   nil,
 				AdvertiseExcludeSubnets: []string{"10.0.0.4"},
 				ListenValidSubnets:      nil,
+				ListenExcludeSubnets:    []string{"10.0.0.4"},
 			},
 		},
 		{
@@ -183,6 +185,7 @@ func (suite *ConfigSuite) TestReconcile() {
 				AdvertiseValidSubnets:   []string{"10.0.0.0/8", "192.168.0.0/24"},
 				AdvertiseExcludeSubnets: []string{"10.0.0.4"},
 				ListenValidSubnets:      []string{"10.0.0.0/8", "192.168.0.0/24"},
+				ListenExcludeSubnets:    []string{"10.0.0.4"},
 			},
 		},
 		{
@@ -203,6 +206,7 @@ func (suite *ConfigSuite) TestReconcile() {
 				AdvertiseValidSubnets:   []string{"10.0.0.0/8", "192.168.0.0/24"},
 				AdvertiseExcludeSubnets: []string{"10.0.0.4"},
 				ListenValidSubnets:      []string{"10.0.0.0/8", "192.168.0.0/24"},
+				ListenExcludeSubnets:    []string{"10.0.0.4"},
 			},
 		},
 	} {

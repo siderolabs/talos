@@ -597,6 +597,7 @@ spec:
             withKubespan: "true"
             withConfigPatch: "@hack/test/patches/image-verification.yaml"
             withConfigPatchWorker: "@hack/test/patches/ephemeral-nvme.yaml:@hack/test/patches/dm-raid-module.yaml"
+            withConfigPatchControlPlane: "@hack/test/patches/etcd-advertised-subnets.yaml"
             qemuExtraDisks: "4"
             qemuExtraDisksDrivers: "virtiofs,ide,nvme"
             qemuExtraDisksTags: "disk0"

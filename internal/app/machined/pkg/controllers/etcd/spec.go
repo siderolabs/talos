@@ -186,7 +186,8 @@ func (ctrl *SpecController) Run(ctx context.Context, r controller.Runtime, _ *za
 			}
 		}
 
-		if len(listenCIDRs) > 0 {
+		// the excluded subnets alone don't change the default of listening on all addresses
+		if len(etcdConfig.TypedSpec().ListenValidSubnets) > 0 {
 			listenPeerIPs, err = net.FilterIPs(routedAddrs, listenCIDRs)
 			if err != nil {
 				return fmt.Errorf("error filtering IPs: %w", err)
