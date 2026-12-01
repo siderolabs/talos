@@ -155,10 +155,15 @@ func (ctrl *SpecController) Run(ctx context.Context, r controller.Runtime, _ *za
 			xslices.Map(etcdConfig.TypedSpec().AdvertiseExcludeSubnets, func(cidr string) string { return "!" + cidr }),
 		)
 
-		listenCIDRs := slices.Concat(
-			etcdConfig.TypedSpec().ListenValidSubnets,
-			xslices.Map(etcdConfig.TypedSpec().ListenExcludeSubnets, func(cidr string) string { return "!" + cidr }),
-		)
+		var listenCIDRs []string
+
+		// exclusions only apply to explicitly configured listen subnets
+		if len(etcdConfig.TypedSpec().ListenValidSubnets) > 0 {
+			listenCIDRs = slices.Concat(
+				etcdConfig.TypedSpec().ListenValidSubnets,
+				xslices.Map(etcdConfig.TypedSpec().ListenExcludeSubnets, func(cidr string) string { return "!" + cidr }),
+			)
+		}
 
 		defaultListenAddress := netip.IPv4Unspecified()
 		loopbackAddress := netip.AddrFrom4([4]byte{127, 0, 0, 1})

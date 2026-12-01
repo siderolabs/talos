@@ -201,6 +201,63 @@ func (suite *SpecSuite) TestReconcile() {
 				},
 			},
 		},
+		{
+			name: "advertised with vip",
+			cfg: etcd.ConfigSpec{
+				Image: "foo/bar:v1.0.0",
+				AdvertiseValidSubnets: []string{
+					"192.168.0.0/16",
+				},
+				AdvertiseExcludeSubnets: []string{
+					"192.168.1.50",
+				},
+				ListenValidSubnets: []string{
+					"192.168.0.0/16",
+				},
+				ListenExcludeSubnets: []string{
+					"192.168.1.50",
+				},
+			},
+			expected: etcd.SpecSpec{
+				Name:  "worker1",
+				Image: "foo/bar:v1.0.0",
+				AdvertisedAddresses: []netip.Addr{
+					netip.MustParseAddr("192.168.1.1"),
+				},
+				ListenPeerAddresses: []netip.Addr{
+					netip.MustParseAddr("192.168.1.1"),
+				},
+				ListenClientAddresses: []netip.Addr{
+					netip.MustParseAddr("127.0.0.1"),
+					netip.MustParseAddr("192.168.1.1"),
+				},
+			},
+		},
+		{
+			name: "defaults with vip",
+			cfg: etcd.ConfigSpec{
+				Image: "foo/bar:v1.0.0",
+				AdvertiseExcludeSubnets: []string{
+					"10.0.0.5",
+				},
+				ListenExcludeSubnets: []string{
+					"10.0.0.5",
+				},
+			},
+			expected: etcd.SpecSpec{
+				Name:  "worker1",
+				Image: "foo/bar:v1.0.0",
+				AdvertisedAddresses: []netip.Addr{
+					netip.MustParseAddr("192.168.1.1"),
+				},
+				ListenPeerAddresses: []netip.Addr{
+					netip.IPv4Unspecified(),
+				},
+				ListenClientAddresses: []netip.Addr{
+					netip.IPv4Unspecified(),
+				},
+			},
+		},
 	} {
 		suite.Run(tt.name, func() {
 			etcdConfig := etcd.NewConfig(etcd.NamespaceName, etcd.ConfigID)

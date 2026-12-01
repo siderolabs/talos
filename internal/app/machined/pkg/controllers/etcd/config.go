@@ -6,6 +6,7 @@ package etcd
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/controller/generic/transform"
@@ -51,26 +52,29 @@ func NewConfigController() *ConfigController {
 				memberConfig := machineConfig.Config().EtcdMemberConfig()
 
 				cfg.TypedSpec().AdvertiseValidSubnets = memberConfig.AdvertisedSubnets()
-				cfg.TypedSpec().AdvertiseExcludeSubnets = nil
 				cfg.TypedSpec().ListenValidSubnets = memberConfig.ListenSubnets()
-				cfg.TypedSpec().ListenExcludeSubnets = nil
 
-				// filter out any virtual IPs, they can't be node IPs either
+				// filter out any virtual IPs, they can't be node IPs either, and listening on them restarts etcd on every VIP move
+				var vips []string
+
 				for _, device := range machineConfig.Config().Machine().Network().Devices() {
 					if device.VIPConfig() != nil {
-						cfg.TypedSpec().AdvertiseExcludeSubnets = append(cfg.TypedSpec().AdvertiseExcludeSubnets, device.VIPConfig().IP())
+						vips = append(vips, device.VIPConfig().IP())
 					}
 
 					for _, vlan := range device.Vlans() {
 						if vlan.VIPConfig() != nil {
-							cfg.TypedSpec().AdvertiseExcludeSubnets = append(cfg.TypedSpec().AdvertiseExcludeSubnets, vlan.VIPConfig().IP())
+							vips = append(vips, vlan.VIPConfig().IP())
 						}
 					}
 				}
 
 				for _, doc := range machineConfig.Config().NetworkVirtualIPConfigs() {
-					cfg.TypedSpec().AdvertiseExcludeSubnets = append(cfg.TypedSpec().AdvertiseExcludeSubnets, doc.VIP().String())
+					vips = append(vips, doc.VIP().String())
 				}
+
+				cfg.TypedSpec().AdvertiseExcludeSubnets = vips
+				cfg.TypedSpec().ListenExcludeSubnets = slices.Clone(vips)
 
 				cfg.TypedSpec().Image = memberConfig.Image()
 
