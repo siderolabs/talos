@@ -43,7 +43,11 @@ func Load(r runtime.Runtime, kernel *os.File, initrdFD int, cmdline string) erro
 		}()
 	}
 
-	if err := unix.KexecFileLoad(kernelFD, initrdFD, cmdline, 0); err != nil {
+	// KEXEC_FILE_NO_CMA: the kernel otherwise tries to place each segment in the default CMA area first,
+	// ignoring the segment placement constraints. On arm64 the initrd must be placed above the kernel,
+	// so if the CMA area is high in memory (set by the device tree), a big initrd might not fit anywhere
+	// above it, and kexec_file_load fails with EADDRNOTAVAIL although there is enough free memory below.
+	if err := unix.KexecFileLoad(kernelFD, initrdFD, cmdline, unix.KEXEC_FILE_NO_CMA); err != nil {
 		if reason := loadSkipReason(err); reason != "" {
 			log.Print(reason)
 
