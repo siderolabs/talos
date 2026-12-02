@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/go-kubernetes/kubernetes/nodedrain"
 	"k8s.io/client-go/kubernetes"
 
@@ -40,6 +41,10 @@ type Options struct {
 // GetKubernetesNodeName resolves the Kubernetes node name from a Talos node
 // by reading the Nodename COSI resource.
 //
+// An empty name is returned if the node is not registered in Kubernetes: either
+// Kubernetes is not configured on the node (no Nodename resource), or the node
+// is configured to skip node registration.
+//
 // The context must target a single node (via client.WithNode) because COSI
 // State/Get does not support one-to-many proxying.
 func GetKubernetesNodeName(ctx context.Context, c *client.Client) (string, error) {
@@ -49,7 +54,15 @@ func GetKubernetesNodeName(ctx context.Context, c *client.Client) (string, error
 		k8s.NodenameID,
 	)
 	if err != nil {
+		if state.IsNotFoundError(err) {
+			return "", nil
+		}
+
 		return "", fmt.Errorf("error getting Kubernetes node name from Talos API: %w", err)
+	}
+
+	if nodenameRes.TypedSpec().SkipNodeRegistration {
+		return "", nil
 	}
 
 	return nodenameRes.TypedSpec().Nodename, nil

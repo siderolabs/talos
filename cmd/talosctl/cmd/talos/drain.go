@@ -7,6 +7,7 @@ package talos
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -29,8 +30,20 @@ type nodeUpdate struct {
 // drainNodes runs Phase 1: resolves the Kubernetes node name for each Talos node
 // and performs cordon + drain on all of them in parallel.
 //
+// Nodes which don't run Kubernetes (or don't register with it) are skipped. If no node
+// needs draining, the Kubernetes client is not created at all.
+//
 // It returns a map of talosIP -> k8sNodeName for use in the uncordon phase.
 func drainNodes(ctx context.Context, clientFactory *global.ClientFactory, k8sEndpoint string, drainTimeout time.Duration, rep *reporter.Reporter) (map[string]string, error) {
+	k8sNames, err := resolveKubernetesNodeNames(ctx, clientFactory, rep)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(k8sNames) == 0 {
+		return k8sNames, nil
+	}
+
 	// For kubeconfig - build a random endpoint client (to go to the controlplane).
 	c, err := clientFactory.BuildRandomEndpointClient(ctx)
 	if err != nil {
@@ -45,11 +58,6 @@ func drainNodes(ctx context.Context, clientFactory *global.ClientFactory, k8sEnd
 
 	// Channel for per-node progress updates -> single aggregator goroutine.
 	updateCh := make(chan nodeUpdate)
-
-	// k8sNames collects Talos IP -> K8s node name mappings produced by each goroutine.
-	k8sNames := make(map[string]string, len(clientFactory.Nodes()))
-
-	var mapMux sync.Mutex // protects k8sNames map during writes
 
 	var eg errgroup.Group
 
@@ -69,22 +77,8 @@ func drainNodes(ctx context.Context, clientFactory *global.ClientFactory, k8sEnd
 	}()
 
 	// Launch a goroutine per node.
-	for _, node := range clientFactory.Nodes() {
+	for _, k8sNodeName := range k8sNames {
 		eg.Go(func() error {
-			ctx, c, err := clientFactory.BuildClient(ctx, node)
-			if err != nil {
-				return fmt.Errorf("error building client for node %s: %w", node, err)
-			}
-
-			k8sNodeName, resolveErr := nodedrain.GetKubernetesNodeName(ctx, c)
-			if resolveErr != nil {
-				return fmt.Errorf("error resolving Kubernetes node name for %s: %w", node, resolveErr)
-			}
-
-			mapMux.Lock()
-			k8sNames[node] = k8sNodeName
-			mapMux.Unlock()
-
 			// reportFn sends progress through the channel to the aggregator.
 			reportFn := func(upd reporter.Update) {
 				updateCh <- nodeUpdate{node: k8sNodeName, update: upd}
@@ -109,6 +103,61 @@ func drainNodes(ctx context.Context, clientFactory *global.ClientFactory, k8sEnd
 	return k8sNames, nil
 }
 
+// resolveKubernetesNodeNames resolves the Kubernetes node name for each Talos node in parallel.
+//
+// Nodes which are not registered in Kubernetes are reported and left out of the result.
+func resolveKubernetesNodeNames(ctx context.Context, clientFactory *global.ClientFactory, rep *reporter.Reporter) (map[string]string, error) {
+	var (
+		mu       sync.Mutex
+		k8sNames = make(map[string]string, len(clientFactory.Nodes()))
+		skipped  []string
+		eg       errgroup.Group
+	)
+
+	for _, node := range clientFactory.Nodes() {
+		eg.Go(func() error {
+			ctx, c, err := clientFactory.BuildClient(ctx, node)
+			if err != nil {
+				return fmt.Errorf("error building client for node %s: %w", node, err)
+			}
+
+			k8sNodeName, err := nodedrain.GetKubernetesNodeName(ctx, c)
+			if err != nil {
+				return fmt.Errorf("error resolving Kubernetes node name for %s: %w", node, err)
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			if k8sNodeName != "" {
+				k8sNames[node] = k8sNodeName
+			} else {
+				skipped = append(skipped, node)
+			}
+
+			return nil
+		})
+	}
+
+	if err := eg.Wait(); err != nil {
+		return nil, err
+	}
+
+	if len(skipped) > 0 {
+		slices.Sort(skipped)
+
+		var w drainpkg.ProgressWriter
+
+		for _, node := range skipped {
+			w.UpdateNode(node, fmt.Sprintf("%s: node is not registered in Kubernetes, skipping drain", node), reporter.StatusSucceeded)
+		}
+
+		w.PrintProgress(rep)
+	}
+
+	return k8sNames, nil
+}
+
 // uncordonNodes runs Phase 3: waits for each Kubernetes node to become Ready,
 // then uncordons all of them in parallel.
 //
@@ -116,6 +165,11 @@ func drainNodes(ctx context.Context, clientFactory *global.ClientFactory, k8sEnd
 func uncordonNodes(
 	ctx context.Context, clientFactory *global.ClientFactory, k8sEndpoint string, nodeNames map[string]string, timeout time.Duration, rep *reporter.Reporter,
 ) error {
+	// Nothing was drained (e.g. Kubernetes is not configured on any of the nodes).
+	if len(nodeNames) == 0 {
+		return nil
+	}
+
 	// For kubeconfig - build a random endpoint client (to go to the controlplane).
 	c, err := clientFactory.BuildRandomEndpointClient(ctx)
 	if err != nil {
