@@ -1345,7 +1345,7 @@ ARG TESTPKGS
 ARG UNITTEST_PARALLELISM
 ENV PLATFORM=container
 ENV GOFIPS140=latest
-ENV GODEBUG=fips140=only,tlsmlkem=0
+ENV GODEBUG=fips140=only
 ARG GO_LDFLAGS
 RUN --security=insecure --mount=type=cache,id=testspace,target=/tmp --mount=type=cache,target=/.cache,id=talos/.cache go test \
     -ldflags "${GO_LDFLAGS}" \
