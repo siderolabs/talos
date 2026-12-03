@@ -27,6 +27,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configpatcher"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	clustercfg "github.com/siderolabs/talos/pkg/machinery/config/types/cluster"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/siderolink"
@@ -522,6 +523,10 @@ func (m *Maker[T]) initGenOps() error {
 
 	if m.Ops.SkipUnattendedInstallConfig {
 		genOptions = append(genOptions, generate.WithSkipUnattendedInstallConfig(true))
+	}
+
+	if m.Ops.WithPQC {
+		genOptions = append(genOptions, generate.WithSecretsBundleOptions(secrets.WithPQC(secrets.PQCSupportedPKIs()...)))
 	}
 
 	m.GenOps = genOptions

@@ -31,6 +31,7 @@ var (
 	networkMTUFlagName        = "mtu"
 	networkCIDRFlagName       = "cidr"
 	talosVersionFlagName      = "talos-version"
+	withPQCFlagName           = "with-pqc"
 
 	// Flags that have been renamed in the user-facing commands.
 	controlPlaneCpusFlagName        = "cpus-controlplanes"
@@ -61,6 +62,7 @@ func getCommonUserFacingFlags(pointer *clusterops.Common) *pflag.FlagSet {
 	addWorkersCpusFlag(common, &pointer.WorkerResources.CPU, workersCpusFlagName)
 	addControlPlaneMemoryFlag(common, &pointer.ControlplaneResources.Memory, controlPlaneMemoryFlagName)
 	addWorkersMemoryFlag(common, &pointer.WorkerResources.Memory, workersMemoryFlagName)
+	addWithPQCFlag(common, &pointer.WithPQC)
 
 	// The following flags are used in tests and development
 	addNetworkMTUFlag(common, &pointer.NetworkMTU)
@@ -133,6 +135,10 @@ func addNetworkMTUFlag(flagset *pflag.FlagSet, bind *int) {
 	flagset.IntVar(bind, networkMTUFlagName, *bind, "MTU of the cluster network")
 }
 
+func addWithPQCFlag(flagset *pflag.FlagSet, bind *bool) {
+	flagset.BoolVar(bind, withPQCFlagName, *bind, "generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)")
+}
+
 func addTalosVersionFlag(flagset *pflag.FlagSet, bind *string, description string) {
 	flagset.StringVar(bind, talosVersionFlagName, *bind, description)
 }
@@ -162,4 +168,6 @@ func addOmniJoinTokenFlag(cmd *cobra.Command, bindAPIEndpoint *string, cfgPatchA
 	cmd.MarkFlagsMutuallyExclusive(omniAPIEndpointFlagName, cfgPatchAllFlagName)
 	cmd.MarkFlagsMutuallyExclusive(omniAPIEndpointFlagName, cfgPatchWorkersFlagName)
 	cmd.MarkFlagsMutuallyExclusive(omniAPIEndpointFlagName, cfgPatchCPsFlagName)
+	// the machine configuration (and the secrets) comes from Omni, so the flag would be ignored
+	cmd.MarkFlagsMutuallyExclusive(omniAPIEndpointFlagName, withPQCFlagName)
 }

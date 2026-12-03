@@ -8,11 +8,14 @@ package api
 
 import (
 	"context"
+	stdx509 "crypto/x509"
+	"encoding/base64"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/siderolabs/crypto/x509"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -79,10 +82,14 @@ func (suite *RotateCASuite) TestTalos() {
 	osRoot, err := safe.StateGetByID[*secretsres.OSRoot](client.WithNode(suite.ctx, nodeInternalIP), suite.Client.State(), secretsres.OSRootID)
 	suite.Require().NoError(err)
 
-	suite.T().Logf("rotating current CA -> new CA")
-
-	newBundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), config.TalosVersionCurrent)
+	currentCA, err := osRoot.TypedSpec().IssuingCA.GetCert()
 	suite.Require().NoError(err)
+
+	// steer the new CA to the opposite of the current one: a classic CA is rotated to a post-quantum one, and vice versa,
+	// the second rotation brings the original CA (and its key type) back
+	newPQC := !secrets.IsPQC(currentCA)
+
+	suite.T().Logf("rotating current CA -> new CA (post-quantum %v -> %v)", !newPQC, newPQC)
 
 	options := talos.Options{
 		CurrentClient: suite.Client,
@@ -91,7 +98,7 @@ func (suite *RotateCASuite) TestTalos() {
 		ContextName: suite.Talosconfig.Context,
 		Endpoints:   suite.Client.GetEndpoints(),
 
-		NewTalosCA: newBundle.Certs.OS,
+		PQC: &newPQC,
 
 		EncoderOption: encoder.WithComments(encoder.CommentsAll),
 
@@ -102,6 +109,20 @@ func (suite *RotateCASuite) TestTalos() {
 
 	newTalosconfig, err := talos.Rotate(rotationCtx, options)
 	suite.Require().NoError(err)
+
+	newCABytes, err := base64.StdEncoding.DecodeString(newTalosconfig.Contexts[newTalosconfig.Context].CA)
+	suite.Require().NoError(err)
+
+	newCA, err := (&x509.PEMEncodedCertificate{Crt: newCABytes}).GetCert()
+	suite.Require().NoError(err)
+
+	suite.Assert().Equal(newPQC, secrets.IsPQC(newCA), "rotation should change the Talos CA key type")
+
+	if !newPQC {
+		suite.Assert().Equal(stdx509.Ed25519, newCA.PublicKeyAlgorithm)
+	}
+
+	suite.Assert().NotEqual(currentCA.Raw, newCA.Raw)
 
 	newClient, err := client.New(rotationCtx, client.WithConfig(newTalosconfig))
 	suite.Require().NoError(err)

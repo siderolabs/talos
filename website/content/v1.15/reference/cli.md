@@ -228,6 +228,7 @@ talosctl cluster create dev [flags]
       --with-network-packet-loss float                specify percent of packet loss on the bridge interface. e.g. 50% = 0.50 (default: 0.0)
       --with-network-packet-reorder float             specify percent of reordered packets on the bridge interface. e.g. 50% = 0.50 (default: 0.0)
       --with-nfs[=true|false]                         run an embedded userspace NFS server and mount NFSv3 and NFSv4 test volumes
+      --with-pqc[=true|false]                         generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --with-siderolink true                          enables the use of siderolink agent as configuration apply mechanism. true or `wireguard` enables the agent, `tunnel` enables the agent with grpc tunneling (default none)
       --with-static-endpoints[=true|false]            generate a StaticEndpointsConfig document listing the IPs of all controlplane nodes and apply it to all nodes
       --with-tpm1_2[=true|false]                      enable TPM 1.2 emulation support using swtpm
@@ -275,6 +276,7 @@ talosctl cluster create docker [flags]
       --mount mount                              attach a mount to the container (docker --mount syntax)
       --subnet string                            Docker network subnet CIDR (default "10.5.0.0/24")
       --talosconfig-destination string           The location to save the generated Talos configuration file to. Defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order.
+      --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --workers int                              the number of workers to create (default 1)
 ```
 
@@ -335,6 +337,7 @@ talosctl cluster create qemu [flags]
       --schematic-id string                      Image Factory schematic id (defaults to an empty schematic)
       --talos-version string                     the desired talos version (default "latest")
       --talosconfig-destination string           The location to save the generated Talos configuration file to. Defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order.
+      --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --workers int                              the number of workers to create (default 1)
 ```
 
@@ -1868,6 +1871,7 @@ talosctl gen config <cluster name> <cluster endpoint> [flags]
       --with-docs[=true|false]                   renders all machine configs adding the documentation for each field (default true)
       --with-examples[=true|false]               renders all machine configs with the commented examples (default true)
       --with-kubespan[=true|false]               enable KubeSpan feature
+      --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --with-secrets string                      use a secrets file generated using 'gen secrets'
 ```
 
@@ -1898,6 +1902,7 @@ talosctl gen secrets [flags]
   -t, --kubernetes-bootstrap-token string   use the provided bootstrap token as input
   -o, --output-file string                  path of the output file, or "-" for stdout (default "secrets.yaml")
       --talos-version string                the desired Talos version to generate secrets bundle for (backwards compatibility, e.g. v0.8)
+      --with-pqc[=true|false]               generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
 ```
 
 ### Options inherited from parent commands
@@ -3038,6 +3043,7 @@ talosctl machineconfig gen <cluster name> <cluster endpoint> [flags]
       --with-docs[=true|false]                   renders all machine configs adding the documentation for each field (default true)
       --with-examples[=true|false]               renders all machine configs with the commented examples (default true)
       --with-kubespan[=true|false]               enable KubeSpan feature
+      --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --with-secrets string                      use a secrets file generated using 'gen secrets'
 ```
 
@@ -3562,6 +3568,9 @@ Rotate cluster CAs (Talos and Kubernetes APIs).
 The command can rotate both Talos and Kubernetes root CAs (for the API).
 By default both CAs are rotated, but you can choose to rotate just one or another.
 The command starts by generating new CAs, and gracefully applying it to the cluster.
+The new Talos CA keeps the key type of the current one (e.g. a post-quantum ML-DSA CA stays ML-DSA).
+Use --with-pqc to rotate the Talos CA to a post-quantum ML-DSA one (requires Talos 1.15+ on every node),
+or --with-pqc=false to rotate a post-quantum Talos CA back to an Ed25519 one.
 
 For Kubernetes, the command only rotates the API server issuing CA, and other Kubernetes
 PKI can be rotated by applying machine config changes to the controlplane nodes.
@@ -3589,6 +3598,7 @@ talosctl rotate-ca [flags]
       --talosconfig string            the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
       --with-docs[=true|false]        patch all machine configs adding the documentation for each field (default true)
       --with-examples[=true|false]    patch all machine configs with the commented examples (default true)
+      --with-pqc[=true|false]         rotate the Talos API CA to a post-quantum (ML-DSA) one, or with --with-pqc=false rotate a post-quantum CA back to Ed25519 (by default the key type of the current CA is kept)
       --worker-nodes strings          specify IPs of worker nodes
 ```
 

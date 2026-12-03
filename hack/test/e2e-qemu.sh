@@ -237,6 +237,14 @@ case "${WITH_IPMI:-false}" in
     ;;
 esac
 
+case "${WITH_PQC:-false}" in
+  false)
+    ;;
+  *)
+    QEMU_FLAGS+=("--with-pqc")
+    ;;
+esac
+
 case "${WITH_SIDEROLINK_AGENT:-false}" in
   false)
     ;;

@@ -8,9 +8,11 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"time"
 
+	"github.com/siderolabs/crypto/x509"
 	"github.com/siderolabs/go-retry/retry"
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
@@ -22,6 +24,7 @@ import (
 	"github.com/siderolabs/talos/internal/integration/base"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/client/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -118,17 +121,25 @@ func (suite *ServiceAccountSuite) TestValid() {
 
 	node := suite.RandomDiscoveredNodeInternalIP()
 
-	_, err = suite.createTestJob("kube-system", name, name, node)
-	suite.Assert().NoError(err)
+	if suite.isPQC(conf) {
+		// the talosctl image used in the test job is an old release without ML-DSA support,
+		// so verify the generated credentials directly, without going through the Talos API Kubernetes service
+		suite.T().Log("Talos CA is post-quantum, skipping the test job and verifying the service account credentials directly")
 
-	defer func() {
-		suite.DeleteResource(suite.ctx, jobGVR, "kube-system", name) //nolint:errcheck
+		suite.assertCredentials(conf, node)
+	} else {
+		_, err = suite.createTestJob("kube-system", name, name, node)
+		suite.Assert().NoError(err)
 
-		suite.Assert().NoError(suite.EnsureResourceIsDeleted(suite.ctx, 30*time.Second, jobGVR, "kube-system", name)) //nolint:errcheck
-	}()
+		defer func() {
+			suite.DeleteResource(suite.ctx, jobGVR, "kube-system", name) //nolint:errcheck
 
-	err = suite.waitForJobReady(2*time.Minute, "kube-system", name)
-	suite.Assert().NoError(err)
+			suite.Assert().NoError(suite.EnsureResourceIsDeleted(suite.ctx, 30*time.Second, jobGVR, "kube-system", name)) //nolint:errcheck
+		}()
+
+		err = suite.waitForJobReady(2*time.Minute, "kube-system", name)
+		suite.Assert().NoError(err)
+	}
 
 	err = suite.DeleteResource(suite.ctx, serviceAccountGVR, "kube-system", name)
 	suite.Require().NoError(err)
@@ -231,6 +242,33 @@ func (suite *ServiceAccountSuite) waitForSecret(ns, name string) (*corev1.Secret
 	}
 
 	return secret, nil
+}
+
+// isPQC returns true if the talosconfig is issued by a post-quantum (ML-DSA) Talos CA.
+func (suite *ServiceAccountSuite) isPQC(conf *config.Config) bool {
+	caBytes, err := base64.StdEncoding.DecodeString(conf.Contexts[conf.Context].CA)
+	suite.Require().NoError(err)
+
+	ca, err := (&x509.PEMEncodedCertificate{Crt: caBytes}).GetCert()
+	suite.Require().NoError(err)
+
+	return secrets.IsPQC(ca)
+}
+
+// assertCredentials verifies that the service account talosconfig is accepted by the Talos API.
+//
+// The talosconfig points to the Talos API Kubernetes service, which is only reachable from the pods,
+// so the endpoints are replaced with the ones used by the test.
+func (suite *ServiceAccountSuite) assertCredentials(conf *config.Config, node string) {
+	conf.Contexts[conf.Context].Endpoints = suite.Client.GetEndpoints()
+
+	c, err := client.New(suite.ctx, client.WithConfig(conf))
+	suite.Require().NoError(err)
+
+	defer c.Close() //nolint:errcheck
+
+	_, err = c.Version(client.WithNode(suite.ctx, node))
+	suite.Assert().NoError(err)
 }
 
 func (suite *ServiceAccountSuite) getCRD() (*unstructured.Unstructured, error) {

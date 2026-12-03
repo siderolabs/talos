@@ -51,7 +51,17 @@ type Options struct {
 	Endpoints []string
 
 	// NewTalosCA is the new CA for Talos API.
+	//
+	// If not set, a new CA is generated with the same key type as the current Talos CA, unless PQC is set.
 	NewTalosCA *x509.PEMEncodedCertificateAndKey
+	// PQC steers the key type of the generated Talos CA (it is not used if NewTalosCA is set).
+	//
+	// If nil, the key type of the current Talos CA is kept exactly.
+	// If true, the new CA is post-quantum (ML-DSA), if false, it is not: a current CA which already matches keeps its exact key type,
+	// otherwise the new CA is ML-DSA (see secrets.PQCSignatureAlgorithm) or Ed25519 respectively.
+	//
+	// A post-quantum Talos CA requires Talos 1.15+ on every node, which is verified before any changes are made.
+	PQC *bool
 
 	// EncoderOption is the option for encoding machine configuration (while patching).
 	EncoderOption encoder.Option
@@ -64,6 +74,8 @@ type rotator struct {
 	opts Options
 
 	currentCA []byte
+	// requirePQCSupport is set when the new CA is post-quantum, so every node should support it.
+	requirePQCSupport bool
 
 	intermediateTalosconfig *clientconfig.Config
 	newTalosconfig          *clientconfig.Config
@@ -108,6 +120,16 @@ func (r *rotator) rotate(ctx context.Context) error {
 	r.printIntro()
 
 	if err := r.fetchCurrentCA(ctx); err != nil {
+		return err
+	}
+
+	if r.opts.NewTalosCA == nil {
+		if err := r.generateNewCA(); err != nil {
+			return err
+		}
+	}
+
+	if err := r.inspectNewCA(); err != nil {
 		return err
 	}
 
@@ -194,6 +216,38 @@ func (r *rotator) fetchCurrentCA(ctx context.Context) error {
 	for scanner := bufio.NewScanner(&b); scanner.Scan(); {
 		r.opts.Printf("  %s\n", scanner.Text())
 	}
+
+	return nil
+}
+
+func (r *rotator) generateNewCA() error {
+	currentCA, err := (&x509.PEMEncodedCertificate{Crt: r.currentCA}).GetCert()
+	if err != nil {
+		return fmt.Errorf("error parsing existing Talos CA: %w", err)
+	}
+
+	keyTypeOpts, err := secrets.RotationKeyTypeOptions(currentCA, r.opts.PQC)
+	if err != nil {
+		return fmt.Errorf("error determining key type of existing Talos CA: %w", err)
+	}
+
+	newCA, err := secrets.NewTalosCA(time.Now(), keyTypeOpts...)
+	if err != nil {
+		return fmt.Errorf("error generating new Talos CA: %w", err)
+	}
+
+	r.opts.NewTalosCA = x509.NewCertificateAndKeyFromCertificateAuthority(newCA)
+
+	return nil
+}
+
+func (r *rotator) inspectNewCA() error {
+	newCA, err := (&x509.PEMEncodedCertificate{Crt: r.opts.NewTalosCA.Crt}).GetCert()
+	if err != nil {
+		return fmt.Errorf("error parsing new Talos CA: %w", err)
+	}
+
+	r.requirePQCSupport = secrets.IsPQC(newCA)
 
 	return nil
 }
@@ -292,7 +346,20 @@ func (r *rotator) verifyConnectivity(ctx context.Context, c *client.Client, labe
 			return fmt.Errorf("error calling version API on node %s: %w", node.InternalIP, err)
 		}
 
-		r.opts.Printf("  - %s: OK (version %s)\n", node.InternalIP, resp.Messages[0].Version.GetTag())
+		tag := resp.Messages[0].Version.GetTag()
+
+		if r.requirePQCSupport {
+			contract, err := config.ParseContractFromVersion(tag)
+			if err != nil {
+				return fmt.Errorf("error parsing version of node %s: %w", node.InternalIP, err)
+			}
+
+			if !contract.PQCSupported() {
+				return fmt.Errorf("node %s runs Talos %s, which doesn't support a post-quantum (ML-DSA) Talos CA, Talos v1.15+ is required", node.InternalIP, tag)
+			}
+		}
+
+		r.opts.Printf("  - %s: OK (version %s)\n", node.InternalIP, tag)
 	}
 
 	return nil

@@ -76,6 +76,7 @@ var genConfigCmdFlags struct {
 	withKubeSpan            bool
 	skipK8sEtcd             bool
 	withSecrets             string
+	withPQC                 bool
 }
 
 // NewConfigCmd builds the config generation subcommand with the given name.
@@ -234,6 +235,10 @@ func writeConfig(args []string) error {
 		}
 
 		genOptions = append(genOptions, generate.WithSecretsBundle(secretsBundle))
+	}
+
+	if genConfigCmdFlags.withPQC {
+		genOptions = append(genOptions, generate.WithSecretsBundleOptions(secrets.WithPQC(secrets.PQCSupportedPKIs()...)))
 	}
 
 	genOptions = append(
@@ -454,6 +459,8 @@ func addConfigFlags(genConfigCmd *cobra.Command) {
 	genConfigCmd.Flags().BoolVarP(&genConfigCmdFlags.withClusterDiscovery, "with-cluster-discovery", "", true, "enable cluster discovery feature")
 	genConfigCmd.Flags().BoolVarP(&genConfigCmdFlags.withKubeSpan, "with-kubespan", "", false, "enable KubeSpan feature")
 	genConfigCmd.Flags().StringVar(&genConfigCmdFlags.withSecrets, "with-secrets", "", "use a secrets file generated using 'gen secrets'")
+	genConfigCmd.Flags().BoolVar(&genConfigCmdFlags.withPQC, withPQCFlagName, false, withPQCFlagUsage)
+	genConfigCmd.MarkFlagsMutuallyExclusive("with-secrets", withPQCFlagName)
 
 	genConfigCmd.Flags().StringSliceVarP(&genConfigCmdFlags.outputTypes, "output-types", "t", allOutputTypes, fmt.Sprintf("types of outputs to be generated. valid types are: %q", allOutputTypes))
 	genConfigCmd.Flags().StringVarP(&genConfigCmdFlags.output, "output", "o", "",

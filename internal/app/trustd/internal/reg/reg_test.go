@@ -27,12 +27,34 @@ import (
 )
 
 func TestCertificate(t *testing.T) {
+	for _, caTest := range []struct {
+		name    string
+		caOpts  []x509.Option
+		keyAlgo stdx509.PublicKeyAlgorithm
+	}{
+		{
+			name:    "Ed25519",
+			keyAlgo: stdx509.Ed25519,
+		},
+		{
+			name:    "ML-DSA",
+			caOpts:  []x509.Option{x509.MLDSA(true)},
+			keyAlgo: stdx509.MLDSA,
+		},
+	} {
+		t.Run(caTest.name, func(t *testing.T) {
+			testCertificate(t, caTest.caOpts, caTest.keyAlgo)
+		})
+	}
+}
+
+func testCertificate(t *testing.T, caOpts []x509.Option, keyAlgo stdx509.PublicKeyAlgorithm) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	resources := state.WrapCore(inmem.NewState())
 
-	ca, err := gensecrets.NewTalosCA(time.Now())
+	ca, err := gensecrets.NewTalosCA(time.Now(), caOpts...)
 	require.NoError(t, err)
 
 	osRoot := secrets.NewOSRoot(secrets.OSRootID)
@@ -84,7 +106,8 @@ func TestCertificate(t *testing.T) {
 				serverCert *x509.PEMEncodedCertificateAndKey
 			)
 
-			serverCSR, serverCert, err = x509.NewEd25519CSRAndIdentity(tt.csrSetters...)
+			// workers generate the CSR matching the key type of the accepted CA
+			serverCSR, serverCert, err = x509.NewCSRAndIdentityFromCA(ca.Crt, tt.csrSetters...)
 			require.NoError(t, err)
 
 			resp, err := r.Certificate(ctx, &security.CertificateRequest{
@@ -99,6 +122,8 @@ func TestCertificate(t *testing.T) {
 			cert, err := serverCert.GetCert()
 			require.NoError(t, err)
 
+			assert.Equal(t, keyAlgo, cert.PublicKeyAlgorithm)
+			assert.NoError(t, cert.CheckSignatureFrom(ca.Crt))
 			assert.Equal(t, stdx509.KeyUsageDigitalSignature, cert.KeyUsage)
 			assert.Equal(t, []stdx509.ExtKeyUsage{stdx509.ExtKeyUsageServerAuth}, cert.ExtKeyUsage)
 			assert.Equal(t, "talos-default-worker-1", cert.Subject.CommonName)

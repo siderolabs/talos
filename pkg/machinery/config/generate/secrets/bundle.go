@@ -27,7 +27,18 @@ import (
 type Option func(*options)
 
 type options struct {
+	pqcPKIs                []PKI
 	ecdsaServiceAccountKey bool
+}
+
+func newOptions(versionContract *config.VersionContract, opts ...Option) (options, error) {
+	var o options
+
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	return o, o.validate(versionContract)
 }
 
 // WithECDSAServiceAccountKey generates an ECDSA key for the Kubernetes service accounts instead of the RSA key the version contract selects.
@@ -47,13 +58,12 @@ func NewBundle(clock Clock, versionContract *config.VersionContract, opts ...Opt
 		Clock: clock,
 	}
 
-	var o options
-
-	for _, opt := range opts {
-		opt(&o)
+	o, err := newOptions(versionContract, opts...)
+	if err != nil {
+		return nil, err
 	}
 
-	err := bundle.populate(versionContract, o)
+	err = bundle.populate(versionContract, o)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +95,15 @@ func LoadBundle(path string) (*Bundle, error) {
 // NewBundleFromKubernetesPKI creates secrets bundle by reading the contents
 // of a Kubernetes PKI directory (typically `/etc/kubernetes/pki`) and using the provided bootstrapToken as input.
 //
-//nolint:gocyclo
-func NewBundleFromKubernetesPKI(pkiDir, bootstrapToken string, versionContract *config.VersionContract) (*Bundle, error) {
+// The options apply to the secrets which are not present in the Kubernetes PKI directory (e.g. the Talos CA).
+//
+//nolint:gocyclo,cyclop
+func NewBundleFromKubernetesPKI(pkiDir, bootstrapToken string, versionContract *config.VersionContract, opts ...Option) (*Bundle, error) {
+	o, err := newOptions(versionContract, opts...)
+	if err != nil {
+		return nil, err
+	}
+
 	dirStat, err := os.Stat(pkiDir)
 	if err != nil {
 		return nil, err
@@ -167,7 +184,7 @@ func NewBundleFromKubernetesPKI(pkiDir, bootstrapToken string, versionContract *
 		},
 	}
 
-	err = bundle.populate(versionContract, options{})
+	err = bundle.populate(versionContract, o)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +387,13 @@ func (bundle *Bundle) populate(versionContract *config.VersionContract, o option
 	}
 
 	if bundle.Certs.OS == nil {
-		talosCA, err := NewTalosCA(bundle.Clock.Now())
+		var caOpts []x509.Option
+
+		if o.pqc(PKITalos) {
+			caOpts = append(caOpts, x509.SignatureAlgorithm(PQCSignatureAlgorithm()))
+		}
+
+		talosCA, err := NewTalosCA(bundle.Clock.Now(), caOpts...)
 		if err != nil {
 			return err
 		}
@@ -558,6 +581,8 @@ func (bundle *Bundle) validateCerts(versionContract *config.VersionContract) err
 		multiErr = multierror.Append(multiErr, fmt.Errorf("certs.os is required"))
 	} else if err := validatePEMEncodedCertificateAndKey(bundle.Certs.OS); err != nil {
 		multiErr = multierror.Append(multiErr, fmt.Errorf("certs.os is invalid: %w", err))
+	} else if crt, err := bundle.Certs.OS.GetCert(); err == nil && IsPQC(crt) && !versionContract.PQCSupported() {
+		multiErr = multierror.Append(multiErr, fmt.Errorf("certs.os is a post-quantum (ML-DSA) CA, which is not supported for Talos %s, it requires Talos v1.15+", versionContract))
 	}
 
 	return multiErr

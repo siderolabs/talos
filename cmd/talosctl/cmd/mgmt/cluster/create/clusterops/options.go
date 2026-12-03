@@ -74,6 +74,7 @@ type Common struct {
 	TalosVersion                string
 	SkipEtcdK8sConfig           bool
 	EnableKubeSpan              bool
+	WithPQC                     bool
 	EnableClusterDiscovery      bool
 	WithStaticEndpoints         bool
 	ConfigPatch                 []string

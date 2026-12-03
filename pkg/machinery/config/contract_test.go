@@ -148,6 +148,7 @@ func TestContract1_15(t *testing.T) {
 	assert.True(t, contract.MultidocSysctlConfigSupported())
 	assert.True(t, contract.MultidocKernelModuleConfigSupported())
 	assert.True(t, contract.UnattendedInstallConfig())
+	assert.True(t, contract.PQCSupported())
 }
 
 func TestContract1_14(t *testing.T) {
@@ -188,6 +189,7 @@ func TestContract1_14(t *testing.T) {
 	assert.True(t, contract.MultidocSysctlConfigSupported())
 	assert.True(t, contract.MultidocKernelModuleConfigSupported())
 	assert.True(t, contract.UnattendedInstallConfig())
+	assert.False(t, contract.PQCSupported())
 }
 
 func TestContract1_13(t *testing.T) {

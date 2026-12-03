@@ -237,6 +237,17 @@ func WithSecretsBundle(bundle *secrets.Bundle) Option {
 	}
 }
 
+// WithSecretsBundleOptions specifies options for the secrets bundle generated when no custom secrets bundle is provided.
+//
+// It can't be combined with WithSecretsBundle.
+func WithSecretsBundleOptions(opts ...secrets.Option) Option {
+	return func(o *Options) error {
+		o.SecretsBundleOptions = append(o.SecretsBundleOptions, opts...)
+
+		return nil
+	}
+}
+
 // WithHostDNSForwardKubeDNSToHost specifies whether to forward kube-dns to host.
 func WithHostDNSForwardKubeDNSToHost(forward bool) Option {
 	return func(o *Options) error {
@@ -261,6 +272,8 @@ type Options struct {
 
 	// Custom secrets bundle.
 	SecretsBundle *secrets.Bundle
+	// Options for the generated secrets bundle (when SecretsBundle is not set).
+	SecretsBundleOptions []secrets.Option
 
 	// Base settings.
 	Debug bool

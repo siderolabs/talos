@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/siderolabs/crypto/x509"
 	"github.com/spf13/cobra"
 
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/helpers"
@@ -32,7 +33,12 @@ var rotateCACmdFlags struct {
 	dryRun           bool
 	rotateTalos      bool
 	rotateKubernetes bool
+	withPQC          bool
+	// talosPQC is set from withPQC only if the flag was specified.
+	talosPQC *bool
 }
+
+const rotateCAWithPQCFlagName = "with-pqc"
 
 // rotateCACmd represents the rotate-ca command.
 var rotateCACmd = &cobra.Command{
@@ -41,6 +47,9 @@ var rotateCACmd = &cobra.Command{
 	Long: `The command can rotate both Talos and Kubernetes root CAs (for the API).
 By default both CAs are rotated, but you can choose to rotate just one or another.
 The command starts by generating new CAs, and gracefully applying it to the cluster.
+The new Talos CA keeps the key type of the current one (e.g. a post-quantum ML-DSA CA stays ML-DSA).
+Use --with-pqc to rotate the Talos CA to a post-quantum ML-DSA one (requires Talos 1.15+ on every node),
+or --with-pqc=false to rotate a post-quantum Talos CA back to an Ed25519 one.
 
 For Kubernetes, the command only rotates the API server issuing CA, and other Kubernetes
 PKI can be rotated by applying machine config changes to the controlplane nodes.`,
@@ -49,6 +58,10 @@ PKI can be rotated by applying machine config changes to the controlplane nodes.
 		err := rotateCACmdFlags.clusterState.InitNodeInfos()
 		if err != nil {
 			return err
+		}
+
+		if cmd.Flags().Changed(rotateCAWithPQCFlagName) {
+			rotateCACmdFlags.talosPQC = &rotateCACmdFlags.withPQC
 		}
 
 		ctx := cmd.Context()
@@ -87,15 +100,10 @@ func rotateCA(ctx context.Context, c *client.Client) error {
 		return err
 	}
 
-	newBundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), config.TalosVersionCurrent)
-	if err != nil {
-		return fmt.Errorf("error generating new Talos CA: %w", err)
-	}
-
 	if rotateCACmdFlags.rotateTalos {
 		var newTalosconfig *clientconfig.Config
 
-		newTalosconfig, err = rotateTalosCA(ctx, c, encoderOpt, clusterInfo, newBundle)
+		newTalosconfig, err = rotateTalosCA(ctx, c, encoderOpt, clusterInfo)
 		if err != nil {
 			return fmt.Errorf("error rotating Talos CA: %w", err)
 		}
@@ -110,7 +118,7 @@ func rotateCA(ctx context.Context, c *client.Client) error {
 	}
 
 	if rotateCACmdFlags.rotateKubernetes {
-		if err = rotateKubernetesCA(ctx, c, encoderOpt, clusterInfo, newBundle); err != nil {
+		if err = rotateKubernetesCA(ctx, c, encoderOpt, clusterInfo); err != nil {
 			return fmt.Errorf("error rotating Kubernetes CA: %w", err)
 		}
 	}
@@ -118,7 +126,7 @@ func rotateCA(ctx context.Context, c *client.Client) error {
 	return nil
 }
 
-func rotateTalosCA(ctx context.Context, oldClient *client.Client, encoderOpt encoder.Option, clusterInfo cluster.Info, newBundle *secrets.Bundle) (*clientconfig.Config, error) {
+func rotateTalosCA(ctx context.Context, oldClient *client.Client, encoderOpt encoder.Option, clusterInfo cluster.Info) (*clientconfig.Config, error) {
 	oldTalosconfig, err := clientconfig.Open(GlobalArgs.Talosconfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open config file %q: %w", GlobalArgs.Talosconfig, err)
@@ -139,7 +147,8 @@ func rotateTalosCA(ctx context.Context, oldClient *client.Client, encoderOpt enc
 		ContextName: configContext,
 		Endpoints:   oldClient.GetEndpoints(),
 
-		NewTalosCA: newBundle.Certs.OS,
+		// NewTalosCA is not set, so the new CA is generated with the same key type as the current one, unless --with-pqc is specified
+		PQC: rotateCACmdFlags.talosPQC,
 
 		EncoderOption: encoderOpt,
 
@@ -162,7 +171,12 @@ func rotateTalosCA(ctx context.Context, oldClient *client.Client, encoderOpt enc
 	return newTalosconfig, newTalosconfig.Save(rotateCACmdFlags.output)
 }
 
-func rotateKubernetesCA(ctx context.Context, c *client.Client, encoderOpt encoder.Option, clusterInfo cluster.Info, newBundle *secrets.Bundle) error {
+func rotateKubernetesCA(ctx context.Context, c *client.Client, encoderOpt encoder.Option, clusterInfo cluster.Info) error {
+	newCA, err := secrets.NewKubernetesCA(time.Now(), config.TalosVersionCurrent)
+	if err != nil {
+		return fmt.Errorf("error generating new Kubernetes CA: %w", err)
+	}
+
 	options := kubernetes.Options{
 		DryRun: rotateCACmdFlags.dryRun,
 
@@ -171,14 +185,14 @@ func rotateKubernetesCA(ctx context.Context, c *client.Client, encoderOpt encode
 
 		KubernetesEndpoint: rotateCACmdFlags.forceEndpoint,
 
-		NewKubernetesCA: newBundle.Certs.K8s,
+		NewKubernetesCA: x509.NewCertificateAndKeyFromCertificateAuthority(newCA),
 
 		EncoderOption: encoderOpt,
 
 		Printf: func(format string, args ...any) { safeout.Printf(format, args...) },
 	}
 
-	if err := kubernetes.Rotate(ctx, options); err != nil {
+	if err = kubernetes.Rotate(ctx, options); err != nil {
 		return err
 	}
 
@@ -205,4 +219,6 @@ func init() {
 	rotateCACmd.Flags().BoolVarP(&rotateCACmdFlags.dryRun, "dry-run", "", true, "dry-run mode (no changes to the cluster)")
 	rotateCACmd.Flags().BoolVarP(&rotateCACmdFlags.rotateTalos, "talos", "", true, "rotate Talos API CA")
 	rotateCACmd.Flags().BoolVarP(&rotateCACmdFlags.rotateKubernetes, "kubernetes", "", true, "rotate Kubernetes API CA")
+	rotateCACmd.Flags().BoolVar(&rotateCACmdFlags.withPQC, rotateCAWithPQCFlagName, false,
+		"rotate the Talos API CA to a post-quantum (ML-DSA) one, or with --with-pqc=false rotate a post-quantum CA back to Ed25519 (by default the key type of the current CA is kept)")
 }

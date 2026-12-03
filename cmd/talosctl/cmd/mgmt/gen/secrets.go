@@ -18,12 +18,18 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/fileutils"
 )
 
+const (
+	withPQCFlagName  = "with-pqc"
+	withPQCFlagUsage = "generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)"
+)
+
 var genSecretsCmdFlags struct {
 	outputFile               string
 	talosVersion             string
 	fromKubernetesPki        string
 	fromControlplaneConfig   string
 	kubernetesBootstrapToken string
+	withPQC                  bool
 }
 
 // genSecretsCmd represents the `gen secrets` command.
@@ -46,10 +52,16 @@ var genSecretsCmd = &cobra.Command{
 			}
 		}
 
+		var bundleOpts []secrets.Option
+
+		if genSecretsCmdFlags.withPQC {
+			bundleOpts = append(bundleOpts, secrets.WithPQC(secrets.PQCSupportedPKIs()...))
+		}
+
 		switch {
 		case genSecretsCmdFlags.fromKubernetesPki != "":
 			secretsBundle, err = secrets.NewBundleFromKubernetesPKI(genSecretsCmdFlags.fromKubernetesPki,
-				genSecretsCmdFlags.kubernetesBootstrapToken, versionContract)
+				genSecretsCmdFlags.kubernetesBootstrapToken, versionContract, bundleOpts...)
 		case genSecretsCmdFlags.fromControlplaneConfig != "":
 			var cfg config.Provider
 
@@ -66,6 +78,7 @@ var genSecretsCmd = &cobra.Command{
 			secretsBundle, err = secrets.NewBundle(
 				secrets.NewFixedClock(time.Now()),
 				versionContract,
+				bundleOpts...,
 			)
 		}
 
@@ -102,6 +115,8 @@ func init() {
 	genSecretsCmd.Flags().StringVar(&genSecretsCmdFlags.fromControlplaneConfig, "from-controlplane-config", "", "use the provided controlplane Talos machine configuration as input")
 	genSecretsCmd.Flags().StringVarP(&genSecretsCmdFlags.fromKubernetesPki, "from-kubernetes-pki", "p", "", "use a Kubernetes PKI directory (e.g. /etc/kubernetes/pki) as input")
 	genSecretsCmd.Flags().StringVarP(&genSecretsCmdFlags.kubernetesBootstrapToken, "kubernetes-bootstrap-token", "t", "", "use the provided bootstrap token as input")
+	genSecretsCmd.Flags().BoolVar(&genSecretsCmdFlags.withPQC, withPQCFlagName, false, withPQCFlagUsage)
+	genSecretsCmd.MarkFlagsMutuallyExclusive("from-controlplane-config", withPQCFlagName)
 
 	Cmd.AddCommand(genSecretsCmd)
 }

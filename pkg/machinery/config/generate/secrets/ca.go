@@ -5,8 +5,14 @@
 package secrets
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rsa"
 	stdx509 "crypto/x509"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/siderolabs/crypto/x509"
@@ -53,14 +59,44 @@ func NewAggregatorCA(currentTime time.Time, contract *config.VersionContract) (c
 }
 
 // NewTalosCA generates a CA for the Talos PKI.
-func NewTalosCA(currentTime time.Time) (ca *x509.CertificateAuthority, err error) {
-	opts := []x509.Option{
+//
+// The CA is Ed25519 by default, extra options are applied on top of the defaults
+// (e.g. x509.MLDSA(true) generates a post-quantum ML-DSA CA).
+func NewTalosCA(currentTime time.Time, extraOpts ...x509.Option) (ca *x509.CertificateAuthority, err error) {
+	opts := slices.Concat([]x509.Option{
 		x509.Organization("talos"),
 		x509.NotAfter(currentTime.Add(CAValidityTime)),
 		x509.NotBefore(currentTime),
-	}
+	}, extraOpts)
 
 	return x509.NewSelfSignedCertificateAuthority(opts...)
+}
+
+// KeyTypeOptions returns the options which generate a CA with the same key type as the given certificate.
+//
+// It is used to keep the key type of a PKI when its CA is replaced (e.g. on CA rotation):
+// an ML-DSA CA is replaced with a CA of the same ML-DSA parameter set, and an RSA CA with a CA of the same key size.
+// ECDSA CAs are always generated with the P-256 curve.
+func KeyTypeOptions(crt *stdx509.Certificate) ([]x509.Option, error) {
+	switch pub := crt.PublicKey.(type) {
+	case ed25519.PublicKey:
+		return []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)}, nil
+	case *ecdsa.PublicKey:
+		return []x509.Option{x509.ECDSA(true)}, nil
+	case *rsa.PublicKey:
+		return []x509.Option{x509.RSA(true), x509.Bits(pub.N.BitLen())}, nil
+	case *mldsa.PublicKey:
+		switch pub.Parameters() {
+		case mldsa.MLDSA44():
+			return []x509.Option{x509.SignatureAlgorithm(stdx509.MLDSA44)}, nil
+		case mldsa.MLDSA65():
+			return []x509.Option{x509.SignatureAlgorithm(stdx509.MLDSA65)}, nil
+		case mldsa.MLDSA87():
+			return []x509.Option{x509.SignatureAlgorithm(stdx509.MLDSA87)}, nil
+		}
+	}
+
+	return nil, fmt.Errorf("unsupported CA key type: %s", crt.PublicKeyAlgorithm)
 }
 
 // adminCertificateClockSkew is the backdating applied to the NotBefore of the admin certificate.

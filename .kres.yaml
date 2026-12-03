@@ -1400,6 +1400,9 @@ spec:
           - variant: default
             test: e2e-iommu-pcidriverrebind
             withIommu: "yes"
+          - variant: default
+            test: e2e-pqc
+            withPQC: "yes"
           - variant: enforcing
             test: e2e-network-chaos
             tagSuffixIn: -enforcing
@@ -1437,6 +1440,7 @@ spec:
             TAG_SUFFIX_IN: ${{ matrix.tagSuffixIn }}
             EXTRA_TEST_ARGS: ${{ matrix.extraTestArgs }}
             WITH_ENFORCING: ${{ matrix.withEnforcing }}
+            WITH_PQC: ${{ matrix.withPQC }}
             IMAGE_REGISTRY: registry.dev.siderolabs.io
         - name: save-talos-logs
           conditions:

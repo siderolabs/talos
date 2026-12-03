@@ -20,6 +20,7 @@ import (
 	mc "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cri"
@@ -600,4 +601,27 @@ func (m runtimeMode) RequiresInstall() bool {
 
 func (runtimeMode) InContainer() bool {
 	return false
+}
+
+func TestGenerateSecretsBundleOptions(t *testing.T) {
+	t.Parallel()
+
+	input, err := generate.NewInput("test", "https://10.0.1.5", constants.DefaultKubernetesVersion,
+		generate.WithSecretsBundleOptions(secrets.WithPQC(secrets.PQCSupportedPKIs()...), secrets.WithECDSAServiceAccountKey()),
+	)
+	require.NoError(t, err)
+
+	cfg, err := input.Config(machine.TypeControlPlane)
+	require.NoError(t, err)
+
+	osCA, err := cfg.Machine().Security().IssuingCA().GetCert()
+	require.NoError(t, err)
+
+	assert.Equal(t, x509.MLDSA, osCA.PublicKeyAlgorithm)
+
+	_, err = generate.NewInput("test", "https://10.0.1.5", constants.DefaultKubernetesVersion,
+		generate.WithSecretsBundle(input.Options.SecretsBundle),
+		generate.WithSecretsBundleOptions(secrets.WithPQC(secrets.PKITalos)),
+	)
+	require.EqualError(t, err, "secrets bundle options can't be used with a custom secrets bundle")
 }

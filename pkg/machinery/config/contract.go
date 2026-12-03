@@ -322,6 +322,13 @@ func (contract *VersionContract) KubePrismReadinessCheckEnabledByDefault() bool 
 	return contract.Greater(TalosVersion1_14)
 }
 
+// PQCSupported returns true if version of Talos supports post-quantum (ML-DSA) certificate authorities.
+//
+// Older versions of Talos are built with a Go version without ML-DSA support, so they can't parse the keys and certificates.
+func (contract *VersionContract) PQCSupported() bool {
+	return contract.Greater(TalosVersion1_14)
+}
+
 // WorkloadResourceConfigEnabledByDefault returns true if version of Talos should generate a WorkloadResourceConfig
 // document with the default memory reservation.
 //

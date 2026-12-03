@@ -81,10 +81,12 @@ func NewInput(clustername, endpoint, kubernetesVersion string, opts ...Option) (
 	if input.Options.SecretsBundle == nil {
 		var err error
 
-		input.Options.SecretsBundle, err = secrets.NewBundle(secrets.NewFixedClock(time.Now()), input.Options.VersionContract)
+		input.Options.SecretsBundle, err = secrets.NewBundle(secrets.NewFixedClock(time.Now()), input.Options.VersionContract, input.Options.SecretsBundleOptions...)
 		if err != nil {
 			return nil, err
 		}
+	} else if len(input.Options.SecretsBundleOptions) > 0 {
+		return nil, errors.New("secrets bundle options can't be used with a custom secrets bundle")
 	}
 
 	additionalSubjectAltNames := slices.Clone(input.Options.AdditionalSubjectAltNames)
