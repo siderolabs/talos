@@ -3,7 +3,7 @@ module github.com/siderolabs/talos/tools/docgen
 go 1.26.8
 
 require (
-	github.com/gomarkdown/markdown v0.0.0-20261117205700-e8c6d33a8b6c
+	github.com/gomarkdown/markdown v0.0.0-20261203081815-b8227486e727
 	github.com/invopop/jsonschema v0.14.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/pb33f/ordered-map/v2 v2.3.2

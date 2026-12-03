@@ -239,7 +239,7 @@ func TestParseSecureBootStateTamperedEvent(t *testing.T) {
 	tampered[len(tampered)-1] ^= 0xff
 
 	_, err := eventlog.ParseSecureBootState(tampered, pcr7)
-	assert.ErrorContains(t, err, "invalid digest for authority")
+	assert.ErrorContains(t, err, "invalid digest on EFI Variable Authority")
 }
 
 // TestParseSecureBootStateUnknownEventType asserts that a PCR 7 event of a type go-eventlog does

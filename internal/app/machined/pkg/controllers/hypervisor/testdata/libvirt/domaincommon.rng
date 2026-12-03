@@ -249,6 +249,16 @@
     </choice>
   </define>
 
+  <define name="fdgroupattr">
+    <attribute name="fdgroup"/>
+  </define>
+
+  <define name="fdgroup">
+    <optional>
+      <ref name="fdgroupattr"/>
+    </optional>
+  </define>
+
   <define name="osxen">
     <choice>
       <group>
@@ -1419,9 +1429,7 @@
       <attribute name="enabled">
         <ref name="virYesNo"/>
       </attribute>
-      <optional>
-        <attribute name="fdgroup"/>
-      </optional>
+      <ref name='fdgroup'/>
     </element>
   </define>
 
@@ -2006,9 +2014,7 @@
                 <ref name="vmwarePath"/>
               </choice>
             </attribute>
-            <optional>
-              <attribute name="fdgroup"/>
-            </optional>
+            <ref name="fdgroup"/>
           </optional>
           <ref name="diskSourceCommon"/>
           <optional>
@@ -2038,6 +2044,11 @@
                 <ref name="absFilePath"/>
                 <ref name="deviceName"/>
               </choice>
+            </attribute>
+          </optional>
+          <optional>
+            <attribute name="accept-read-only-dev">
+              <ref name="virYesNo"/>
             </attribute>
           </optional>
           <ref name="diskSourceCommon"/>
@@ -2693,6 +2704,11 @@
           <ref name="virOnOff"/>
         </attribute>
       </optional>
+      <optional>
+        <attribute name="fua">
+          <ref name="virOnOff"/>
+        </attribute>
+      </optional>
     </element>
   </define>
   <define name="geometry">
@@ -3083,8 +3099,10 @@
                       <value>pcie-root-port</value>
                       <!-- implementations of "pcie-switch-upstream-port" -->
                       <value>x3130-upstream</value>
+                      <value>pcie-upstream-port</value>
                       <!-- implementations of "pcie-switch-downstream-port" -->
                       <value>xio3130-downstream</value>
+                      <value>pcie-downstream-port</value>
                       <!-- implementations of "pci-expander-bus" -->
                       <value>pxb</value>
                       <!-- implementations of "pcie-expander-bus" -->
@@ -3109,6 +3127,30 @@
                   <optional>
                     <attribute name="port">
                       <ref name="uint8"/>
+                    </attribute>
+                  </optional>
+                  <optional>
+                    <attribute name="speed">
+                      <choice>
+                        <value>2.5</value>
+                        <value>5</value>
+                        <value>8</value>
+                        <value>16</value>
+                        <value>32</value>
+                        <value>64</value>
+                      </choice>
+                    </attribute>
+                  </optional>
+                  <optional>
+                    <attribute name="width">
+                      <choice>
+                        <value>1</value>
+                        <value>2</value>
+                        <value>4</value>
+                        <value>8</value>
+                        <value>16</value>
+                        <value>32</value>
+                      </choice>
                     </attribute>
                   </optional>
                   <optional>
@@ -6208,6 +6250,16 @@
               <ref name="uint8"/>
             </attribute>
           </optional>
+          <optional>
+            <attribute name="backup">
+              <ref name="virYesNo"/>
+            </attribute>
+          </optional>
+          <optional>
+            <attribute name="fsync">
+              <ref name="virYesNo"/>
+            </attribute>
+          </optional>
         </group>
         <group>
           <attribute name="type">
@@ -6433,6 +6485,26 @@
             </optional>
             <optional>
               <attribute name="dma_translation">
+                <ref name="virOnOff"/>
+              </attribute>
+            </optional>
+            <optional>
+              <attribute name="scalable_mode">
+                <ref name="virOnOff"/>
+              </attribute>
+            </optional>
+            <optional>
+              <attribute name="fsts">
+                <ref name="virOnOff"/>
+              </attribute>
+            </optional>
+            <optional>
+              <attribute name="pasid_bits">
+                <ref name="uint8"/>
+              </attribute>
+            </optional>
+            <optional>
+              <attribute name="svm">
                 <ref name="virOnOff"/>
               </attribute>
             </optional>

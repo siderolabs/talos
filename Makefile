@@ -28,7 +28,7 @@ EMBED_TARGET ?= embed
 TOOLS_PREFIX ?= ghcr.io/siderolabs/tools
 TOOLS ?= v1.15.0-alpha.0-21-ge490133
 PKGS_PREFIX ?= ghcr.io/siderolabs
-PKGS ?= v1.15.0-alpha.0-98-g49664f6
+PKGS ?= v1.15.0-alpha.0-99-g0a76edb
 GENERATE_VEX_PREFIX ?= ghcr.io/siderolabs/generate-vex
 GENERATE_VEX ?= latest
 
@@ -112,17 +112,17 @@ KUBECTL_VERSION ?= v1.38.0-beta.0
 # renovate: datasource=github-releases depName=kastenhq/kubestr
 KUBESTR_VERSION ?= v0.4.49
 # renovate: datasource=github-releases depName=helm/helm
-HELM_VERSION ?= v4.3.1
+HELM_VERSION ?= v4.3.2
 # renovate: datasource=github-releases depName=cilium/cilium-cli
-CILIUM_CLI_VERSION ?= v0.20.2
+CILIUM_CLI_VERSION ?= v0.20.3
 # renovate: datasource=github-releases depName=cilium/cilium
-CILIUM_VERSION ?= v1.20.4
+CILIUM_VERSION ?= v1.20.5
 # renovate: datasource=github-releases depName=microsoft/secureboot_objects
 MICROSOFT_SECUREBOOT_RELEASE ?= v1.1.3
 # renovate: datasource=github-tags depName=libvirt/libvirt
-LIBVIRT_VERSION ?= v12.9.0
+LIBVIRT_VERSION ?= v12.10.0
 # SHA-256 of https://download.libvirt.org/libvirt-$(patsubst v%,%,$(LIBVIRT_VERSION)).tar.xz; update with LIBVIRT_VERSION.
-LIBVIRT_SHA256 ?= dcf579d8a949f4cbf56820529d48f200382a48ea12855ffded7c16a189353cd7
+LIBVIRT_SHA256 ?= 1971a88810afa93f9b82699e6c4a948664edef5aa91b19f1ffacb98b7093c588
 # renovate: datasource=docker depName=alpine
 ALPINE_VERSION ?= 3.24.4
 # Update the checksums with the image; mirrors of identical bytes can reuse them.
