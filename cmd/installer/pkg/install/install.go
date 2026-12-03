@@ -27,6 +27,7 @@ import (
 	"github.com/siderolabs/go-pointer"
 	"github.com/siderolabs/go-procfs/procfs"
 	"go.yaml.in/yaml/v4"
+	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	bootloaderpkg "github.com/siderolabs/talos/internal/app/machined/pkg/runtime/v1alpha1/bootloader"
@@ -289,7 +290,9 @@ func (i *Installer) diskOperations(mode Mode, bd *block.Device, info *blkid.Info
 
 // blockDeviceData opens and locks the block device and probes it.
 // the caller is responsible for unlocking and closing the block device.
-func (i *Installer) blockDeviceData(mode Mode) (*block.Device, *blkid.Info, error) {
+//
+//nolint:gocyclo
+func (i *Installer) blockDeviceData(mode Mode) (_ *block.Device, _ *blkid.Info, retErr error) {
 	// open and lock the blockdevice for the installation disk for the whole duration of the installer
 	bd, err := block.NewFromPath(i.options.DiskPath, block.OpenForWrite())
 	if err != nil {
@@ -300,6 +303,24 @@ func (i *Installer) blockDeviceData(mode Mode) (*block.Device, *blkid.Info, erro
 		bd.Close() //nolint:errcheck
 
 		return nil, nil, fmt.Errorf("failed to lock blockdevice %s: %w", i.options.DiskPath, err)
+	}
+
+	// on any failure below, the block device is not returned to the caller, so release it here
+	defer func() {
+		if retErr != nil {
+			bd.Unlock() //nolint:errcheck
+			bd.Close()  //nolint:errcheck
+		}
+	}()
+
+	if mode == ModeInstall {
+		// the install rewrites the whole disk, so it must not be in use, e.g. Talos might have mounted the
+		// volumes from a partially written partition table of a failed install
+		//
+		// the lock taken above stops Talos from provisioning new volumes on the disk while it is held
+		if err = assertNotInUse(i.options.DiskPath); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	switch mode {
@@ -1028,4 +1049,21 @@ func overlayPresent() bool {
 	_, err := os.Stat(constants.ImagerOverlayInstallerDefaultPath)
 
 	return err == nil
+}
+
+// assertNotInUse verifies that neither the disk nor any of its partitions is in use (e.g. mounted).
+//
+// The disk is not kept open exclusively, as the installer itself formats and mounts the partitions it creates,
+// and the exclusive open of the whole disk would make the kernel refuse to claim them.
+func assertNotInUse(diskPath string) error {
+	bd, err := block.NewFromPath(diskPath, block.OpenAssertNotMounted())
+	if err != nil {
+		if errors.Is(err, unix.EBUSY) {
+			return fmt.Errorf("blockdevice %s is in use (e.g. a partition is mounted), refusing to install", diskPath)
+		}
+
+		return fmt.Errorf("failed to open blockdevice %s exclusively: %w", diskPath, err)
+	}
+
+	return bd.Close()
 }

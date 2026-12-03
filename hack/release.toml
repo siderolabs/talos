@@ -25,6 +25,12 @@ Flannel CNI: 0.28.11
 Talos is built with Go 1.26.11.
 """
 
+    [notes.unattended_install_failures]
+        title = "Unattended Install"
+        description = """\
+The installer now refuses to install to a disk which is in use (e.g. a partition of the disk is mounted, or the disk is a member of an active RAID array).
+"""
+
 [make_deps]
 
     [make_deps.tools]

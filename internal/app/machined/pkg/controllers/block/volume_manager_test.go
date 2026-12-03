@@ -5,13 +5,18 @@
 package block_test
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
+	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+	"golang.org/x/sys/unix"
 
 	blockctrls "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
@@ -102,6 +107,69 @@ func (suite *VolumeManagerSuite) assertFailingVolumeDoesNotBlockReset(label stri
 	ctest.AssertResource(suite, block.VolumeLifecycleID, func(lc *block.VolumeLifecycle, asrt *assert.Assertions) {
 		asrt.True(lc.Metadata().Finalizers().Empty(), "finalizers: %v", lc.Metadata().Finalizers())
 	})
+}
+
+// TestStatusPublishedDuringSlowVolume ensures that the status of a volume is published as soon as the volume
+// is processed, without waiting for the slow processing of the volumes which follow it in the same pass
+// (e.g. META becoming ready while EPHEMERAL is formatted).
+func (suite *VolumeManagerSuite) TestStatusPublishedDuringSlowVolume() {
+	ctx := suite.Ctx()
+
+	// the slow volume is located on this "disk": formatting it waits for the disk lock held by the test
+	diskPath := filepath.Join(suite.T().TempDir(), "disk")
+	suite.Require().NoError(os.WriteFile(diskPath, nil, 0o600))
+
+	disk, err := os.Open(diskPath)
+	suite.Require().NoError(err)
+
+	suite.T().Cleanup(func() { disk.Close() }) //nolint:errcheck
+
+	suite.Require().NoError(unix.Flock(int(disk.Fd()), unix.LOCK_EX))
+
+	dv := block.NewDiscoveredVolume(block.NamespaceName, "disk1")
+	dv.TypedSpec().Type = "partition"
+	dv.TypedSpec().DevPath = diskPath + "1"
+	dv.TypedSpec().ParentDevPath = diskPath
+	dv.TypedSpec().PartitionLabel = "SLOW"
+	suite.Create(dv)
+
+	slow := block.NewVolumeConfig(block.NamespaceName, "v-slow")
+	slow.TypedSpec().Type = block.VolumeTypePartition
+	slow.TypedSpec().Provisioning = block.ProvisioningSpec{
+		Wave: block.WaveUserVolumes,
+		PartitionSpec: block.PartitionSpec{
+			MinSize: 1024 * 1024,
+		},
+		FilesystemSpec: block.FilesystemSpec{
+			Type: block.FilesystemTypeXFS,
+		},
+	}
+	slow.TypedSpec().Locator = block.LocatorSpec{
+		Match: cel.MustExpression(cel.ParseBooleanExpression(`volume.partition_label == "SLOW"`, celenv.VolumeLocator())),
+	}
+	suite.Create(slow)
+
+	// sorted before the slow volume, as it has no provisioning instructions
+	fast := block.NewVolumeConfig(block.NamespaceName, "v-fast")
+	fast.TypedSpec().Type = block.VolumeTypeDirectory
+	fast.TypedSpec().Mount = block.MountSpec{
+		TargetPath: "/var/fast",
+	}
+	suite.Create(fast)
+
+	// the volume lifecycle starts the processing of both volumes in a single pass
+	suite.Create(block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID))
+
+	// the slow volume blocks the pass for the disk lock timeout (10 seconds), so wait for a shorter time
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	rtestutils.AssertResource(waitCtx, suite.T(), suite.State(), "v-fast", func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal(block.VolumePhaseReady, vs.TypedSpec().Phase)
+	})
+
+	// the pass is still blocked on the slow volume
+	rtestutils.AssertNoResource[*block.VolumeStatus](ctx, suite.T(), suite.State(), "v-slow")
 }
 
 // A user-configured volume whose allocation fails (references a non-existent disk) must

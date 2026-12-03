@@ -6,17 +6,20 @@ package runtime_test
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/siderolabs/gen/xerrors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	runtimectrls "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/runtime"
+	"github.com/siderolabs/talos/internal/pkg/install"
 	"github.com/siderolabs/talos/pkg/images"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
@@ -324,4 +327,191 @@ func (suite *UnattendedInstallSuite) TestInstallImageNoBootEntry() {
 		})
 
 	suite.Assert().EqualValues(0, installCalls.Load())
+}
+
+// assertPhaseStays asserts that the status phase doesn't change from the given one for a while.
+func (suite *UnattendedInstallSuite) assertPhaseStays(phase runtime.UnattendedInstallPhase) {
+	// Capture ctx/state in locals: Never leaks its last condition goroutine past
+	// return, and reading suite.Ctx()/suite.State() there races the next test's
+	// SetupTest overwriting those fields.
+	ctx, st := suite.Ctx(), suite.State()
+
+	suite.Assert().Never(func() bool {
+		status, err := safe.StateGetByID[*runtime.UnattendedInstallStatus](ctx, st, runtime.UnattendedInstallStatusID)
+		if err != nil {
+			return false
+		}
+
+		return status.TypedSpec().Phase != phase
+	}, time.Second, 100*time.Millisecond)
+}
+
+// TestInstallFailureNotRetried ensures the installer is not run again in the same boot after it failed
+// once started: it might have rewritten the partition table, and the volumes provisioned from it would be
+// wiped while in use.
+//
+// The install must not be reported as complete either, even though the node looks installed (the failed
+// installer has written META).
+func (suite *UnattendedInstallSuite) TestInstallFailureNotRetried() {
+	var (
+		installed    atomic.Bool
+		installCalls atomic.Int64
+	)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimectrls.UnattendedInstallController{
+		State:         suite.State(),
+		InstalledFunc: installed.Load,
+		PlatformFunc:  func() string { return testPlatform },
+		InstallFunc: func(context.Context, string, string, bool) error {
+			installCalls.Add(1)
+
+			// the installer has written META before failing
+			installed.Store(true)
+
+			return errors.New("failed to install bootloader")
+		},
+	}))
+
+	suite.createConfig()
+	suite.createDisk("sda")
+
+	rtestutils.AssertResource[*runtime.UnattendedInstallStatus](suite.Ctx(), suite.T(), suite.State(), runtime.UnattendedInstallStatusID,
+		func(status *runtime.UnattendedInstallStatus, asrt *assert.Assertions) {
+			asrt.Equal(runtime.UnattendedInstallPhaseFailed, status.TypedSpec().Phase)
+			asrt.Contains(status.TypedSpec().Error, "failed to install bootloader")
+		})
+
+	// the partitions created on the install disk trigger another reconcile.
+	suite.createDisk("sdb")
+
+	suite.assertPhaseStays(runtime.UnattendedInstallPhaseFailed)
+
+	suite.Assert().EqualValues(1, installCalls.Load())
+	rtestutils.AssertNoResource[*runtime.RebootRequest](suite.Ctx(), suite.T(), suite.State(), runtime.RebootRequestID)
+}
+
+// TestInstallNotStartedRetried ensures a failure before the installer has started (e.g. an image pull
+// failure) is retried, as the disk is untouched.
+func (suite *UnattendedInstallSuite) TestInstallNotStartedRetried() {
+	var (
+		installed    atomic.Bool
+		installCalls atomic.Int64
+	)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimectrls.UnattendedInstallController{
+		State:         suite.State(),
+		InstalledFunc: installed.Load,
+		PlatformFunc:  func() string { return testPlatform },
+		InstallFunc: func(context.Context, string, string, bool) error {
+			if installCalls.Add(1) == 1 {
+				return xerrors.NewTagged[install.InstallerNotStarted](errors.New("failed to pull the image"))
+			}
+
+			return nil
+		},
+	}))
+
+	suite.createConfig()
+	suite.createDisk("sda")
+
+	rtestutils.AssertResource[*runtime.UnattendedInstallStatus](suite.Ctx(), suite.T(), suite.State(), runtime.UnattendedInstallStatusID,
+		func(status *runtime.UnattendedInstallStatus, asrt *assert.Assertions) {
+			asrt.Equal(runtime.UnattendedInstallPhaseWaitingForReboot, status.TypedSpec().Phase)
+			asrt.Empty(status.TypedSpec().Error)
+		})
+
+	suite.Assert().EqualValues(2, installCalls.Load())
+}
+
+// TestPostInstallRetried ensures a failure after the installer has succeeded (e.g. waiting for META) is
+// retried without running the installer again.
+func (suite *UnattendedInstallSuite) TestPostInstallRetried() {
+	var (
+		installed        atomic.Bool
+		installCalls     atomic.Int64
+		postInstallCalls atomic.Int64
+	)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimectrls.UnattendedInstallController{
+		State:         suite.State(),
+		InstalledFunc: installed.Load,
+		PlatformFunc:  func() string { return testPlatform },
+		InstallFunc: func(context.Context, string, string, bool) error {
+			installCalls.Add(1)
+
+			// the installer has written META
+			installed.Store(true)
+
+			return nil
+		},
+		PostInstallFunc: func(context.Context) error {
+			if postInstallCalls.Add(1) == 1 {
+				return errors.New("failed to wait for the META volume")
+			}
+
+			return nil
+		},
+	}))
+
+	suite.createConfig()
+	suite.createDisk("sda")
+
+	rtestutils.AssertResource[*runtime.UnattendedInstallStatus](suite.Ctx(), suite.T(), suite.State(), runtime.UnattendedInstallStatusID,
+		func(status *runtime.UnattendedInstallStatus, asrt *assert.Assertions) {
+			asrt.Equal(runtime.UnattendedInstallPhaseWaitingForReboot, status.TypedSpec().Phase)
+			asrt.Empty(status.TypedSpec().Error)
+		})
+
+	suite.Assert().EqualValues(1, installCalls.Load())
+	suite.Assert().EqualValues(2, postInstallCalls.Load())
+
+	rtestutils.AssertResource[*runtime.RebootRequest](suite.Ctx(), suite.T(), suite.State(), runtime.RebootRequestID,
+		func(_ *runtime.RebootRequest, asrt *assert.Assertions) {
+			asrt.True(true, "reboot request should exist")
+		})
+}
+
+// TestRebootRequestRetried ensures a failure to request the reboot after a successful install is retried, so
+// the node doesn't get stuck waiting for a reboot which is never requested.
+func (suite *UnattendedInstallSuite) TestRebootRequestRetried() {
+	var (
+		installed    atomic.Bool
+		installCalls atomic.Int64
+	)
+
+	// a reboot request being torn down makes the controller fail to create its own
+	conflicting := runtime.NewRebootRequest()
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), conflicting))
+	suite.Require().NoError(suite.State().AddFinalizer(suite.Ctx(), conflicting.Metadata(), "test"))
+
+	_, err := suite.State().Teardown(suite.Ctx(), conflicting.Metadata())
+	suite.Require().NoError(err)
+
+	suite.register(&installed, &installCalls)
+	suite.createConfig()
+	suite.createDisk("sda")
+
+	rtestutils.AssertResource[*runtime.UnattendedInstallStatus](suite.Ctx(), suite.T(), suite.State(), runtime.UnattendedInstallStatusID,
+		func(status *runtime.UnattendedInstallStatus, asrt *assert.Assertions) {
+			asrt.Equal(runtime.UnattendedInstallPhaseInstalling, status.TypedSpec().Phase)
+			asrt.Contains(status.TypedSpec().Error, "failed to create reboot request")
+		})
+
+	// still not requested, as the controller keeps retrying
+	suite.assertPhaseStays(runtime.UnattendedInstallPhaseInstalling)
+
+	suite.Require().NoError(suite.State().RemoveFinalizer(suite.Ctx(), conflicting.Metadata(), "test"))
+	suite.Require().NoError(suite.State().Destroy(suite.Ctx(), conflicting.Metadata()))
+
+	rtestutils.AssertResource[*runtime.UnattendedInstallStatus](suite.Ctx(), suite.T(), suite.State(), runtime.UnattendedInstallStatusID,
+		func(status *runtime.UnattendedInstallStatus, asrt *assert.Assertions) {
+			asrt.Equal(runtime.UnattendedInstallPhaseWaitingForReboot, status.TypedSpec().Phase)
+		})
+
+	rtestutils.AssertResource[*runtime.RebootRequest](suite.Ctx(), suite.T(), suite.State(), runtime.RebootRequestID,
+		func(rr *runtime.RebootRequest, asrt *assert.Assertions) {
+			asrt.Equal("runtime.UnattendedInstallController", rr.Metadata().Owner())
+		})
+
+	suite.Assert().EqualValues(1, installCalls.Load())
 }

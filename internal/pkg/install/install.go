@@ -23,6 +23,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/opencontainers/runtime-spec/specs-go"
+	"github.com/siderolabs/gen/xerrors"
 	"github.com/siderolabs/go-kmsg"
 	"github.com/siderolabs/go-procfs/procfs"
 	"golang.org/x/sys/unix"
@@ -43,7 +44,21 @@ import (
 // imageRemoveTimeout is the timeout for removing the installer image once the install is done.
 const imageRemoveTimeout = 30 * time.Second
 
+// InstallerNotStarted tags the errors which happen before the installer process is started.
+//
+// The install disk is not touched in that case, so the install can be safely retried.
+type InstallerNotStarted struct{}
+
+// IsInstallerNotStarted reports whether RunInstallerContainer failed before starting the installer process.
+//
+// Any other failure (including a failed start) might leave the install disk partially (re)written.
+func IsInstallerNotStarted(err error) bool {
+	return xerrors.TagIs[InstallerNotStarted](err)
+}
+
 // RunInstallerContainer performs an installation via the installer container.
+//
+// The errors returned before the installer process is started are tagged with InstallerNotStarted.
 //
 //nolint:gocyclo,cyclop
 func RunInstallerContainer(
@@ -53,8 +68,16 @@ func RunInstallerContainer(
 	resources state.State,
 	registryBuilder image.RegistriesBuilder,
 	opts ...Option,
-) error {
+) (err error) {
 	const containerID = "upgrade"
+
+	installerStarted := false
+
+	defer func() {
+		if err != nil && !installerStarted {
+			err = xerrors.NewTagged[InstallerNotStarted](err)
+		}
+	}()
 
 	options := Options{Pull: true} //nolint:staticcheck
 
@@ -279,6 +302,9 @@ func RunInstallerContainer(
 	}
 
 	defer t.Delete(ctx) //nolint:errcheck
+
+	// from this point on the installer might touch the disk, even if the start reports a failure
+	installerStarted = true
 
 	if err = t.Start(ctx); err != nil {
 		return fmt.Errorf("failed to start %q task: %w", "upgrade", err)
