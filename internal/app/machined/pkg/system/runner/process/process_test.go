@@ -30,6 +30,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 )
 
 // assertRunSucceeds runs the runner to completion and asserts it ended cleanly.
@@ -667,7 +668,7 @@ func (suite *ProcessSuite) TestSandboxSuccess() {
 		ProcessArgs: []string{"/bin/true"},
 	},
 		runner.WithLoggingManager(suite.loggingManager),
-		runner.WithSelinuxLabel("system_u:system_r:pod_containerd_t:s0"),
+		runner.WithSelinuxLabel(selabel.PodContainerd()),
 		runner.WithSandbox(func() runtime.SandboxLauncher { return launcher }),
 	)
 
@@ -686,7 +687,7 @@ func (suite *ProcessSuite) TestSandboxSuccess() {
 
 	cfg := <-launcher.launched
 	suite.Assert().Equal([]string{"/bin/true"}, cfg.Args)
-	suite.Assert().Equal("system_u:system_r:pod_containerd_t:s0", cfg.SelinuxLabel)
+	suite.Assert().Equal(selabel.PodContainerd(), cfg.SelinuxLabel)
 
 	suite.Assert().True(handle.isClosed(), "handle should be closed on Run return")
 }

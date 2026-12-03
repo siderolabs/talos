@@ -16,14 +16,12 @@ import (
 
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/xfs"
 	"github.com/siderolabs/talos/pkg/xfs/fsopen"
 )
 
-const (
-	hwdbFilename     = "hwdb.bin"
-	hwdbSelinuxLabel = "system_u:object_r:udev_hwdb_t:s0"
-)
+const hwdbFilename = "hwdb.bin"
 
 func setupUdevWritablePaths(udevPath string, logger *zap.Logger) (func() error, error) {
 	printer := logger.Sugar().Infof
@@ -51,7 +49,7 @@ func setupUdevWritablePaths(udevPath string, logger *zap.Logger) (func() error, 
 		return nil, fmt.Errorf("failed to seed udev hwdb: %w", err)
 	}
 
-	if err = selinux.FSetLabel(hwdbRoot, hwdbFilename, hwdbSelinuxLabel); err != nil {
+	if err = selinux.FSetLabel(hwdbRoot, hwdbFilename, selabel.UdevHWDB()); err != nil {
 		return nil, fmt.Errorf("failed to label udev hwdb: %w", err)
 	}
 

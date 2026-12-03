@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
 	"github.com/siderolabs/talos/internal/pkg/capability"
 	"github.com/siderolabs/talos/internal/pkg/console"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -121,7 +122,7 @@ func (d *Dashboard) Runner(r runtime.Runtime) (runner.Runner, error) {
 			runner.WithCtty(0),
 			runner.WithOOMScoreAdj(-400),
 			runner.WithDroppedCapabilities(capability.AllCapabilitiesSetLowercase()),
-			runner.WithSelinuxLabel(constants.SelinuxLabelDashboard),
+			runner.WithSelinuxLabel(selabel.Dashboard()),
 			runner.WithCgroupPath(constants.CgroupDashboard),
 			runner.WithUID(constants.DashboardUserID),
 			runner.WithPriority(constants.DashboardPriority),

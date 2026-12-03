@@ -24,7 +24,7 @@ import (
 	"kernel.org/pub/linux/libs/security/libcap/cap"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/xfs/fsopen"
 )
 
@@ -418,7 +418,7 @@ func beforeServiceExec(pa *syscall.ProcAttr, data any) error {
 	if selinux.IsEnabled() {
 		label := cfg.selinuxLabel
 		if label == "" {
-			label = constants.SelinuxLabelUnconfinedService
+			label = selabel.UnconfinedService()
 		}
 
 		// The init is PID 1 of this namespace, so /proc/thread-self resolves in the

@@ -51,6 +51,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/md"
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/logging"
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -111,7 +112,7 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 
 	// make the tmpfs selinux context match the /etc label
 	if selinux.IsEnabled() {
-		etcFSOpts = append(etcFSOpts, fsopen.WithStringParameter("context", constants.EtcSelinuxLabel))
+		etcFSOpts = append(etcFSOpts, fsopen.WithStringParameter("context", selabel.Etc()))
 	}
 
 	networkEtcPoint, err := mountv3.NewManager(

@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
 	"github.com/siderolabs/talos/internal/pkg/environment"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -116,7 +117,7 @@ func (c *Containerd) Runner(r runtime.Runtime) (runner.Runner, error) {
 			)),
 			runner.WithOOMScoreAdj(-999),
 			runner.WithCgroupPath(constants.CgroupSystemRuntime),
-			runner.WithSelinuxLabel(constants.SelinuxLabelSystemRuntime),
+			runner.WithSelinuxLabel(selabel.SysContainerd()),
 			runner.WithDroppedCapabilities(constants.DefaultDroppedCapabilities),
 		),
 		restart.WithType(restart.Forever),

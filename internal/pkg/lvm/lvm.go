@@ -15,6 +15,7 @@ import (
 	"github.com/siderolabs/go-cmd/pkg/cmd"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 )
 
 const (
@@ -32,7 +33,7 @@ type LVM struct {
 func New(opts ...Option) (*LVM, error) {
 	lvm := &LVM{
 		lvm:          "/sbin/lvm",
-		selinuxLabel: "system_u:object_r:var_lock_t:s0",
+		selinuxLabel: selabel.VarLock(),
 	}
 
 	for _, opt := range opts {

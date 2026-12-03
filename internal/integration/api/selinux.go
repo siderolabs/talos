@@ -32,6 +32,7 @@ import (
 
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/helpers"
 	"github.com/siderolabs/talos/internal/integration/base"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
@@ -91,68 +92,68 @@ func (suite *SELinuxSuite) TestFileMountLabels() {
 
 	expectedLabelsWorker := map[string]string{
 		// Mounts
-		constants.SystemPath:          constants.SystemSelinuxLabel,
-		constants.EphemeralMountPoint: constants.EphemeralSelinuxLabel,
-		constants.StateMountPoint:     constants.SystemSelinuxLabel,
-		constants.SystemVarPath:       constants.SystemVarSelinuxLabel,
-		constants.RunPath:             constants.RunSelinuxLabel,
-		"/run/containerd":             "system_u:object_r:pod_containerd_run_t:s0",
-		"/run/lock":                   "system_u:object_r:var_lock_t:s0",
-		"/run/lock/lvm":               "system_u:object_r:var_lock_t:s0",
-		constants.SystemRunPath:       "system_u:object_r:system_run_t:s0",
-		"/var/run":                    constants.RunSelinuxLabel,
+		constants.SystemPath:          selabel.System(),
+		constants.EphemeralMountPoint: selabel.Ephemeral(),
+		constants.StateMountPoint:     selabel.System(),
+		constants.SystemVarPath:       selabel.SystemVar(),
+		constants.RunPath:             selabel.Run(),
+		"/run/containerd":             selabel.PodContainerdRun(),
+		"/run/lock":                   selabel.VarLock(),
+		"/run/lock/lvm":               selabel.VarLock(),
+		constants.SystemRunPath:       selabel.SystemRun(),
+		"/var/run":                    selabel.Run(),
 		// Runtime files
-		constants.APIRuntimeSocketPath:  constants.APIRuntimeSocketLabel,
-		constants.DBusClientSocketPath:  constants.DBusClientSocketLabel,
-		constants.UdevRulesPath:         constants.UdevRulesLabel,
-		constants.DBusServiceSocketPath: constants.DBusServiceSocketLabel,
-		constants.MachineSocketPath:     constants.MachineSocketLabel,
+		constants.APIRuntimeSocketPath:  selabel.ApidRuntimeSocket(),
+		constants.DBusClientSocketPath:  selabel.DBusClientSocket(),
+		constants.UdevRulesPath:         selabel.UdevRules(),
+		constants.DBusServiceSocketPath: selabel.DBusServiceSocket(),
+		constants.MachineSocketPath:     selabel.MachineSocket(),
 		// Overlays
-		"/etc/cni":                        constants.CNISELinuxLabel,
-		constants.KubernetesConfigBaseDir: constants.KubernetesConfigSELinuxLabel,
-		"/opt":                            constants.OptSELinuxLabel,
-		"/opt/cni":                        "system_u:object_r:cni_plugin_t:s0",
-		"/opt/containerd":                 "system_u:object_r:containerd_plugin_t:s0",
+		"/etc/cni":                        selabel.CNIConf(),
+		constants.KubernetesConfigBaseDir: selabel.K8sConf(),
+		"/opt":                            selabel.Opt(),
+		"/opt/cni":                        selabel.CNIPlugin(),
+		"/opt/containerd":                 selabel.ContainerdPlugin(),
 		// Directories
-		"/var/lib/containerd":           "system_u:object_r:containerd_state_t:s0",
-		"/var/lib/cni":                  "system_u:object_r:cni_state_t:s0",
-		"/var/lib/kubelet":              "system_u:object_r:kubelet_state_t:s0",
-		"/var/lib/kubelet/seccomp":      "system_u:object_r:seccomp_profile_t:s0",
-		constants.LogMountPoint:         "system_u:object_r:var_log_t:s0",
-		"/var/log/audit":                "system_u:object_r:audit_log_t:s0",
-		constants.KubernetesAuditLogDir: "system_u:object_r:kube_log_t:s0",
-		"/var/log/containers":           "system_u:object_r:containers_log_t:s0",
-		"/var/log/pods":                 "system_u:object_r:pods_log_t:s0",
+		"/var/lib/containerd":           selabel.ContainerdState(),
+		"/var/lib/cni":                  selabel.CNIState(),
+		"/var/lib/kubelet":              selabel.KubeletState(),
+		"/var/lib/kubelet/seccomp":      selabel.SeccompProfile(),
+		constants.LogMountPoint:         selabel.VarLog(),
+		"/var/log/audit":                selabel.AuditLog(),
+		constants.KubernetesAuditLogDir: selabel.KubeLog(),
+		"/var/log/containers":           selabel.ContainersLog(),
+		"/var/log/pods":                 selabel.PodsLog(),
 		// Mounts and runtime-generated files
-		"/etc":                  constants.EtcSelinuxLabel,
-		constants.SystemEtcPath: constants.EtcSelinuxLabel,
+		"/etc":                  selabel.Etc(),
+		constants.SystemEtcPath: selabel.Etc(),
 		// Build-time files
-		"/usr/share/containers/selinux/contexts": "system_u:object_r:usr_t:s0",
+		"/usr/share/containers/selinux/contexts": selabel.Usr(),
 	}
 
 	// Only running on controlplane
 	expectedLabelsControlPlane := map[string]string{
-		constants.EtcdPKIPath:                           constants.EtcdPKISELinuxLabel,
-		constants.EtcdDataPath:                          constants.EtcdDataSELinuxLabel,
-		constants.KubernetesAPIServerConfigDir:          constants.KubernetesAPIServerConfigDirSELinuxLabel,
-		constants.KubernetesAPIServerSecretsDir:         constants.KubernetesAPIServerSecretsDirSELinuxLabel,
-		constants.KubernetesControllerManagerSecretsDir: constants.KubernetesControllerManagerSecretsDirSELinuxLabel,
-		constants.KubernetesSchedulerConfigDir:          constants.KubernetesSchedulerConfigDirSELinuxLabel,
-		constants.KubernetesSchedulerSecretsDir:         constants.KubernetesSchedulerSecretsDirSELinuxLabel,
-		constants.TrustdRuntimeSocketPath:               constants.TrustdRuntimeSocketLabel,
+		constants.EtcdPKIPath:                           selabel.EtcdPKI(),
+		constants.EtcdDataPath:                          selabel.EtcdData(),
+		constants.KubernetesAPIServerConfigDir:          selabel.KubeAPIServerConfig(),
+		constants.KubernetesAPIServerSecretsDir:         selabel.KubeAPIServerSecret(),
+		constants.KubernetesControllerManagerSecretsDir: selabel.KubeControllerManagerSecret(),
+		constants.KubernetesSchedulerConfigDir:          selabel.KubeSchedulerConfig(),
+		constants.KubernetesSchedulerSecretsDir:         selabel.KubeSchedulerSecret(),
+		constants.TrustdRuntimeSocketPath:               selabel.TrustdRuntimeSocket(),
 	}
 
 	maps.Copy(expectedLabelsControlPlane, expectedLabelsWorker)
 
 	// Devices labeled by subsystems, labeled by udev
 	expectedLabelsDevices := map[string]string{
-		"/dev/rtc0":      "system_u:object_r:rtc_device_t:s0",
-		"/dev/tpm0":      "system_u:object_r:tpm_device_t:s0",
-		"/dev/tpmrm0":    "system_u:object_r:tpm_device_t:s0",
-		"/dev/watchdog":  "system_u:object_r:wdt_device_t:s0",
-		"/dev/watchdog0": "system_u:object_r:wdt_device_t:s0",
-		"/dev/null":      "system_u:object_r:null_device_t:s0",
-		"/dev/zero":      "system_u:object_r:null_device_t:s0",
+		"/dev/rtc0":      selabel.RTCDevice(),
+		"/dev/tpm0":      selabel.TPMDevice(),
+		"/dev/tpmrm0":    selabel.TPMDevice(),
+		"/dev/watchdog":  selabel.WDTDevice(),
+		"/dev/watchdog0": selabel.WDTDevice(),
+		"/dev/null":      selabel.NullDevice(),
+		"/dev/zero":      selabel.NullDevice(),
 	}
 
 	for _, node := range workers {
@@ -163,7 +164,7 @@ func (suite *SELinuxSuite) TestFileMountLabels() {
 		suite.checkFileLabels([]string{node}, suite.withSELinuxCategoriesLabels(node, expectedLabelsControlPlane), false)
 
 		// the audit log of the kube-apiserver carries the fixed level of the pod, the same at every boot
-		auditLogLabel := "system_u:object_r:kube_log_t:s0"
+		auditLogLabel := selabel.KubeLog()
 		if suite.selinuxCategories(client.WithNode(suite.ctx, node)) {
 			auditLogLabel = "system_u:object_r:kube_log_t:" + constants.KubernetesAPIServerSELinuxLevel
 		}
@@ -301,44 +302,44 @@ func (suite *SELinuxSuite) TestProcessLabels() {
 				case "systemd-udevd":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelUdevd,
+						selabel.Udev(),
 					)
 				case "dashboard":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelDashboard,
+						selabel.Dashboard(),
 					)
 				case "containerd":
 					if strings.Contains(p.Args, "/system/run/containerd") {
 						suite.Require().Contains(
 							suite.getLabel(nodeCtx, p.Pid),
-							constants.SelinuxLabelSystemRuntime,
+							selabel.SysContainerd(),
 						)
 					} else {
 						suite.Require().Contains(
 							suite.getLabel(nodeCtx, p.Pid),
-							constants.SelinuxLabelPodRuntime,
+							selabel.PodContainerd(),
 						)
 					}
 				case "init":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelMachined,
+						selabel.Init(),
 					)
 				case "kubelet":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelKubelet,
+						selabel.Kubelet(),
 					)
 				case "apid":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelApid,
+						selabel.Apid(),
 					)
 				case "trustd":
 					suite.Require().Contains(
 						suite.getLabel(nodeCtx, p.Pid),
-						constants.SelinuxLabelTrustd,
+						selabel.Trustd(),
 					)
 				}
 			}
@@ -414,9 +415,9 @@ func (suite *SELinuxSuite) selinuxCategories(nodeCtx context.Context) bool {
 // withSELinuxCategoriesLabels returns the expected labels of the node, with those of the kubelet plugin directories, which
 // the kubelet relabels for the pods when they run with MCS categories.
 func (suite *SELinuxSuite) withSELinuxCategoriesLabels(node string, expectedLabels map[string]string) map[string]string {
-	pluginDirLabel := "system_u:object_r:kubelet_state_t:s0"
+	pluginDirLabel := selabel.KubeletState()
 	if suite.selinuxCategories(client.WithNode(suite.ctx, node)) {
-		pluginDirLabel = "system_u:object_r:pod_file_t:s0"
+		pluginDirLabel = selabel.PodFile()
 	}
 
 	expectedLabels = maps.Clone(expectedLabels)
@@ -947,7 +948,7 @@ func (suite *SELinuxSuite) TestStateLabels() {
 	suite.Assert().Contains(labels, "config.yaml")
 
 	for name, label := range labels {
-		suite.Assert().Equal(constants.StateSelinuxLabel, label, "label of %s", name)
+		suite.Assert().Equal(selabel.SystemState(), label, "label of %s", name)
 	}
 }
 

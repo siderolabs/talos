@@ -23,6 +23,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	intmeta "github.com/siderolabs/talos/internal/pkg/meta"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
@@ -178,7 +179,7 @@ func (suite *VolumeConfigSuite) TestReconcileDefaults() {
 	})
 
 	ctest.AssertResources(suite,
-		xslices.Map(constants.Overlays, func(target constants.SELinuxLabeledPath) resource.ID {
+		xslices.Map(selabel.Overlays, func(target selabel.LabeledPath) resource.ID {
 			return target.Path
 		}),
 		func(r *block.VolumeConfig, asrt *assert.Assertions) {
@@ -387,7 +388,7 @@ func (suite *VolumeConfigSuite) TestReconcilePromoteETCD() {
 		// mounted at the same path, under its parent directory volume (/var/lib)
 		asrt.Equal("etcd", r.TypedSpec().Mount.TargetPath)
 		asrt.Equal(filepath.Dir(constants.EtcdDataPath), r.TypedSpec().Mount.ParentID)
-		asrt.Equal(constants.EtcdDataSELinuxLabel, r.TypedSpec().Mount.SelinuxLabel)
+		asrt.Equal(selabel.EtcdData(), r.TypedSpec().Mount.SelinuxLabel)
 	})
 
 	// CRI, KUBELET and LOG remain directories (no VolumeConfig)
@@ -474,17 +475,17 @@ func (suite *VolumeConfigSuite) reconcilePromoteSingle(volumeID, path, selinuxLa
 }
 
 func (suite *VolumeConfigSuite) TestReconcilePromoteCRI() {
-	suite.reconcilePromoteSingle(constants.CRIContainerdVolumeID, constants.CRIContainerdDataPath, constants.CRIContainerdDataSELinuxLabel,
+	suite.reconcilePromoteSingle(constants.CRIContainerdVolumeID, constants.CRIContainerdDataPath, selabel.ContainerdState(),
 		constants.EtcdDataVolumeID, constants.KubeletDataVolumeID, constants.LogVolumeID)
 }
 
 func (suite *VolumeConfigSuite) TestReconcilePromoteKUBELET() {
-	suite.reconcilePromoteSingle(constants.KubeletDataVolumeID, constants.KubeletDataPath, constants.KubeletDataSELinuxLabel,
+	suite.reconcilePromoteSingle(constants.KubeletDataVolumeID, constants.KubeletDataPath, selabel.KubeletState(),
 		constants.EtcdDataVolumeID, constants.CRIContainerdVolumeID, constants.LogVolumeID)
 }
 
 func (suite *VolumeConfigSuite) TestReconcilePromoteLOG() {
-	suite.reconcilePromoteSingle(constants.LogVolumeID, constants.LogMountPoint, constants.LogSELinuxLabel,
+	suite.reconcilePromoteSingle(constants.LogVolumeID, constants.LogMountPoint, selabel.VarLog(),
 		constants.EtcdDataVolumeID, constants.CRIContainerdVolumeID, constants.KubeletDataVolumeID)
 }
 
@@ -513,13 +514,13 @@ func (suite *VolumeConfigSuite) TestReconcilePromoteAllSystemVolumes() {
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), config.NewMachineConfig(ctr)))
 
 	ctest.AssertResource(suite, constants.EtcdDataVolumeID,
-		assertPromotedVolume(constants.EtcdDataVolumeID, constants.EtcdDataPath, constants.EtcdDataSELinuxLabel))
+		assertPromotedVolume(constants.EtcdDataVolumeID, constants.EtcdDataPath, selabel.EtcdData()))
 	ctest.AssertResource(suite, constants.CRIContainerdVolumeID,
-		assertPromotedVolume(constants.CRIContainerdVolumeID, constants.CRIContainerdDataPath, constants.CRIContainerdDataSELinuxLabel))
+		assertPromotedVolume(constants.CRIContainerdVolumeID, constants.CRIContainerdDataPath, selabel.ContainerdState()))
 	ctest.AssertResource(suite, constants.KubeletDataVolumeID,
-		assertPromotedVolume(constants.KubeletDataVolumeID, constants.KubeletDataPath, constants.KubeletDataSELinuxLabel))
+		assertPromotedVolume(constants.KubeletDataVolumeID, constants.KubeletDataPath, selabel.KubeletState()))
 	ctest.AssertResource(suite, constants.LogVolumeID,
-		assertPromotedVolume(constants.LogVolumeID, constants.LogMountPoint, constants.LogSELinuxLabel))
+		assertPromotedVolume(constants.LogVolumeID, constants.LogMountPoint, selabel.VarLog()))
 }
 
 func (suite *VolumeConfigSuite) TestReconcilePromoteETCDEncrypted() {

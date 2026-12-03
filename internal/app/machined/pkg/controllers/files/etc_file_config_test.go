@@ -17,10 +17,10 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	filesctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/files"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	runtimecfg "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
 )
@@ -54,7 +54,7 @@ func (suite *EtcFileConfigSuite) assertEtcFileSpec(id resource.ID, contents stri
 		asrt.Equal(resource.PhaseRunning, r.Metadata().Phase())
 		asrt.EqualValues(0o644, r.TypedSpec().Mode)
 		asrt.Equal(contents, string(r.TypedSpec().Contents))
-		asrt.Equal(constants.EtcSelinuxLabel, r.TypedSpec().SelinuxLabel)
+		asrt.Equal(selabel.Etc(), r.TypedSpec().SelinuxLabel)
 	})
 }
 

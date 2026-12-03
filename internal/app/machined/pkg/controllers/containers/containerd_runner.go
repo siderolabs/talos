@@ -32,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	containerdrunner "github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/containerd"
 	"github.com/siderolabs/talos/internal/pkg/capability"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	containersres "github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
@@ -129,9 +130,9 @@ func (r *containerdRunner) Run(
 
 	// The mount alone does not make the socket usable: only the machined-access domain is permitted to
 	// connect to it, so a container that asked for the socket has to be labeled for it as well.
-	selinuxLabel := constants.SelinuxLabelTalosContainer
+	selinuxLabel := selabel.TalosContainer()
 	if spec.Security.MachinedAccess {
-		selinuxLabel = constants.SelinuxLabelTalosContainerMachined
+		selinuxLabel = selabel.TalosContainerMachined()
 	}
 
 	// The labels above run at s0: the container's own categories replace the level.

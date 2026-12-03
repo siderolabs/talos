@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/pemutils"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
@@ -183,7 +184,7 @@ func (ctrl *RenderSecretsStaticPodController) Run(ctx context.Context, r control
 			{
 				name:         "kube-apiserver",
 				directory:    constants.KubernetesAPIServerSecretsDir,
-				selinuxLabel: constants.KubernetesAPIServerSecretsDirSELinuxLabel,
+				selinuxLabel: selabel.KubeAPIServerSecret(),
 				uid:          constants.KubernetesAPIServerRunUser,
 				gid:          constants.KubernetesAPIServerRunGroup,
 				secrets: []secret{
@@ -254,7 +255,7 @@ func (ctrl *RenderSecretsStaticPodController) Run(ctx context.Context, r control
 			{
 				name:         "kube-controller-manager",
 				directory:    constants.KubernetesControllerManagerSecretsDir,
-				selinuxLabel: constants.KubernetesControllerManagerSecretsDirSELinuxLabel,
+				selinuxLabel: selabel.KubeControllerManagerSecret(),
 				uid:          constants.KubernetesControllerManagerRunUser,
 				gid:          constants.KubernetesControllerManagerRunGroup,
 				secrets: []secret{
@@ -282,7 +283,7 @@ func (ctrl *RenderSecretsStaticPodController) Run(ctx context.Context, r control
 			{
 				name:         "kube-scheduler",
 				directory:    constants.KubernetesSchedulerSecretsDir,
-				selinuxLabel: constants.KubernetesSchedulerSecretsDirSELinuxLabel,
+				selinuxLabel: selabel.KubeSchedulerSecret(),
 				uid:          constants.KubernetesSchedulerRunUser,
 				gid:          constants.KubernetesSchedulerRunGroup,
 				files: []file{

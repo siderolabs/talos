@@ -15,7 +15,7 @@ import (
 
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/xfs"
 	"github.com/siderolabs/talos/pkg/xfs/fsopen"
 )
@@ -30,7 +30,7 @@ func Setup(target string, logger *zap.Logger) (xfs.Root, func() error, error) {
 	}
 
 	if selinux.IsEnabled() {
-		fsOptions = append(fsOptions, fsopen.WithStringParameter("context", constants.SystemSelinuxLabel))
+		fsOptions = append(fsOptions, fsopen.WithStringParameter("context", selabel.System()))
 	}
 
 	if err := os.MkdirAll(target, 0o755); err != nil {

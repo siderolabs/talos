@@ -16,6 +16,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/config/merge"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
@@ -88,7 +89,7 @@ func (ctrl *CRIBaseRuntimeSpecController) Run(ctx context.Context, r controller.
 
 				spec.Contents = contents
 				spec.Mode = 0o600
-				spec.SelinuxLabel = constants.EtcSelinuxLabel
+				spec.SelinuxLabel = selabel.Etc()
 
 				return nil
 			}); err != nil {

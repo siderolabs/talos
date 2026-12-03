@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/containers/image"
 	"github.com/siderolabs/talos/internal/pkg/containers/image/console"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
@@ -73,7 +74,7 @@ func PullAndValidateInstallerImage(ctx context.Context, resources state.State, r
 	}
 
 	if selinux.IsEnabled() {
-		specOpts = append(specOpts, oci.WithSelinuxLabel(constants.SelinuxLabelInstaller))
+		specOpts = append(specOpts, oci.WithSelinuxLabel(selabel.Installer()))
 	}
 
 	containerOpts := []containerd.NewContainerOpts{

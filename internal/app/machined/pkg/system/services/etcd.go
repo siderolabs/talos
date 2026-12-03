@@ -31,6 +31,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/containers/image/console"
 	"github.com/siderolabs/talos/internal/pkg/environment"
 	"github.com/siderolabs/talos/internal/pkg/etcd"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
@@ -159,7 +160,7 @@ func (e *Etcd) Runner(r runtime.Runtime) (runner.Runner, error) {
 			runner.WithContainerImage(e.imgRef),
 			runner.WithEnv(env),
 			runner.WithCgroupPath(constants.CgroupEtcd),
-			runner.WithSelinuxLabel(constants.SELinuxLabelEtcd),
+			runner.WithSelinuxLabel(selabel.Etcd()),
 			runner.WithOCISpecOpts(
 				oci.WithDroppedCapabilities(cap.Known()),
 				oci.WithHostNamespace(specs.NetworkNamespace),

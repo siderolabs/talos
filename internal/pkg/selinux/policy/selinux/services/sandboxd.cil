@@ -13,7 +13,7 @@
 ;
 ; The transition into sandboxd_t is set up by the service_p macro (entrypoint on
 ; init_exec_t) plus init_t's existing "init_t -> service_p transition" grant;
-; machined sets the pending exec label (SelinuxLabelSandboxd) on the fork thread.
+; machined sets the pending exec label (selabel.Sandboxd) on the fork thread.
 (type sandboxd_t)
 (call service_p (sandboxd_t init_exec_t))
 

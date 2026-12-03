@@ -14,6 +14,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/volumes"
 	"github.com/siderolabs/talos/internal/pkg/celmatch"
 	"github.com/siderolabs/talos/internal/pkg/partition"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -60,7 +61,7 @@ func GetStateVolumeTransformer(encryptionMeta *runtime.MetaKey, inContainer, isA
 				WithType(block.VolumeTypeDirectory).
 				WithMount(block.MountSpec{
 					TargetPath:   constants.StateMountPoint,
-					SelinuxLabel: constants.StateSelinuxLabel,
+					SelinuxLabel: selabel.SystemState(),
 					FileMode:     0o700,
 					UID:          0,
 					GID:          0,
@@ -101,7 +102,7 @@ func GetEphemeralVolumeTransformer(inContainer bool) volumeConfigTransformer {
 				WithType(block.VolumeTypeDirectory).
 				WithMount(block.MountSpec{
 					TargetPath:   constants.EphemeralMountPoint,
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     0o755,
 					UID:          0,
 					GID:          0,
@@ -134,7 +135,7 @@ func GetEphemeralVolumeTransformer(inContainer bool) volumeConfigTransformer {
 					}).
 					WithMount(block.MountSpec{
 						TargetPath:          constants.EphemeralMountPoint,
-						SelinuxLabel:        constants.EphemeralSelinuxLabel,
+						SelinuxLabel:        selabel.Ephemeral(),
 						FileMode:            0o755,
 						UID:                 0,
 						GID:                 0,
@@ -182,7 +183,7 @@ func GetOverlayVolumesTransformer(inContainer bool) func(configconfig.Config) ([
 
 		var resources []VolumeResource
 
-		for _, overlay := range constants.Overlays {
+		for _, overlay := range selabel.Overlays {
 			resources = append(resources, VolumeResource{
 				VolumeID: overlay.Path,
 				Label:    block.SystemVolumeLabel,
@@ -213,7 +214,7 @@ func GetOverlayVolumesTransformer(inContainer bool) func(configconfig.Config) ([
 func stateMountSpec() block.MountSpec {
 	return block.MountSpec{
 		TargetPath:       constants.StateMountPoint,
-		SelinuxLabel:     constants.StateSelinuxLabel,
+		SelinuxLabel:     selabel.SystemState(),
 		FileMode:         0o700,
 		UID:              0,
 		GID:              0,
@@ -307,7 +308,7 @@ var promotableVolumeDefinitions = []struct {
 	{
 		ID:           constants.EtcdDataVolumeID,
 		Path:         constants.EtcdDataPath,
-		SELinuxLabel: constants.EtcdDataSELinuxLabel,
+		SELinuxLabel: selabel.EtcdData(),
 		Mode:         0o700,
 		UID:          constants.EtcdUserID,
 		GID:          constants.EtcdUserID,
@@ -316,19 +317,19 @@ var promotableVolumeDefinitions = []struct {
 	{
 		ID:           constants.CRIContainerdVolumeID,
 		Path:         constants.CRIContainerdDataPath,
-		SELinuxLabel: constants.CRIContainerdDataSELinuxLabel,
+		SELinuxLabel: selabel.ContainerdState(),
 		Mode:         0o000,
 	},
 	{
 		ID:           constants.KubeletDataVolumeID,
 		Path:         constants.KubeletDataPath,
-		SELinuxLabel: constants.KubeletDataSELinuxLabel,
+		SELinuxLabel: selabel.KubeletState(),
 		Mode:         0o700,
 	},
 	{
 		ID:           constants.LogVolumeID,
 		Path:         constants.LogMountPoint,
-		SELinuxLabel: constants.LogSELinuxLabel,
+		SELinuxLabel: selabel.VarLog(),
 		Mode:         0o755,
 	},
 }
@@ -442,7 +443,7 @@ var standardVolumeDefinitions = []struct {
 	{
 		Path:         "/var/log/audit",
 		Mode:         0o700,
-		SELinuxLabel: "system_u:object_r:audit_log_t:s0",
+		SELinuxLabel: selabel.AuditLog(),
 	},
 	{
 		Path:         constants.KubernetesAuditLogDir,
@@ -450,23 +451,23 @@ var standardVolumeDefinitions = []struct {
 		UID:          constants.KubernetesAPIServerRunUser,
 		GID:          constants.KubernetesAPIServerRunGroup,
 		Recursive:    true,
-		SELinuxLabel: "system_u:object_r:kube_log_t:s0",
+		SELinuxLabel: selabel.KubeLog(),
 	},
 	{
 		Path:         "/var/log/containers",
 		Mode:         0o755,
-		SELinuxLabel: "system_u:object_r:containers_log_t:s0",
+		SELinuxLabel: selabel.ContainersLog(),
 	},
 	{
 		Path:         "/var/log/pods",
 		Mode:         0o755,
-		SELinuxLabel: "system_u:object_r:pods_log_t:s0",
+		SELinuxLabel: selabel.PodsLog(),
 	},
 	// /var/lib
 	{
 		Path:         "/var/lib",
 		Mode:         0o700,
-		SELinuxLabel: constants.EphemeralSelinuxLabel,
+		SELinuxLabel: selabel.Ephemeral(),
 	},
 	// ETCD, CRI (containerd), KUBELET and LOG (/var/log) are "promotable" system volumes: by
 	// default they are directories under EPHEMERAL, but they can be promoted to a dedicated
@@ -475,30 +476,30 @@ var standardVolumeDefinitions = []struct {
 		Path:         "/var/lib/cni",
 		Mode:         0o700,
 		Recursive:    true,
-		SELinuxLabel: "system_u:object_r:cni_state_t:s0",
+		SELinuxLabel: selabel.CNIState(),
 	},
 	{
 		Path:         "/var/lib/kubelet/seccomp",
 		Mode:         0o700,
-		SELinuxLabel: "system_u:object_r:seccomp_profile_t:s0",
+		SELinuxLabel: selabel.SeccompProfile(),
 	},
 	{
 		Path:         constants.SeccompProfilesDirectory,
 		Mode:         0o700,
 		Recursive:    true,
-		SELinuxLabel: "system_u:object_r:seccomp_profile_t:s0",
+		SELinuxLabel: selabel.SeccompProfile(),
 	},
 	// /var/mnt
 	{
 		Path:         constants.UserVolumeMountPoint,
 		Mode:         0o755,
-		SELinuxLabel: constants.EphemeralSelinuxLabel,
+		SELinuxLabel: selabel.Ephemeral(),
 	},
 	// /var/run
 	{
 		Path:         "/var/run/lock",
 		Mode:         0o755,
-		SELinuxLabel: "system_u:object_r:var_lock_t:s0",
+		SELinuxLabel: selabel.VarLock(),
 	},
 }
 

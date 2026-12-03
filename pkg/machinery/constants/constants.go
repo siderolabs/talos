@@ -192,9 +192,6 @@ const (
 	// the state path.
 	StateMountPoint = "/system/state"
 
-	// StateSelinuxLabel is the label to be assigned to the state mount.
-	StateSelinuxLabel = "system_u:object_r:system_state_t:s0"
-
 	// BootPartitionLabel is the label of the partition to use for mounting at
 	// the boot path.
 	BootPartitionLabel = "BOOT"
@@ -211,12 +208,6 @@ const (
 	// the data path.
 	EphemeralMountPoint = "/var"
 
-	// EphemeralSelinuxLabel is the label to be assigned to the ephemeral mount.
-	EphemeralSelinuxLabel = "system_u:object_r:ephemeral_t:s0"
-
-	// OptSELinuxLabel is the SELinux label to be set for /opt overlay mount.
-	OptSELinuxLabel = "system_u:object_r:opt_t:s0"
-
 	// RootMountPoint is the label of the partition to use for mounting at
 	// the root path.
 	RootMountPoint = "/"
@@ -230,9 +221,6 @@ const (
 
 	// KubernetesConfigBaseDir is the path to the base Kubernetes configuration directory.
 	KubernetesConfigBaseDir = "/etc/kubernetes"
-
-	// KubernetesConfigSELinuxLabel is the SELinux label to be set for the Kubernetes configuration directory overlay mount.
-	KubernetesConfigSELinuxLabel = "system_u:object_r:k8s_conf_t:s0"
 
 	// DefaultCertificatesDir is the path the Kubernetes PKI directory.
 	DefaultCertificatesDir = KubernetesConfigBaseDir + "/" + "pki"
@@ -315,32 +303,17 @@ const (
 	// KubernetesAPIServerSecretsDir defines directory with kube-apiserver secrets.
 	KubernetesAPIServerSecretsDir = KubebernetesStaticSecretsDir + "/" + "kube-apiserver"
 
-	// KubernetesAPIServerSecretsDirSELinuxLabel defines SELinux label for the directory with kube-apiserver secrets.
-	KubernetesAPIServerSecretsDirSELinuxLabel = "system_u:object_r:kube_apiserver_secret_t:s0"
-
 	// KubernetesAPIServerConfigDir defines directory with kube-apiserver configs.
 	KubernetesAPIServerConfigDir = KubebernetesStaticConfigDir + "/" + "kube-apiserver"
-
-	// KubernetesAPIServerConfigDirSELinuxLabel defines SELinux label for the directory with kube-apiserver configs.
-	KubernetesAPIServerConfigDirSELinuxLabel = "system_u:object_r:kube_apiserver_config_t:s0"
 
 	// KubernetesControllerManagerSecretsDir defines ephemeral directory with kube-controller-manager secrets.
 	KubernetesControllerManagerSecretsDir = KubebernetesStaticSecretsDir + "/" + "kube-controller-manager"
 
-	// KubernetesControllerManagerSecretsDirSELinuxLabel defines SELinux label for the ephemeral directory with kube-controller-manager secrets.
-	KubernetesControllerManagerSecretsDirSELinuxLabel = "system_u:object_r:kube_controller_manager_secret_t:s0"
-
 	// KubernetesSchedulerSecretsDir defines ephemeral directory with kube-scheduler secrets.
 	KubernetesSchedulerSecretsDir = KubebernetesStaticSecretsDir + "/" + "kube-scheduler"
 
-	// KubernetesSchedulerSecretsDirSELinuxLabel defines SELinux label for the ephemeral directory with kube-scheduler secrets.
-	KubernetesSchedulerSecretsDirSELinuxLabel = "system_u:object_r:kube_scheduler_secret_t:s0"
-
 	// KubernetesSchedulerConfigDir defines ephemeral directory with kube-scheduler configs.
 	KubernetesSchedulerConfigDir = KubebernetesStaticConfigDir + "/" + "kube-scheduler"
-
-	// KubernetesSchedulerConfigDirSELinuxLabel defines SELinux label for the ephemeral directory with kube-scheduler configs.
-	KubernetesSchedulerConfigDirSELinuxLabel = "system_u:object_r:kube_scheduler_config_t:s0"
 
 	// KubernetesAPIServerRunUser defines UID to the API Server.
 	KubernetesAPIServerRunUser = 65534
@@ -489,17 +462,11 @@ const (
 	// EtcdPKIPath is the path to the etcd PKI directory.
 	EtcdPKIPath = "/system/secrets/etcd"
 
-	// EtcdPKISELinuxLabel is the SELinux label for the etcd PKI directory.
-	EtcdPKISELinuxLabel = "system_u:object_r:etcd_pki_t:s0"
-
 	// EtcdDataPath is the path where etcd stores its' data.
 	EtcdDataPath = "/var/lib/etcd"
 
 	// EtcdDataVolumeID is the ID of the etcd data volume.
 	EtcdDataVolumeID = "ETCD"
-
-	// EtcdDataSELinuxLabel is the SELinux label for the etcd data directory.
-	EtcdDataSELinuxLabel = "system_u:object_r:etcd_data_t:s0"
 
 	// EtcdRecoverySnapshotPath is the path where etcd snapshot is uploaded for recovery.
 	EtcdRecoverySnapshotPath = "/var/lib/etcd.snapshot"
@@ -513,23 +480,14 @@ const (
 	// CRIContainerdVolumeID is the ID of the CRI containerd data volume.
 	CRIContainerdVolumeID = "CRI"
 
-	// CRIContainerdDataSELinuxLabel is the SELinux label for the CRI containerd data directory.
-	CRIContainerdDataSELinuxLabel = "system_u:object_r:containerd_state_t:s0"
-
 	// KubeletDataPath is the path where the kubelet stores its' state.
 	KubeletDataPath = "/var/lib/kubelet"
 
 	// KubeletDataVolumeID is the ID of the kubelet data volume.
 	KubeletDataVolumeID = "KUBELET"
 
-	// KubeletDataSELinuxLabel is the SELinux label for the kubelet data directory.
-	KubeletDataSELinuxLabel = "system_u:object_r:kubelet_state_t:s0"
-
 	// LogVolumeID is the ID of the log data volume.
 	LogVolumeID = "LOG"
-
-	// LogSELinuxLabel is the SELinux label for the log directory.
-	LogSELinuxLabel = "system_u:object_r:var_log_t:s0"
 
 	// ConfigFilename is the filename of the saved config in STATE partition.
 	ConfigFilename = "config.yaml"
@@ -670,20 +628,11 @@ const (
 	// APIRuntimeSocketPath is the path to file socket of runtime server for apid.
 	APIRuntimeSocketPath = SystemRunPath + "/apid/runtime.sock"
 
-	// APIRuntimeSocketLabel is the SELinux label for apid runtime socket file.
-	APIRuntimeSocketLabel = "system_u:object_r:apid_runtime_socket_t:s0"
-
 	// TrustdRuntimeSocketPath is the path to file socket of runtime server for trustd.
 	TrustdRuntimeSocketPath = SystemRunPath + "/trustd/runtime.sock"
 
-	// TrustdRuntimeSocketLabel is the SELinux label for trustd runtime socket file.
-	TrustdRuntimeSocketLabel = "system_u:object_r:trustd_runtime_socket_t:s0"
-
 	// MachineSocketPath is the path to file socket of machine API.
 	MachineSocketPath = SystemRunPath + "/machined/machine.sock"
-
-	// MachineSocketLabel is the SELinux label for socket of machine API.
-	MachineSocketLabel = "system_u:object_r:machine_socket_t:s0"
 
 	// NetworkSocketPath is the path to file socket of network API.
 	NetworkSocketPath = SystemRunPath + "/networkd/networkd.sock"
@@ -789,14 +738,8 @@ const (
 	// and directories.
 	SystemPath = "/system"
 
-	// SystemSelinuxLabel is the SELinux label for runtime system related files and directories.
-	SystemSelinuxLabel = "system_u:object_r:system_t:s0"
-
 	// RunPath is the path to the system run directory.
 	RunPath = "/run"
-
-	// RunSelinuxLabel is the SELinux label for the run directory.
-	RunSelinuxLabel = "system_u:object_r:run_t:s0"
 
 	// VarSystemOverlaysPath is the path where overlay mounts are created.
 	VarSystemOverlaysPath = "/var/system/overlays"
@@ -807,14 +750,8 @@ const (
 	// SystemVarPath is the path to the system var directory.
 	SystemVarPath = SystemPath + "/var"
 
-	// SystemVarSelinuxLabel is the SELinux label for the system var directory.
-	SystemVarSelinuxLabel = "system_u:object_r:system_var_t:s0"
-
 	// SystemEtcPath is the path to the system etc directory.
 	SystemEtcPath = SystemPath + "/etc"
-
-	// EtcSelinuxLabel is the SELinux label for the /etc and /system/etc directories.
-	EtcSelinuxLabel = "system_u:object_r:etc_t:s0"
 
 	// SystemLibexecPath is the path to the system libexec directory.
 	SystemLibexecPath = SystemPath + "/libexec"
@@ -877,21 +814,6 @@ const (
 	// not pin RAM in a tmpfs — the default in-memory debug containerd roots on tmpfs.
 	DebugHostNsWorkdirBase = "/var/system/debug"
 
-	// SelinuxLabelMachined is the SELinux label for machined.
-	SelinuxLabelMachined = "system_u:system_r:init_t:s0"
-
-	// SelinuxLabelInstaller is the SELinux label for the installer.
-	SelinuxLabelInstaller = "system_u:system_r:installer_t:s0"
-
-	// SelinuxLabelUnconfinedSysContainer is the SELinux label for system containers without label set (normally extensions).
-	SelinuxLabelUnconfinedSysContainer = "system_u:system_r:unconfined_container_t:s0"
-
-	// SelinuxLabelTalosContainer is the SELinux label for containers declared via ContainerConfig.
-	//
-	// Distinct from the pod label even though both run on the CRI containerd: these are not pods, and
-	// a domain of their own is what lets them be told apart in audit and confined separately.
-	SelinuxLabelTalosContainer = "system_u:system_r:taloscontainer_t:s0"
-
 	// SELinuxCategoryCount is the number of MCS categories in the policy, c0 to c1023.
 	//
 	// With SELinux categories enabled, they are split in three: the CRI draws the pair of a pod from
@@ -906,16 +828,6 @@ const (
 	// unless Talos picks it (e.g. KubernetesAPIServerSELinuxLevel).
 	SELinuxReservedCategoryStart = 1008
 
-	// SelinuxLabelTalosContainerMachined is the SELinux label for containers declared via
-	// ContainerConfig with security.machinedAccess set.
-	SelinuxLabelTalosContainerMachined = "system_u:system_r:taloscontainer_machined_t:s0"
-
-	// SelinuxLabelUnconfinedService is the SELinux label for process without label set (normally should not occur).
-	SelinuxLabelUnconfinedService = "system_u:system_r:unconfined_service_t:s0"
-
-	// SelinuxLabelSystemRuntime is the SELinux label for containerd runtime processes.
-	SelinuxLabelSystemRuntime = "system_u:system_r:sys_containerd_t:s0"
-
 	// CgroupApid is the cgroup name for apid runtime processes.
 	CgroupApid = CgroupSystem + "/apid"
 
@@ -927,9 +839,6 @@ const (
 
 	// CgroupApidMillicores is the CPU weight for the apid process.
 	CgroupApidMillicores = 500
-
-	// SelinuxLabelApid is the SELinux label for apid runtime processes.
-	SelinuxLabelApid = "system_u:system_r:apid_t:s0"
 
 	// CgroupTrustd is the cgroup name for trustd runtime processes.
 	CgroupTrustd = CgroupSystem + "/trustd"
@@ -943,9 +852,6 @@ const (
 	// CgroupTrustdMillicores is the CPU weight for the trustd process.
 	CgroupTrustdMillicores = 250
 
-	// SelinuxLabelTrustd is the SELinux label for trustd runtime processes.
-	SelinuxLabelTrustd = "system_u:system_r:trustd_t:s0"
-
 	// CgroupUdevd is the cgroup name for udevd runtime processes.
 	CgroupUdevd = CgroupSystem + "/udevd"
 
@@ -954,9 +860,6 @@ const (
 
 	// CgroupUdevdMillicores is the CPU weight for the udevd process.
 	CgroupUdevdMillicores = 250
-
-	// SelinuxLabelUdevd is the SELinux label for udevd runtime processes.
-	SelinuxLabelUdevd = "system_u:system_r:udev_t:s0"
 
 	// CgroupExtensions is the cgroup name for system extension processes.
 	CgroupExtensions = CgroupSystem + "/extensions"
@@ -978,13 +881,6 @@ const (
 
 	// CgroupDashboard is the cgroup name for dashboard process.
 	CgroupDashboard = CgroupSystem + "/dashboard"
-
-	// SelinuxLabelDashboard is the SELinux label for dashboard process.
-	SelinuxLabelDashboard = "system_u:system_r:dashboard_t:s0"
-
-	// SelinuxLabelSandboxd is the SELinux label for the sandboxd process (PID 1 of
-	// the sandbox PID+mount namespace that launches the container-plane services).
-	SelinuxLabelSandboxd = "system_u:system_r:sandboxd_t:s0"
 
 	// CgroupSystemSandbox is the cgroup name for the sandbox processe for the CRI workloads.
 	CgroupSystemSandbox = CgroupSystem + "/sandbox"
@@ -1040,9 +936,6 @@ const (
 	// CgroupPodRuntimeMillicores is the CPU weight for the pod runtime cgroup.
 	CgroupPodRuntimeMillicores = 1000
 
-	// SelinuxLabelPodRuntime is the SELinux label for kubernetes containerd runtime processes.
-	SelinuxLabelPodRuntime = "system_u:system_r:pod_containerd_t:s0"
-
 	// CgroupPodRuntimeReservedMemory is the hard memory protection for the cri runtime processes.
 	CgroupPodRuntimeReservedMemory = 196 * 1024 * 1024
 
@@ -1064,14 +957,8 @@ const (
 	// CgroupEtcdMillicores is the CPU weight for the etcd process.
 	CgroupEtcdMillicores = 2000
 
-	// SELinuxLabelEtcd is the SELinux label for etcd process.
-	SELinuxLabelEtcd = "system_u:system_r:etcd_t:s0"
-
 	// CgroupKubelet is the cgroup name for kubelet process.
 	CgroupKubelet = CgroupPodRuntimeRoot + "/kubelet"
-
-	// SelinuxLabelKubelet is the SELinux label for kubelet process.
-	SelinuxLabelKubelet = "system_u:system_r:kubelet_t:s0"
 
 	// CgroupKubeletReservedMemory is the hard memory protection for the kubelet processes.
 	CgroupKubeletReservedMemory = 96 * 1024 * 1024
@@ -1116,9 +1003,6 @@ const (
 
 	// NoneCNI is the string to indicate that CNI will not be managed by Talos.
 	NoneCNI = "none"
-
-	// CNISELinuxLabel is the SELinux label to be set for CNI configuration overlay mount.
-	CNISELinuxLabel = "system_u:object_r:cni_conf_t:s0"
 
 	// DefaultIPv4PodCIDR is the IPv4 network to be used for kubernetes Pods.
 	DefaultIPv4PodCIDR = "10.244.0.0/16"
@@ -1323,9 +1207,6 @@ const (
 	// UdevRulesPath rules file path.
 	UdevRulesPath = UdevDir + "/" + "rules.d/99-talos.rules"
 
-	// UdevRulesLabel rules file SELinux label.
-	UdevRulesLabel = "system_u:object_r:udev_rules_t:s0"
-
 	// LoggingFormatJSONLines represents "JSON lines" logging format.
 	LoggingFormatJSONLines = "json_lines"
 
@@ -1355,14 +1236,8 @@ const (
 	// DBusServiceSocketPath is the path to the D-Bus socket for the logind mock to connect to.
 	DBusServiceSocketPath = SystemRunPath + "/dbus/service.socket"
 
-	// DBusServiceSocketLabel is the SELinux label for the D-Bus socket for the logind mock to connect to.
-	DBusServiceSocketLabel = "system_u:object_r:dbus_service_socket_t:s0"
-
 	// DBusClientSocketPath is the path to the D-Bus socket for the kubelet to connect to.
 	DBusClientSocketPath = "/run/dbus/system_bus_socket"
-
-	// DBusClientSocketLabel is the SELinux label for the D-Bus socket for the kubelet to connect to.
-	DBusClientSocketLabel = "system_u:object_r:dbus_client_socket_t:s0"
 
 	// LibModulesPath is the path to the system's lib modules directory.
 	LibModulesPath = "/usr/lib/modules"
@@ -1746,21 +1621,6 @@ const (
 	MacKey          = "mac"
 	CodeKey         = "code"
 )
-
-// SELinuxLabeledPath is an object used to describe overlay mounts with SELinux labels applied on creation.
-type SELinuxLabeledPath struct {
-	Path  string
-	Label string
-	// Secure applies the nosuid+nodev+noexec triplet to the overlay. Set
-	// for config-only overlays (e.g. /etc/cni, /etc/kubernetes); leave
-	// false for overlays that host plugin/helper binaries (e.g. /opt).
-	Secure bool
-}
-
-// Overlays is the set of paths to create overlay mounts for.
-var Overlays = []SELinuxLabeledPath{
-	{Path: "/opt", Label: OptSELinuxLabel},
-}
 
 // DefaultDroppedCapabilities is the default set of capabilities to drop.
 var DefaultDroppedCapabilities = map[string]struct{}{

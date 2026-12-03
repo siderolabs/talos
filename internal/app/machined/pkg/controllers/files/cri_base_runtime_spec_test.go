@@ -18,6 +18,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	filesctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/files"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
@@ -45,7 +46,7 @@ func (suite *CRIBaseRuntimeSpecSuite) TestDefaults() {
 		asrt.Empty(ociSpec.Process.Rlimits)
 		asrt.Equal("/default", ociSpec.Process.Cwd)
 		asrt.Equal(fs.FileMode(0o600), etcFile.TypedSpec().Mode)
-		asrt.Equal(constants.EtcSelinuxLabel, etcFile.TypedSpec().SelinuxLabel)
+		asrt.Equal(selabel.Etc(), etcFile.TypedSpec().SelinuxLabel)
 	})
 }
 

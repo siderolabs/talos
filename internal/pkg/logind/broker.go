@@ -23,7 +23,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 )
 
 const authTimeout = 10 * time.Second
@@ -61,7 +61,7 @@ func NewBroker(ctx context.Context, serviceSocketPath, clientSocketPath, clientC
 		return nil, err
 	}
 
-	if err = selinux.SetLabel(serviceSocketPath, constants.DBusServiceSocketLabel); err != nil {
+	if err = selinux.SetLabel(serviceSocketPath, selabel.DBusServiceSocket()); err != nil {
 		return nil, err
 	}
 
@@ -70,7 +70,7 @@ func NewBroker(ctx context.Context, serviceSocketPath, clientSocketPath, clientC
 		return nil, err
 	}
 
-	if err = selinux.SetLabel(clientSocketPath, constants.DBusClientSocketLabel); err != nil {
+	if err = selinux.SetLabel(clientSocketPath, selabel.DBusClientSocket()); err != nil {
 		return nil, err
 	}
 

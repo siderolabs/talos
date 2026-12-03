@@ -24,6 +24,7 @@ import (
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
@@ -210,7 +211,7 @@ func (ctrl *UdevRulesController) setupRulesRoot(logger *zap.Logger) error {
 	}
 
 	if selinux.IsEnabled() {
-		opts = append(opts, fsopen.WithStringParameter("context", constants.UdevRulesLabel))
+		opts = append(opts, fsopen.WithStringParameter("context", selabel.UdevRules()))
 	}
 
 	mgr := mountv3.NewManager(
@@ -297,7 +298,7 @@ func (ctrl *UdevRulesController) setLabel() error {
 }
 
 func (ctrl *UdevRulesController) setLabelInRoot(root xfs.Root, rulesFile string) error {
-	if err := selinux.FSetLabel(root, rulesFile, constants.UdevRulesLabel); err != nil {
+	if err := selinux.FSetLabel(root, rulesFile, selabel.UdevRules()); err != nil {
 		return fmt.Errorf("failed to label custom udev rules file: %w", err)
 	}
 

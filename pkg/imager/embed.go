@@ -18,6 +18,7 @@ import (
 	"github.com/siderolabs/gen/xerrors"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/imager/profile"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/extensions"
@@ -117,7 +118,7 @@ func BuildEmbeddedConfigExtension(machineConfig []byte) (io.Reader, error) {
 		Mode:     0o400,
 		Size:     int64(len(machineConfig)),
 		PAXRecords: map[string]string{
-			constants.TarPaxHeaderSELinux: constants.StateSelinuxLabel,
+			constants.TarPaxHeaderSELinux: selabel.SystemState(),
 		},
 	}); err != nil {
 		return nil, fmt.Errorf("failed to write embedded header: %w", err)

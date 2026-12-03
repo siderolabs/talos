@@ -29,6 +29,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
@@ -209,7 +210,7 @@ func (ctrl *RenderConfigsStaticPodController) Run(ctx context.Context, r control
 			{
 				name:         "kube-apiserver",
 				directory:    constants.KubernetesAPIServerConfigDir,
-				selinuxLabel: constants.KubernetesAPIServerConfigDirSELinuxLabel,
+				selinuxLabel: selabel.KubeAPIServerConfig(),
 				uid:          constants.KubernetesAPIServerRunUser,
 				gid:          constants.KubernetesAPIServerRunGroup,
 				configs:      apiServerConfigFiles,
@@ -218,7 +219,7 @@ func (ctrl *RenderConfigsStaticPodController) Run(ctx context.Context, r control
 			{
 				name:         "kube-scheduler",
 				directory:    constants.KubernetesSchedulerConfigDir,
-				selinuxLabel: constants.KubernetesSchedulerConfigDirSELinuxLabel,
+				selinuxLabel: selabel.KubeSchedulerConfig(),
 				uid:          constants.KubernetesSchedulerRunUser,
 				gid:          constants.KubernetesSchedulerRunGroup,
 				configs: []configFile{

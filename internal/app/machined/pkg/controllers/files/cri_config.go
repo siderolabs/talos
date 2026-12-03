@@ -20,6 +20,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/pkg/containers/cri/containerd"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/internal/pkg/toml"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
@@ -218,7 +219,7 @@ func (ctrl *CRIConfigController) renderConfig(
 
 			spec.Contents = merged
 			spec.Mode = 0o600
-			spec.SelinuxLabel = constants.EtcSelinuxLabel
+			spec.SelinuxLabel = selabel.Etc()
 
 			return nil
 		}); err != nil {

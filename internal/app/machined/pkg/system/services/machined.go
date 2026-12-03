@@ -25,6 +25,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/goroutine"
 	"github.com/siderolabs/talos/internal/pkg/miniprocfs"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/grpc/factory"
 	"github.com/siderolabs/talos/pkg/grpc/middleware/auth/unix"
@@ -310,7 +311,7 @@ func (s *machinedService) Main(ctx context.Context, _ runtime.Runtime, logWriter
 		return err
 	}
 
-	if err := selinux.SetLabel(constants.MachineSocketPath, constants.MachineSocketLabel); err != nil {
+	if err := selinux.SetLabel(constants.MachineSocketPath, selabel.MachineSocket()); err != nil {
 		return err
 	}
 

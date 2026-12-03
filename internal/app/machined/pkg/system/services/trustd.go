@@ -32,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
 	"github.com/siderolabs/talos/internal/pkg/environment"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/grpc/middleware/auth/unix"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -98,7 +99,7 @@ func (t *Trustd) PreFunc(ctx context.Context, r runtime.Runtime) error {
 		return err
 	}
 
-	if err := selinux.SetLabel(constants.TrustdRuntimeSocketPath, constants.TrustdRuntimeSocketLabel); err != nil {
+	if err := selinux.SetLabel(constants.TrustdRuntimeSocketPath, selabel.TrustdRuntimeSocket()); err != nil {
 		return err
 	}
 
@@ -206,7 +207,7 @@ func (t *Trustd) Runner(r runtime.Runtime) (runner.Runner, error) {
 			runner.WithEnv(env),
 			runner.WithCgroupPath(constants.CgroupTrustd),
 			runner.WithGracefulShutdownTimeout(15*time.Second),
-			runner.WithSelinuxLabel(constants.SelinuxLabelTrustd),
+			runner.WithSelinuxLabel(selabel.Trustd()),
 			runner.WithOCISpecOpts(
 				oci.WithDroppedCapabilities(cap.Known()),
 				oci.WithHostNamespace(specs.NetworkNamespace),

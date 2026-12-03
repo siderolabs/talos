@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/services"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
@@ -27,9 +27,9 @@ func TestCreateOverlayMountRequests(t *testing.T) {
 
 	mountRequests, err := safe.StateListAll[*block.VolumeMountRequest](t.Context(), st)
 	require.NoError(t, err)
-	require.Equal(t, len(constants.Overlays), mountRequests.Len())
+	require.Equal(t, len(selabel.Overlays), mountRequests.Len())
 
-	for _, overlay := range constants.Overlays {
+	for _, overlay := range selabel.Overlays {
 		mountRequest, err := safe.StateGetByID[*block.VolumeMountRequest](t.Context(), st, overlay.Path)
 		require.NoError(t, err)
 		require.Equal(t, "cri", mountRequest.TypedSpec().Requester)

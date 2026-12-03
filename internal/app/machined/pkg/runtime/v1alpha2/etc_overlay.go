@@ -15,7 +15,7 @@ import (
 
 	efiles "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/files"
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/xfs"
 	"github.com/siderolabs/talos/pkg/xfs/fsopen"
 )
@@ -60,12 +60,12 @@ func setupEtcOverlay(etcPath string, inContainer bool, upperFSOpts []fsopen.Opti
 
 	// /etc/cni and /etc/kubernetes must be writable by the CNI and kubelet, but /etc is now the
 	// read-only overlay bind. Mount plain writable tmpfs on top of those mountpoints.
-	cniTmpfs := mountv3.NewSecureTmpfs(filepath.Join(etcPath, "cni"), "0755", constants.CNISELinuxLabel, printer)
+	cniTmpfs := mountv3.NewSecureTmpfs(filepath.Join(etcPath, "cni"), "0755", selabel.CNIConf(), printer)
 	if _, err := cniTmpfs.Mount(); err != nil {
 		return nil, nil, fmt.Errorf("failed to mount /etc/cni tmpfs: %w", err)
 	}
 
-	kubeTmpfs := mountv3.NewSecureTmpfs(filepath.Join(etcPath, "kubernetes"), "0755", constants.KubernetesConfigSELinuxLabel, printer)
+	kubeTmpfs := mountv3.NewSecureTmpfs(filepath.Join(etcPath, "kubernetes"), "0755", selabel.K8sConf(), printer)
 	if _, err := kubeTmpfs.Mount(); err != nil {
 		return nil, nil, fmt.Errorf("failed to mount /etc/kubernetes tmpfs: %w", err)
 	}
@@ -122,5 +122,5 @@ func seedBindMountFile(etcRoot xfs.Root, etcPath, name string) error {
 		return fmt.Errorf("failed to read %q: %w", src, err)
 	}
 
-	return efiles.UpdateFile(etcRoot, name, contents, 0o644, constants.EtcSelinuxLabel)
+	return efiles.UpdateFile(etcRoot, name, contents, 0o644, selabel.Etc())
 }

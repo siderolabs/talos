@@ -33,6 +33,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/internal/pkg/containerpid"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
@@ -691,7 +692,7 @@ func (c *containerdRunner) newOCISpecOpts(image oci.Image) []oci.SpecOpts {
 		} else {
 			specOpts = append(
 				specOpts,
-				oci.WithSelinuxLabel(constants.SelinuxLabelUnconfinedSysContainer),
+				oci.WithSelinuxLabel(selabel.UnconfinedContainer()),
 			)
 		}
 	}

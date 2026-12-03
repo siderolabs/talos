@@ -18,6 +18,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -88,7 +89,7 @@ func (c *Udevd) Runner(r runtime.Runtime) (runner.Runner, error) {
 			args,
 			runner.WithLoggingManager(r.Logging()),
 			runner.WithCgroupPath(constants.CgroupUdevd),
-			runner.WithSelinuxLabel(constants.SelinuxLabelUdevd),
+			runner.WithSelinuxLabel(selabel.Udev()),
 			runner.WithDroppedCapabilities(constants.UdevdDroppedCapabilities),
 			runner.WithEnv([]string{
 				constants.EnvXDGRuntimeDir,

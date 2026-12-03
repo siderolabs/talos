@@ -14,6 +14,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/volumes/volumeconfig"
 	"github.com/siderolabs/talos/internal/pkg/partition"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
@@ -193,7 +194,7 @@ func TestUserVolumeTransformer(t *testing.T) {
 					assert.Equal(t, fs.FileMode(0o755), vc.TypedSpec().Mount.FileMode)
 					assert.Equal(t, 0, vc.TypedSpec().Mount.UID)
 					assert.Equal(t, 0, vc.TypedSpec().Mount.GID)
-					assert.Equal(t, constants.EphemeralSelinuxLabel, vc.TypedSpec().Mount.SelinuxLabel)
+					assert.Equal(t, selabel.Ephemeral(), vc.TypedSpec().Mount.SelinuxLabel)
 					assert.Equal(t,
 						[]block.ParameterSpec{block.NewStringParameter(block.TmpfsSizeParameter, "67108864")},
 						vc.TypedSpec().Mount.Parameters,

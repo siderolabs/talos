@@ -31,6 +31,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/containers/image"
 	"github.com/siderolabs/talos/internal/pkg/containers/image/console"
 	"github.com/siderolabs/talos/internal/pkg/environment"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -197,7 +198,7 @@ func (k *Kubelet) Runner(r runtime.Runtime) (runner.Runner, error) {
 			runner.WithContainerImage(k.imgRef),
 			runner.WithEnv(environment.Get(r.Config())),
 			runner.WithCgroupPath(constants.CgroupKubelet),
-			runner.WithSelinuxLabel(constants.SelinuxLabelKubelet),
+			runner.WithSelinuxLabel(selabel.Kubelet()),
 			runner.WithOCISpecOpts(
 				containerd.WithRootfsPropagation("shared"),
 				oci.WithMounts(mounts),

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/volumes/volumeconfig"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -67,7 +68,7 @@ func TestInlineDataVolumeTransformer(t *testing.T) {
 			assert.Equal(t, block.VolumeTypeTmpfs, vc.TypedSpec().Type)
 			assert.Equal(t, filepath.Join(constants.InlineDataVolumeMountPoint, resource.VolumeID), vc.TypedSpec().Mount.TargetPath)
 			assert.Empty(t, vc.TypedSpec().Mount.ParentID)
-			assert.Equal(t, constants.EphemeralSelinuxLabel, vc.TypedSpec().Mount.SelinuxLabel)
+			assert.Equal(t, selabel.Ephemeral(), vc.TypedSpec().Mount.SelinuxLabel)
 			assert.Equal(t, fs.FileMode(0o755), vc.TypedSpec().Mount.FileMode)
 			assert.Equal(t,
 				[]block.ParameterSpec{

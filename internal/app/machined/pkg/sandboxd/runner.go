@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
@@ -307,7 +308,7 @@ func beforeSandboxdExec(pa *syscall.ProcAttr, data any) error {
 	}
 
 	if selinux.IsEnabled() {
-		if err := os.WriteFile("/proc/thread-self/attr/exec", []byte(constants.SelinuxLabelSandboxd), 0o777); err != nil {
+		if err := os.WriteFile("/proc/thread-self/attr/exec", []byte(selabel.Sandboxd()), 0o777); err != nil {
 			return fmt.Errorf("setting sandboxd SELinux exec label: %w", err)
 		}
 	}

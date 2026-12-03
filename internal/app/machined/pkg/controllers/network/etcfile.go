@@ -25,8 +25,8 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/internal/etcrender"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/pkg/mount/v3"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
@@ -153,7 +153,7 @@ func (ctrl *EtcFileController) Run(ctx context.Context, r controller.Runtime, lo
 						resolverStatus.TypedSpec().SearchDomains,
 					)
 					r.TypedSpec().Mode = 0o644
-					r.TypedSpec().SelinuxLabel = constants.EtcSelinuxLabel
+					r.TypedSpec().SelinuxLabel = selabel.Etc()
 
 					return nil
 				}); err != nil {
@@ -185,7 +185,7 @@ func (ctrl *EtcFileController) Run(ctx context.Context, r controller.Runtime, lo
 
 			conf := etcrender.ResolvConf(slices.All(dnsServers), resolverStatus.TypedSpec().SearchDomains)
 
-			if err := efiles.UpdateFile(ctrl.EtcRoot, src, conf, 0o644, constants.EtcSelinuxLabel); err != nil {
+			if err := efiles.UpdateFile(ctrl.EtcRoot, src, conf, 0o644, selabel.Etc()); err != nil {
 				return fmt.Errorf("error writing pod resolv.conf: %w", err)
 			}
 
@@ -204,7 +204,7 @@ func (ctrl *EtcFileController) Run(ctx context.Context, r controller.Runtime, lo
 			func(r *files.EtcFileSpec) error {
 				r.TypedSpec().Contents, err = etcrender.Hosts(hostnameStatus, nodeAddressStatus, cfgProvider)
 				r.TypedSpec().Mode = 0o644
-				r.TypedSpec().SelinuxLabel = constants.EtcSelinuxLabel
+				r.TypedSpec().SelinuxLabel = selabel.Etc()
 
 				return err
 			}); err != nil {

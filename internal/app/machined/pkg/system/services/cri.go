@@ -24,6 +24,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/restart"
 	"github.com/siderolabs/talos/internal/pkg/environment"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
@@ -78,7 +79,7 @@ func (c *CRI) PreFunc(ctx context.Context, r runtime.Runtime) error {
 }
 
 func createOverlayMountRequests(ctx context.Context, st state.State) error {
-	for _, overlay := range constants.Overlays {
+	for _, overlay := range selabel.Overlays {
 		mountRequest := block.NewVolumeMountRequest(block.NamespaceName, overlay.Path)
 		mountRequest.TypedSpec().Requester = criServiceID
 		mountRequest.TypedSpec().VolumeID = overlay.Path
@@ -151,7 +152,7 @@ func (c *CRI) Volumes(r runtime.Runtime) []string {
 	if !r.State().Platform().Mode().InContainer() {
 		volumes = append(
 			volumes,
-			xslices.Map(constants.Overlays, func(target constants.SELinuxLabeledPath) string {
+			xslices.Map(selabel.Overlays, func(target selabel.LabeledPath) string {
 				return target.Path
 			})...,
 		)
@@ -182,7 +183,7 @@ func (c *CRI) Runner(r runtime.Runtime) (runner.Runner, error) {
 		)),
 		runner.WithOOMScoreAdj(-500),
 		runner.WithCgroupPath(constants.CgroupPodRuntime),
-		runner.WithSelinuxLabel(constants.SelinuxLabelPodRuntime),
+		runner.WithSelinuxLabel(selabel.PodContainerd()),
 		runner.WithDroppedCapabilities(constants.DefaultDroppedCapabilities),
 	}
 

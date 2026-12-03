@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/siderolabs/gen/xslices"
 
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/provision"
@@ -119,7 +120,7 @@ func (p *provisioner) createNode(ctx context.Context, clusterReq provision.Clust
 	}
 
 	// Create the host config.
-	mounts := make([]mount.Mount, 0, len(constants.Overlays)+5+len(nodeReq.Mounts))
+	mounts := make([]mount.Mount, 0, len(selabel.Overlays)+5+len(nodeReq.Mounts))
 
 	for _, path := range []string{"/run", "/system", "/tmp"} {
 		mounts = append(mounts, mount.Mount{
@@ -130,7 +131,7 @@ func (p *provisioner) createNode(ctx context.Context, clusterReq provision.Clust
 
 	for _, path := range append(
 		[]string{constants.EphemeralMountPoint, constants.StateMountPoint},
-		xslices.Map(constants.Overlays, func(overlay constants.SELinuxLabeledPath) string {
+		xslices.Map(selabel.Overlays, func(overlay selabel.LabeledPath) string {
 			return overlay.Path
 		})...,
 	) {

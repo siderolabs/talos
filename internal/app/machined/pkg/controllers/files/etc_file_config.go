@@ -15,7 +15,7 @@ import (
 	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
-	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
 )
@@ -86,7 +86,7 @@ func (ctrl *EtcFileConfigController) reconcile(ctx context.Context, r controller
 			if err := safe.WriterModify(ctx, r, files.NewEtcFileSpec(files.NamespaceName, etcFile.Name()), func(spec *files.EtcFileSpec) error {
 				spec.TypedSpec().Mode = etcFile.Mode()
 				spec.TypedSpec().Contents = []byte(etcFile.Content())
-				spec.TypedSpec().SelinuxLabel = constants.EtcSelinuxLabel
+				spec.TypedSpec().SelinuxLabel = selabel.Etc()
 
 				return nil
 			}); err != nil {

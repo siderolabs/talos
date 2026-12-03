@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
@@ -61,7 +62,7 @@ func InlineDataVolumeTransformer(c configconfig.Config) ([]VolumeResource, error
 				WithType(block.VolumeTypeTmpfs).
 				WithMount(block.MountSpec{
 					TargetPath:   filepath.Join(constants.InlineDataVolumeMountPoint, constants.InlineDataVolumePrefix+inlineDataVolumeConfig.Name()),
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     0o755,
 					UID:          0,
 					GID:          0,

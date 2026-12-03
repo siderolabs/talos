@@ -16,6 +16,7 @@ import (
 	clusteradapter "github.com/siderolabs/talos/internal/app/machined/pkg/adapters/cluster"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/automaton/blockautomaton"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
@@ -120,7 +121,7 @@ func (ctrl *NodeIdentityController) establishNodeIdentity(ctx context.Context, r
 
 				r.TypedSpec().Contents, err = clusteradapter.IdentitySpec(&localIdentity).ConvertMachineID()
 				r.TypedSpec().Mode = 0o444
-				r.TypedSpec().SelinuxLabel = constants.EtcSelinuxLabel
+				r.TypedSpec().SelinuxLabel = selabel.Etc()
 
 				return err
 			}); err != nil {

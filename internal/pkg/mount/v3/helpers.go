@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/xfs"
 	"github.com/siderolabs/talos/pkg/xfs/fsopen"
@@ -309,7 +310,7 @@ func PseudoLate(printer func(string, ...any)) Managers {
 			WithSecure(),
 			WithNoExec(),
 			WithMountAttributes(unix.MOUNT_ATTR_RELATIME),
-			WithSelinuxLabel(constants.RunSelinuxLabel),
+			WithSelinuxLabel(selabel.Run()),
 			WithRecursiveUnmount(),
 			WithLazyUnmount(),
 			WithFsopen(
@@ -324,7 +325,7 @@ func PseudoLate(printer func(string, ...any)) Managers {
 			WithSecure(),
 			WithNoExec(),
 			WithMountAttributes(unix.MOUNT_ATTR_RELATIME),
-			WithSelinuxLabel(constants.SystemSelinuxLabel),
+			WithSelinuxLabel(selabel.System()),
 			WithRecursiveUnmount(),
 			WithLazyUnmount(),
 			WithFsopen(

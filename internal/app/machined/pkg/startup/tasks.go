@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/environment"
 	"github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/fipsmode"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
@@ -42,12 +43,12 @@ func SetupSystemDirectories(ctx context.Context, log *zap.Logger, rt runtime.Run
 		perm  os.FileMode
 		label string
 	}{
-		{constants.SystemEtcPath, 0o700, constants.EtcSelinuxLabel},
-		{constants.SystemVarPath, 0o700, constants.SystemVarSelinuxLabel},
+		{constants.SystemEtcPath, 0o700, selabel.Etc()},
+		{constants.SystemVarPath, 0o700, selabel.SystemVar()},
 		{constants.StateMountPoint, 0o700, ""},
-		{constants.SystemRunPath, 0o751, "system_u:object_r:system_run_t:s0"},
-		{"/system/run/containerd", 0o711, "system_u:object_r:sys_containerd_run_t:s0"},
-		{"/run/containerd", 0o711, "system_u:object_r:pod_containerd_run_t:s0"},
+		{constants.SystemRunPath, 0o751, selabel.SystemRun()},
+		{"/system/run/containerd", 0o711, selabel.SysContainerdRun()},
+		{"/run/containerd", 0o711, selabel.PodContainerdRun()},
 	} {
 		if err := os.MkdirAll(dir.path, dir.perm); err != nil {
 			return fmt.Errorf("setupSystemDirectories: %w", err)

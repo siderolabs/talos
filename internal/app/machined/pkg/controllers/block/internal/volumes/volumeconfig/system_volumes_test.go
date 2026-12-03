@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/volumes/volumeconfig"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
@@ -680,7 +681,7 @@ func TestGetOverlayVolumesTransformer(t *testing.T) {
 			inContainer: false,
 			cfg:         &baseCfg,
 			checkFunc: func(t *testing.T, resources []volumeconfig.VolumeResource) {
-				require.Len(t, resources, len(constants.Overlays))
+				require.Len(t, resources, len(selabel.Overlays))
 
 				for _, resource := range resources {
 					assert.Equal(t, block.SystemVolumeLabel, resource.Label)

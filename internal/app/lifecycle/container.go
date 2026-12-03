@@ -34,6 +34,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/environment"
 	"github.com/siderolabs/talos/internal/pkg/install"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	configcore "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -346,7 +347,7 @@ func buildSpecOpts(img client.Image, args []string, mounts []specs.Mount, env []
 	}
 
 	if selinux.IsEnabled() {
-		specOpts = append(specOpts, oci.WithSelinuxLabel(constants.SelinuxLabelInstaller))
+		specOpts = append(specOpts, oci.WithSelinuxLabel(selabel.Installer()))
 	}
 
 	return specOpts

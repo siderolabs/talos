@@ -19,6 +19,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/pkg/celmatch"
 	"github.com/siderolabs/talos/internal/pkg/partition"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	machineconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/imager/quirks"
@@ -214,7 +215,7 @@ func (ctrl *UserDiskConfigController) processUserDiskPartition(
 			vc.TypedSpec().Mount = block.MountSpec{
 				TargetPath:   targetPath,
 				ParentID:     parentID,
-				SelinuxLabel: constants.EphemeralSelinuxLabel,
+				SelinuxLabel: selabel.Ephemeral(),
 				FileMode:     0o755,
 				UID:          0,
 				GID:          0,

@@ -23,6 +23,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner/process"
 	"github.com/siderolabs/talos/internal/pkg/environment"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
@@ -426,7 +427,7 @@ func (ctrl *FSScrubController) runXFSScrub(ctx context.Context, logger *zap.Logg
 		runner.WithPriority(constants.FilesystemScrubPriority),
 		runner.WithIOPriority(runner.IoprioClassIdle, 7),
 		runner.WithSchedulingPolicy(runner.SchedulingPolicyIdle),
-		runner.WithSelinuxLabel(constants.SelinuxLabelMachined),
+		runner.WithSelinuxLabel(selabel.Init()),
 	)
 
 	if err := taskRunner.Open(); err != nil {

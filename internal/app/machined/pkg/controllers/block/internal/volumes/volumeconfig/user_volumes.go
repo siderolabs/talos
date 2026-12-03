@@ -14,6 +14,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/pkg/celmatch"
 	"github.com/siderolabs/talos/internal/pkg/partition"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
@@ -58,7 +59,7 @@ func UserVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) {
 				WithMount(block.MountSpec{
 					TargetPath:   userVolumeConfig.Name(),
 					ParentID:     constants.UserVolumeMountPoint,
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     userVolumeConfig.Mount().Mode(),
 					UID:          int(userVolumeConfig.Mount().Owner()),
 					GID:          int(userVolumeConfig.Mount().Group()),
@@ -87,7 +88,7 @@ func UserVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) {
 				WithMount(block.MountSpec{
 					TargetPath:          userVolumeConfig.Name(),
 					ParentID:            constants.UserVolumeMountPoint,
-					SelinuxLabel:        constants.EphemeralSelinuxLabel,
+					SelinuxLabel:        selabel.Ephemeral(),
 					FileMode:            userVolumeConfig.Mount().Mode(),
 					UID:                 int(userVolumeConfig.Mount().Owner()),
 					GID:                 int(userVolumeConfig.Mount().Group()),
@@ -124,7 +125,7 @@ func UserVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) {
 				WithMount(block.MountSpec{
 					TargetPath:          userVolumeConfig.Name(),
 					ParentID:            constants.UserVolumeMountPoint,
-					SelinuxLabel:        constants.EphemeralSelinuxLabel,
+					SelinuxLabel:        selabel.Ephemeral(),
 					FileMode:            userVolumeConfig.Mount().Mode(),
 					UID:                 int(userVolumeConfig.Mount().Owner()),
 					GID:                 int(userVolumeConfig.Mount().Group()),
@@ -141,7 +142,7 @@ func UserVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) {
 				WithMount(block.MountSpec{
 					TargetPath:   userVolumeConfig.Name(),
 					ParentID:     constants.UserVolumeMountPoint,
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     userVolumeConfig.Mount().Mode(),
 					UID:          int(userVolumeConfig.Mount().Owner()),
 					GID:          int(userVolumeConfig.Mount().Group()),
@@ -242,7 +243,7 @@ func ExistingVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) 
 				WithMount(block.MountSpec{
 					TargetPath:   existingVolumeConfig.Name(),
 					ParentID:     constants.UserVolumeMountPoint,
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     0o755,
 					UID:          0,
 					GID:          0,
@@ -290,7 +291,7 @@ func ExternalVolumeTransformer(c configconfig.Config) ([]VolumeResource, error) 
 				WithMount(block.MountSpec{
 					TargetPath:   externalVolumeConfig.Name(),
 					ParentID:     constants.UserVolumeMountPoint,
-					SelinuxLabel: constants.EphemeralSelinuxLabel,
+					SelinuxLabel: selabel.Ephemeral(),
 					FileMode:     0o755,
 					UID:          0,
 					GID:          0,
