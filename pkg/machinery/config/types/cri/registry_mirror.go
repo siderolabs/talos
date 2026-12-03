@@ -93,11 +93,9 @@ type RegistryEndpoint struct {
 // NewRegistryMirrorConfigV1Alpha1 creates a new RegistryMirrorConfig config document.
 func NewRegistryMirrorConfigV1Alpha1(name string) *RegistryMirrorConfigV1Alpha1 {
 	return &RegistryMirrorConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RegistryMirrorConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       RegistryMirrorConfig,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

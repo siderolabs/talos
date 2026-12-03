@@ -108,10 +108,8 @@ type NodeIPConfig struct {
 // NewKubeNodeConfigV1Alpha1 creates a new KubeNodeConfig config document.
 func NewKubeNodeConfigV1Alpha1() *KubeNodeConfigV1Alpha1 {
 	return &KubeNodeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeNodeConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeNodeConfig,
 	}
 }
 

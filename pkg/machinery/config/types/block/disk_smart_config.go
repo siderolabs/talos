@@ -65,10 +65,8 @@ type DiskSMARTConfigV1Alpha1 struct {
 // NewDiskSMARTConfigV1Alpha1 creates a new disk SMART config document.
 func NewDiskSMARTConfigV1Alpha1() *DiskSMARTConfigV1Alpha1 {
 	return &DiskSMARTConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DiskSMARTConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       DiskSMARTConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

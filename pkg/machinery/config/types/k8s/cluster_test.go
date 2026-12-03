@@ -58,10 +58,8 @@ func TestKubeClusterConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeClusterConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeClusterConfig,
-		},
+		MetaAPIVersion:    "v1alpha1",
+		MetaKind:          k8s.KubeClusterConfig,
 		ClusterNameConfig: "example-cluster",
 		ClusterEndpointConfig: meta.URL{
 			URL: must.Value(url.Parse("https://example.com:6443/"))(t),

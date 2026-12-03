@@ -49,11 +49,9 @@ func TestDiscoveryServiceConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cluster.DiscoveryServiceConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cluster.DiscoveryServiceKind,
-		},
-		MetaName: "primary",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       cluster.DiscoveryServiceKind,
+		MetaName:       "primary",
 		EndpointURL: meta.URL{
 			URL: must.Value(url.Parse("https://discovery.talos.dev/"))(t),
 		},

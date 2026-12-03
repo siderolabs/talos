@@ -14,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/hardware"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 //go:embed testdata/pcidriverrebindconfig.yaml
@@ -45,10 +44,8 @@ func TestPCIDriverRebindConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &hardware.PCIDriverRebindConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       hardware.PCIDriverRebindConfig,
-		},
+		MetaAPIVersion:  "v1alpha1",
+		MetaKind:        hardware.PCIDriverRebindConfig,
 		MetaName:        "0000:04:00.00",
 		PCITargetDriver: "vfio-pci",
 	}, docs[0])

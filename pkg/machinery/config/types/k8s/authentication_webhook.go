@@ -96,10 +96,8 @@ type KubeAuthenticationWebhookConfigV1Alpha1 struct {
 // NewKubeAuthenticationWebhookConfigV1Alpha1 creates a new KubeAuthenticationWebhookConfig config document.
 func NewKubeAuthenticationWebhookConfigV1Alpha1() *KubeAuthenticationWebhookConfigV1Alpha1 {
 	return &KubeAuthenticationWebhookConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAuthenticationWebhookConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAuthenticationWebhookConfig,
 	}
 }
 

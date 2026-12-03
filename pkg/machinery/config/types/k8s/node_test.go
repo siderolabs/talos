@@ -14,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 )
 
@@ -67,10 +66,8 @@ func TestKubeNodeConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeNodeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeNodeConfig,
-		},
+		MetaAPIVersion:         "v1alpha1",
+		MetaKind:               k8s.KubeNodeConfig,
 		RegisterWithFQDNConfig: new(true),
 		NodeIPConfig: k8s.NodeIPConfig{
 			NodeIPValidSubnets: []string{

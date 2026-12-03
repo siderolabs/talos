@@ -55,10 +55,8 @@ func TestKubeAuthenticationConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAuthenticationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAuthenticationConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAuthenticationConfig,
 		AuthConfig: meta.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "apiserver.config.k8s.io/v1beta1",

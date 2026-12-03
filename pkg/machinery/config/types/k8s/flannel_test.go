@@ -52,10 +52,8 @@ func TestKubeFlannelCNIConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeFlannelCNIConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeFlannelCNIConfig,
-		},
+		MetaAPIVersion:                    "v1alpha1",
+		MetaKind:                          k8s.KubeFlannelCNIConfig,
 		FlannelBackendType:                constants.FlannelDefaultBackend,
 		FlannelBackendPort:                constants.FlannelDefaultBackendPort,
 		FlannelBackendMTU:                 1420,

@@ -192,10 +192,8 @@ type DiskSelector struct {
 // NewVolumeConfigV1Alpha1 creates a new volume config document.
 func NewVolumeConfigV1Alpha1() *VolumeConfigV1Alpha1 {
 	return &VolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       VolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

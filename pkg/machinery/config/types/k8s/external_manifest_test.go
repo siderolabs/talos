@@ -50,11 +50,9 @@ func TestKubeExternalManifestConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeExternalManifestConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeExternalManifestConfig,
-		},
-		MetaName: "example-cni",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeExternalManifestConfig,
+		MetaName:       "example-cni",
 		HeadersSpec: map[string]string{
 			"Authorization": "Bearer token",
 		},

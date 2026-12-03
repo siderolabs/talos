@@ -126,10 +126,8 @@ type ExistingMountSpec struct {
 // NewExistingVolumeConfigV1Alpha1 creates a new raw volume config document.
 func NewExistingVolumeConfigV1Alpha1() *ExistingVolumeConfigV1Alpha1 {
 	return &ExistingVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ExistingVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ExistingVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

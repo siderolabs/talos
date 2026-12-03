@@ -83,10 +83,8 @@ func TestWireguardConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.WireguardConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.WireguardKind,
-		},
+		MetaAPIVersion:        "v1alpha1",
+		MetaKind:              network.WireguardKind,
 		MetaName:              "wg.int",
 		WireguardPrivateKey:   "GA1E1VB+g41Dl0+UH2TMW9C5953y+moVg6JIIqkJbmw=",
 		WireguardListenPort:   5042,
@@ -102,12 +100,10 @@ func TestWireguardConfigUnmarshal(t *testing.T) {
 				WireguardEndpoint:     meta.AddrPort{AddrPort: netip.MustParseAddrPort("10.3.4.3:2222")},
 			},
 		},
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp: new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("192.168.1.100/32"),
-				},
+		LinkUp: new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("192.168.1.100/32"),
 			},
 		},
 	}, docs[0])

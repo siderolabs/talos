@@ -14,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -47,12 +46,10 @@ func TestKubeCoreDNSConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeCoreDNSConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeCoreDNSConfig,
-		},
-		PodEnabled: new(true),
-		PodImage:   constants.CoreDNSImage + ":v1.14.2",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeCoreDNSConfig,
+		PodEnabled:     new(true),
+		PodImage:       constants.CoreDNSImage + ":v1.14.2",
 	}, docs[0])
 }
 

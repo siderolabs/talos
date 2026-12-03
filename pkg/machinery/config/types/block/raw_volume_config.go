@@ -77,10 +77,8 @@ type RawVolumeConfigV1Alpha1 struct {
 // NewRawVolumeConfigV1Alpha1 creates a new raw volume config document.
 func NewRawVolumeConfigV1Alpha1() *RawVolumeConfigV1Alpha1 {
 	return &RawVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RawVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       RawVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

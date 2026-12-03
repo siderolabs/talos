@@ -67,10 +67,8 @@ type KubeAdmissionControlConfigV1Alpha1 struct {
 // NewKubeAdmissionControlConfigV1Alpha1 creates a new KubeAdmissionControlConfig config document.
 func NewKubeAdmissionControlConfigV1Alpha1() *KubeAdmissionControlConfigV1Alpha1 {
 	return &KubeAdmissionControlConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAdmissionControlConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAdmissionControlConfig,
 	}
 }
 

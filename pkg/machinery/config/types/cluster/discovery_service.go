@@ -73,11 +73,9 @@ type DiscoveryServiceConfigV1Alpha1 struct {
 // NewDiscoveryServiceConfigV1Alpha1 creates a new discovery service config document.
 func NewDiscoveryServiceConfigV1Alpha1(name string, endpoint *url.URL) *DiscoveryServiceConfigV1Alpha1 {
 	return &DiscoveryServiceConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DiscoveryServiceKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       DiscoveryServiceKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 		EndpointURL: meta.URL{
 			URL: endpoint,
 		},

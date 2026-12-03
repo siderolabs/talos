@@ -71,12 +71,10 @@ func TestKubeProxyConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeProxyConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeProxyConfig,
-		},
-		ProxyImage: constants.KubeProxyImage + ":v1.35.3",
-		ProxyMode:  "nftables",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeProxyConfig,
+		ProxyImage:     constants.KubeProxyImage + ":v1.35.3",
+		ProxyMode:      "nftables",
 		ProxyConfig: meta.Unstructured{
 			Object: map[string]any{
 				"bindAddressHardFail": true,

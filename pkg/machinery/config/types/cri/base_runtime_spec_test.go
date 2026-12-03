@@ -46,10 +46,8 @@ func TestCRIBaseRuntimeSpecConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cri.CRIBaseRuntimeSpecConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cri.CRIBaseRuntimeSpecConfigKind,
-		},
+		MetaAPIVersion:  "v1alpha1",
+		MetaKind:        cri.CRIBaseRuntimeSpecConfigKind,
 		OverridesConfig: meta.Unstructured{Object: baseRuntimeSpecOverrides()},
 	}, docs[0])
 }

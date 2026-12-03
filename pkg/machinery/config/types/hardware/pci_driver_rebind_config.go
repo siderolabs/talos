@@ -62,10 +62,8 @@ type PCIDriverRebindConfigV1Alpha1 struct {
 // NewPCIDriverRebindConfigV1Alpha1 creates a new PCIDriverRebindConfig config document.
 func NewPCIDriverRebindConfigV1Alpha1() *PCIDriverRebindConfigV1Alpha1 {
 	return &PCIDriverRebindConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       PCIDriverRebindConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       PCIDriverRebindConfig,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

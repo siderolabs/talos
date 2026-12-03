@@ -74,10 +74,8 @@ type KmsgLogV1Alpha1 struct {
 // NewKmsgLogV1Alpha1 creates a new eventsink config document.
 func NewKmsgLogV1Alpha1() *KmsgLogV1Alpha1 {
 	return &KmsgLogV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       KmsgLogKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       KmsgLogKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

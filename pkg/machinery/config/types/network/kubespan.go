@@ -160,10 +160,8 @@ type KubeSpanFiltersConfig struct {
 // NewKubeSpanV1Alpha1 creates a new KubeSpanConfig config document.
 func NewKubeSpanV1Alpha1() *KubeSpanConfigV1Alpha1 {
 	return &KubeSpanConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       KubeSpanKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       KubeSpanKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

@@ -15,7 +15,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cluster"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 )
 
@@ -50,10 +49,8 @@ func TestDiscoveryIdentityConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cluster.DiscoveryIdentityConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cluster.DiscoveryIdentityKind,
-		},
+		MetaAPIVersion:    "v1alpha1",
+		MetaKind:          cluster.DiscoveryIdentityKind,
 		MetaClusterID:     testClusterID,
 		MetaClusterSecret: testClusterSecret,
 	}, docs[0])

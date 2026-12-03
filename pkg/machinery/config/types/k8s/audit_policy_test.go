@@ -53,10 +53,8 @@ func TestKubeAuditPolicyConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAuditPolicyConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAuditPolicyConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAuditPolicyConfig,
 		AuditConfig: meta.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "audit.k8s.io/v1",

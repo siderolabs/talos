@@ -76,10 +76,8 @@ type SwapVolumeConfigV1Alpha1 struct {
 // NewSwapVolumeConfigV1Alpha1 creates a new user volume config document.
 func NewSwapVolumeConfigV1Alpha1() *SwapVolumeConfigV1Alpha1 {
 	return &SwapVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       SwapVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       SwapVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

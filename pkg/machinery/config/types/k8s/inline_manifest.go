@@ -65,10 +65,8 @@ type KubeInlineManifestConfigV1Alpha1 struct {
 // NewKubeInlineManifestConfigV1Alpha1 creates a new KubeInlineManifestConfig config document.
 func NewKubeInlineManifestConfigV1Alpha1() *KubeInlineManifestConfigV1Alpha1 {
 	return &KubeInlineManifestConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeInlineManifestConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeInlineManifestConfig,
 	}
 }
 

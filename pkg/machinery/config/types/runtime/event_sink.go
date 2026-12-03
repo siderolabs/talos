@@ -57,10 +57,8 @@ type EventSinkV1Alpha1 struct {
 // NewEventSinkV1Alpha1 creates a new eventsink config document.
 func NewEventSinkV1Alpha1() *EventSinkV1Alpha1 {
 	return &EventSinkV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       EventSinkKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       EventSinkKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

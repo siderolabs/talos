@@ -63,11 +63,9 @@ func TestSeccompProfileConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cri.SeccompProfileConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cri.SeccompProfileConfigKind,
-		},
-		MetaName: "no-ns.json",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       cri.SeccompProfileConfigKind,
+		MetaName:       "no-ns.json",
 		ProfileConfig: meta.Unstructured{Object: map[string]any{
 			"defaultAction": "SCMP_ACT_ALLOW",
 			"syscalls": []any{

@@ -125,11 +125,9 @@ type WireguardPeer struct {
 // NewWireguardConfigV1Alpha1 creates a new WireguardConfig config document.
 func NewWireguardConfigV1Alpha1(name string) *WireguardConfigV1Alpha1 {
 	return &WireguardConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       WireguardKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       WireguardKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

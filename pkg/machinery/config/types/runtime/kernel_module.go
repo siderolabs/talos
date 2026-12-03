@@ -64,11 +64,9 @@ type KernelModuleConfigV1Alpha1 struct {
 // NewKernelModuleConfigV1Alpha1 creates a new KernelModuleConfig config document.
 func NewKernelModuleConfigV1Alpha1(name string) *KernelModuleConfigV1Alpha1 {
 	return &KernelModuleConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       KernelModuleConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       KernelModuleConfigKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

@@ -184,11 +184,9 @@ type EthernetChannelsConfig struct {
 // NewEthernetConfigV1Alpha1 creates a new EthernetConfig config document.
 func NewEthernetConfigV1Alpha1(name string) *EthernetConfigV1Alpha1 {
 	return &EthernetConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       EthernetKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       EthernetKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

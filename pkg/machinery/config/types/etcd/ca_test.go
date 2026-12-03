@@ -57,10 +57,8 @@ func TestEtcdCAConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &etcd.EtcdCAConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       etcd.EtcdCAConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       etcd.EtcdCAConfig,
 		CAIssuingCA: &meta.CertificateAndKey{
 			Cert: testCert,
 			Key:  testKey,

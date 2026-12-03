@@ -73,10 +73,8 @@ type KubeAuthenticationConfigV1Alpha1 struct {
 // NewKubeAuthenticationConfigV1Alpha1 creates a new KubeAuthenticationConfig config document.
 func NewKubeAuthenticationConfigV1Alpha1() *KubeAuthenticationConfigV1Alpha1 {
 	return &KubeAuthenticationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAuthenticationConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAuthenticationConfig,
 	}
 }
 

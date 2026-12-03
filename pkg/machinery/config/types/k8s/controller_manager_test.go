@@ -61,11 +61,9 @@ func TestKubeControllerManagerConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeControllerManagerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeControllerManagerConfig,
-		},
-		PodImage: constants.KubernetesControllerManagerImage + ":v1.36.0",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeControllerManagerConfig,
+		PodImage:       constants.KubernetesControllerManagerImage + ":v1.36.0",
 		PodArgs: meta.Args{
 			"feature-gates": meta.NewArgValue("AllBeta=true", nil),
 		},

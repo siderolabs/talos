@@ -62,10 +62,8 @@ func TestBondConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.BondConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.BondKind,
-		},
+		MetaAPIVersion:      "v1alpha1",
+		MetaKind:            network.BondKind,
 		MetaName:            "agg.0",
 		BondLinks:           []string{"eth0", "eth1"},
 		BondMode:            new(nethelpers.BondMode8023AD),
@@ -78,12 +76,10 @@ func TestBondConfigUnmarshal(t *testing.T) {
 		BondResendIGMP:      new(uint32(1)),
 		BondPacketsPerSlave: new(uint32(1)),
 		BondADActorSysPrio:  new(uint16(65535)),
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp: new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("1.2.3.4/24"),
-				},
+		LinkUp:              new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("1.2.3.4/24"),
 			},
 		},
 	}, docs[0])

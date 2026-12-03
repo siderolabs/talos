@@ -142,10 +142,8 @@ type CPUPartitionSlice struct {
 // NewCPUPartitionConfigV1Alpha1 creates a new CPU partition config document.
 func NewCPUPartitionConfigV1Alpha1() *CPUPartitionConfigV1Alpha1 {
 	return &CPUPartitionConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       CPUPartitionConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       CPUPartitionConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

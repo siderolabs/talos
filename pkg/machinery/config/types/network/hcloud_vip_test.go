@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -45,13 +44,11 @@ func TestHCloudVIPConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	c := &network.HCloudVIPConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.HCloudVIPKind,
-		},
-		MetaName: "1.2.3.4",
-		LinkName: "net33",
-		APIToken: "s3cr3t-t0k3n",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.HCloudVIPKind,
+		MetaName:       "1.2.3.4",
+		LinkName:       "net33",
+		APIToken:       "s3cr3t-t0k3n",
 	}
 
 	assert.Equal(t, c, docs[0])

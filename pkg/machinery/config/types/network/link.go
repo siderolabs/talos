@@ -195,11 +195,9 @@ type RouteConfig struct {
 // NewLinkConfigV1Alpha1 creates a new LinkConfig config document.
 func NewLinkConfigV1Alpha1(name string) *LinkConfigV1Alpha1 {
 	return &LinkConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       LinkKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       LinkKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

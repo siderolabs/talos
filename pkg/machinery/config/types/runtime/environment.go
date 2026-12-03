@@ -82,10 +82,8 @@ type Env = map[string]string
 // NewEnvironmentV1Alpha1 creates a new Environment config document.
 func NewEnvironmentV1Alpha1() *EnvironmentV1Alpha1 {
 	return &EnvironmentV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       EnvironmentConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       EnvironmentConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

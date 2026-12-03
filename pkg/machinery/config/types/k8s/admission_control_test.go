@@ -53,11 +53,9 @@ func TestKubeAdmissionControlConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAdmissionControlConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAdmissionControlConfig,
-		},
-		MetaName: "PodSecurity",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAdmissionControlConfig,
+		MetaName:       "PodSecurity",
 		PluginConfig: meta.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "pod-security.admission.config.k8s.io/v1alpha1",

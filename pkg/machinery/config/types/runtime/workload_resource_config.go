@@ -152,10 +152,8 @@ type WorkloadMemoryResource struct {
 // NewWorkloadResourceConfigV1Alpha1 creates a new workload resource config document.
 func NewWorkloadResourceConfigV1Alpha1() *WorkloadResourceConfigV1Alpha1 {
 	return &WorkloadResourceConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       WorkloadResourceConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       WorkloadResourceConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

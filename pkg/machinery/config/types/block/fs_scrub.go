@@ -74,10 +74,8 @@ type FilesystemScrubConfigV1Alpha1 struct {
 // NewFilesystemScrubConfigV1Alpha1 creates a new filesystem scrub config document.
 func NewFilesystemScrubConfigV1Alpha1() *FilesystemScrubConfigV1Alpha1 {
 	return &FilesystemScrubConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       FilesystemScrubConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       FilesystemScrubConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

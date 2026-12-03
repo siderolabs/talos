@@ -88,12 +88,10 @@ type EtcFileConfigV1Alpha1 struct {
 // NewEtcFileConfigV1Alpha1 creates a new EtcFileConfig config document.
 func NewEtcFileConfigV1Alpha1(name string) *EtcFileConfigV1Alpha1 {
 	return &EtcFileConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       EtcFileConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
-		FileMode: 0o644,
+		MetaKind:       EtcFileConfigKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
+		FileMode:       0o644,
 	}
 }
 

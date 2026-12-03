@@ -53,19 +53,15 @@ func TestVRFConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.VRFConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.VRFKind,
-		},
-		MetaName: "vrf-blue",
-		VRFLinks: []string{"eno1", "eno5"},
-		VRFTable: 123,
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp: new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("1.2.3.5/32"),
-				},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.VRFKind,
+		MetaName:       "vrf-blue",
+		VRFLinks:       []string{"eno1", "eno5"},
+		VRFTable:       123,
+		LinkUp:         new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("1.2.3.5/32"),
 			},
 		},
 	}, docs[0])

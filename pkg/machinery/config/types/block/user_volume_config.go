@@ -246,10 +246,8 @@ func (mode UserVolumeMountMode) FileMode() fs.FileMode {
 // NewUserVolumeConfigV1Alpha1 creates a new user volume config document.
 func NewUserVolumeConfigV1Alpha1() *UserVolumeConfigV1Alpha1 {
 	return &UserVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       UserVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       UserVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

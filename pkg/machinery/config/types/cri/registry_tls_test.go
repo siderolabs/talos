@@ -50,12 +50,10 @@ func TestRegistryTLSConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cri.RegistryTLSConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cri.RegistryTLSConfig,
-		},
-		MetaName: "my-tls-registry.io",
-		TLSCA:    "-----BEGIN CERTIFICATE-----\nMIID...IDAQAB\n-----END CERTIFICATE-----",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       cri.RegistryTLSConfig,
+		MetaName:       "my-tls-registry.io",
+		TLSCA:          "-----BEGIN CERTIFICATE-----\nMIID...IDAQAB\n-----END CERTIFICATE-----",
 		TLSClientIdentity: &meta.CertificateAndKey{
 			Cert: "-----BEGIN CERTIFICATE-----\nMIID...IDAQAB\n-----END CERTIFICATE-----",
 			Key:  "-----BEGIN PRIVATE KEY-----\nMIIE...AB\n-----END PRIVATE KEY-----",

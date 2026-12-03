@@ -53,10 +53,8 @@ func TestKubeAggregatorCAConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAggregatorCAConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAggregatorCAConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAggregatorCAConfig,
 		AggregatorIssuingCA: &meta.CertificateAndKey{
 			Cert: "-----BEGIN CERTIFICATE-----\nMIIC0DCCAbigAwIBAgIUI7z\n-----END CERTIFICATE-----",
 			Key:  "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIABC\n-----END EC PRIVATE KEY-----",

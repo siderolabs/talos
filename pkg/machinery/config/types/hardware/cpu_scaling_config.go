@@ -129,11 +129,9 @@ type CPUScalingSelector struct {
 // NewCPUScalingConfigV1Alpha1 creates a new CPUScalingConfig config document.
 func NewCPUScalingConfigV1Alpha1(name string) *CPUScalingConfigV1Alpha1 {
 	return &CPUScalingConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       CPUScalingConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       CPUScalingConfigKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

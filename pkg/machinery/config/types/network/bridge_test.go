@@ -53,20 +53,16 @@ func TestBridgeConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.BridgeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.BridgeKind,
-		},
-		MetaName:    "bridge.1",
-		BridgeLinks: []string{"eno1", "eno5"},
-		BridgeSTP:   network.BridgeSTPConfig{BridgeSTPEnabled: new(true)},
-		BridgeVLAN:  network.BridgeVLANConfig{BridgeVLANFiltering: new(false)},
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp: new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("1.2.3.5/32"),
-				},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.BridgeKind,
+		MetaName:       "bridge.1",
+		BridgeLinks:    []string{"eno1", "eno5"},
+		BridgeSTP:      network.BridgeSTPConfig{BridgeSTPEnabled: new(true)},
+		BridgeVLAN:     network.BridgeVLANConfig{BridgeVLANFiltering: new(false)},
+		LinkUp:         new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("1.2.3.5/32"),
 			},
 		},
 	}, docs[0])

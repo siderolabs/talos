@@ -66,11 +66,9 @@ type BlackholeRouteConfigV1Alpha1 struct {
 // NewBlackholeRouteConfigV1Alpha1 creates a new BlackholeRouteConfig config document.
 func NewBlackholeRouteConfigV1Alpha1(name string) *BlackholeRouteConfigV1Alpha1 {
 	return &BlackholeRouteConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       BlackholeRouteKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       BlackholeRouteKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

@@ -115,10 +115,8 @@ type KubeAPIServerConfigV1Alpha1 struct {
 // NewKubeAPIServerConfigV1Alpha1 creates a new KubeAPIServerConfig config document.
 func NewKubeAPIServerConfigV1Alpha1() *KubeAPIServerConfigV1Alpha1 {
 	return &KubeAPIServerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAPIServerConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAPIServerConfig,
 	}
 }
 

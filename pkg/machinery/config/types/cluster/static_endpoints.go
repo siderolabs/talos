@@ -80,10 +80,8 @@ type StaticEndpointsConfigV1Alpha1 struct {
 // NewStaticEndpointsConfigV1Alpha1 creates a new static endpoints config document.
 func NewStaticEndpointsConfigV1Alpha1() *StaticEndpointsConfigV1Alpha1 {
 	return &StaticEndpointsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       StaticEndpointsKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       StaticEndpointsKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

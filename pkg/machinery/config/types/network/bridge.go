@@ -128,11 +128,9 @@ func (s BridgeVLANConfig) FilteringEnabled() optional.Optional[bool] {
 // NewBridgeConfigV1Alpha1 creates a new BridgeConfig config document.
 func NewBridgeConfigV1Alpha1(name string) *BridgeConfigV1Alpha1 {
 	return &BridgeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       BridgeKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       BridgeKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

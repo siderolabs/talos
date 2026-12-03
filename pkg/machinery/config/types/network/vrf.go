@@ -94,11 +94,9 @@ type VRFConfigV1Alpha1 struct {
 // NewVRFConfigV1Alpha1 creates a new VRFConfig config document.
 func NewVRFConfigV1Alpha1(name string) *VRFConfigV1Alpha1 {
 	return &VRFConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VRFKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       VRFKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

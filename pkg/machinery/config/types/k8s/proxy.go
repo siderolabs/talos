@@ -105,10 +105,8 @@ type KubeProxyConfigV1Alpha1 struct {
 // NewKubeProxyConfigV1Alpha1 creates a new KubeProxyConfig config document.
 func NewKubeProxyConfigV1Alpha1() *KubeProxyConfigV1Alpha1 {
 	return &KubeProxyConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeProxyConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeProxyConfig,
 	}
 }
 

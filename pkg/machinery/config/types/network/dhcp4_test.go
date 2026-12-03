@@ -14,7 +14,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
@@ -50,10 +49,8 @@ func TestDHCPv4ConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.DHCPv4ConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.DHCPv4Kind,
-		},
+		MetaAPIVersion:         "v1alpha1",
+		MetaKind:               network.DHCPv4Kind,
 		MetaName:               "enp0s3",
 		ConfigRouteMetric:      512,
 		ConfigIgnoreHostname:   new(true),

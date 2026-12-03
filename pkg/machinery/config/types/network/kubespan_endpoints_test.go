@@ -14,7 +14,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -48,10 +47,8 @@ func TestKubespanEndpointsConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.KubespanEndpointsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.KubespanEndpointsKind,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.KubespanEndpointsKind,
 		ExtraAnnouncedEndpointsConfig: []netip.AddrPort{
 			netip.MustParseAddrPort("3.4.5.6:123"),
 			netip.MustParseAddrPort("10.11.12.13:456"),

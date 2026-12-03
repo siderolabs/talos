@@ -95,10 +95,8 @@ type ContentLibraryBacking struct {
 // NewContentLibraryConfigV1Alpha1 creates a new content library config document.
 func NewContentLibraryConfigV1Alpha1() *ContentLibraryConfigV1Alpha1 {
 	return &ContentLibraryConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ContentLibraryConfigKind,
-			MetaAPIVersion: versionV1Alpha1,
-		},
+		MetaKind:       ContentLibraryConfigKind,
+		MetaAPIVersion: versionV1Alpha1,
 	}
 }
 

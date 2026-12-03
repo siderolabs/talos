@@ -91,10 +91,8 @@ type KubeControllerManagerConfigV1Alpha1 struct {
 // NewKubeControllerManagerConfigV1Alpha1 creates a new KubeControllerManagerConfig config document.
 func NewKubeControllerManagerConfigV1Alpha1() *KubeControllerManagerConfigV1Alpha1 {
 	return &KubeControllerManagerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeControllerManagerConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeControllerManagerConfig,
 	}
 }
 

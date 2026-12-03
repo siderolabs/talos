@@ -67,10 +67,8 @@ type ZswapConfigV1Alpha1 struct {
 // NewZswapConfigV1Alpha1 creates a new zswap config document.
 func NewZswapConfigV1Alpha1() *ZswapConfigV1Alpha1 {
 	return &ZswapConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ZswapConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ZswapConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

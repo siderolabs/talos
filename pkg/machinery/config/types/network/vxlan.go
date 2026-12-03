@@ -132,11 +132,9 @@ type VXLANConfigV1Alpha1 struct {
 // NewVXLANConfigV1Alpha1 creates a new VXLANConfig config document.
 func NewVXLANConfigV1Alpha1(name string) *VXLANConfigV1Alpha1 {
 	return &VXLANConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VXLANKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       VXLANKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

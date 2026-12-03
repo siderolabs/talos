@@ -88,10 +88,8 @@ type EtcdCAConfigV1Alpha1 struct {
 // NewEtcdCAConfigV1Alpha1 creates a new EtcdCAConfig config document.
 func NewEtcdCAConfigV1Alpha1() *EtcdCAConfigV1Alpha1 {
 	return &EtcdCAConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       EtcdCAConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       EtcdCAConfig,
 	}
 }
 

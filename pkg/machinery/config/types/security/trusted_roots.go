@@ -58,10 +58,8 @@ type TrustedRootsConfigV1Alpha1 struct {
 // NewTrustedRootsConfigV1Alpha1 creates a new TrustedRootsConfig config document.
 func NewTrustedRootsConfigV1Alpha1() *TrustedRootsConfigV1Alpha1 {
 	return &TrustedRootsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       TrustedRootsConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       TrustedRootsConfig,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

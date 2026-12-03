@@ -118,10 +118,8 @@ type EtcdMemberConfigV1Alpha1 struct {
 // NewEtcdMemberConfigV1Alpha1 creates a new EtcdMemberConfig config document.
 func NewEtcdMemberConfigV1Alpha1() *EtcdMemberConfigV1Alpha1 {
 	return &EtcdMemberConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       EtcdMemberConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       EtcdMemberConfig,
 	}
 }
 

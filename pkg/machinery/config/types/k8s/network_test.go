@@ -53,10 +53,8 @@ func TestKubeNetworkConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeNetworkConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeNetworkConfig,
-		},
+		MetaAPIVersion:   "v1alpha1",
+		MetaKind:         k8s.KubeNetworkConfig,
 		NetworkDNSDomain: constants.DefaultDNSDomain,
 		NetworkPodSubnets: []meta.Prefix{
 			{Prefix: netip.MustParsePrefix(constants.DefaultIPv4PodCIDR)},

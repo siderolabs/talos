@@ -15,7 +15,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -46,11 +45,9 @@ func TestLinkAliasConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	c := &network.LinkAliasConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.LinkAliasKind,
-		},
-		MetaName: "net0",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.LinkAliasKind,
+		MetaName:       "net0",
 	}
 	require.NoError(t, c.Selector.Match.UnmarshalText([]byte(`mac(link.permanent_addr) == "00:1a:2b:3c:4d:5e"`)))
 

@@ -86,11 +86,9 @@ type HTTPProbeConfigV1Alpha1 struct {
 // NewHTTPProbeConfigV1Alpha1 creates a new HTTPProbeConfigV1Alpha1 config document.
 func NewHTTPProbeConfigV1Alpha1(name string) *HTTPProbeConfigV1Alpha1 {
 	return &HTTPProbeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       HTTPProbeKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       HTTPProbeKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

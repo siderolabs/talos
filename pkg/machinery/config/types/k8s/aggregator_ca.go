@@ -81,10 +81,8 @@ type KubeAggregatorCAConfigV1Alpha1 struct {
 // NewKubeAggregatorCAConfigV1Alpha1 creates a new KubeAggregatorCAConfig config document.
 func NewKubeAggregatorCAConfigV1Alpha1() *KubeAggregatorCAConfigV1Alpha1 {
 	return &KubeAggregatorCAConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAggregatorCAConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAggregatorCAConfig,
 	}
 }
 

@@ -156,10 +156,8 @@ func exampleDiskSelector() cel.Expression {
 // NewUnattendedInstallConfigV1Alpha1 creates a new UnattendedInstallConfig config document.
 func NewUnattendedInstallConfigV1Alpha1() *UnattendedInstallConfigV1Alpha1 {
 	return &UnattendedInstallConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       UnattendedInstallConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       UnattendedInstallConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

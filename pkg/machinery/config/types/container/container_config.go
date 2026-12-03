@@ -137,10 +137,8 @@ type ContainerConfigV1Alpha1 struct {
 // NewContainerConfigV1Alpha1 creates a new container config document.
 func NewContainerConfigV1Alpha1() *ContainerConfigV1Alpha1 {
 	return &ContainerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ContainerConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ContainerConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

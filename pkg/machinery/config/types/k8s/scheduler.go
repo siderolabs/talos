@@ -103,10 +103,8 @@ type KubeSchedulerConfigV1Alpha1 struct {
 // NewKubeSchedulerConfigV1Alpha1 creates a new KubeSchedulerConfig config document.
 func NewKubeSchedulerConfigV1Alpha1() *KubeSchedulerConfigV1Alpha1 {
 	return &KubeSchedulerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeSchedulerConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeSchedulerConfig,
 	}
 }
 

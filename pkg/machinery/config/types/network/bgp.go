@@ -239,11 +239,9 @@ type BGPBFDConfig struct {
 // NewBGPInstanceConfigV1Alpha1 creates a new BGPInstanceConfig config document.
 func NewBGPInstanceConfigV1Alpha1(name string) *BGPInstanceConfigV1Alpha1 {
 	return &BGPInstanceConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       BGPInstanceKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       BGPInstanceKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

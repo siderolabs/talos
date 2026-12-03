@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/security"
 )
 
@@ -45,12 +44,10 @@ func TestTrustedConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &security.TrustedRootsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       security.TrustedRootsConfig,
-		},
-		MetaName:     "custom-ca",
-		Certificates: "-----BEGIN CERTIFICATE-----\nMIIC0DCCAbigAwIBAgIUI7z\n-----END CERTIFICATE-----",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       security.TrustedRootsConfig,
+		MetaName:       "custom-ca",
+		Certificates:   "-----BEGIN CERTIFICATE-----\nMIIC0DCCAbigAwIBAgIUI7z\n-----END CERTIFICATE-----",
 	}, docs[0])
 }
 

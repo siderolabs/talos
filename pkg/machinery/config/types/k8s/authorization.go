@@ -94,10 +94,8 @@ type KubeAuthorizerConfigV1Alpha1 struct {
 // NewKubeAuthorizerConfigV1Alpha1 creates a new KubeAuthorizerConfig config document.
 func NewKubeAuthorizerConfigV1Alpha1() *KubeAuthorizerConfigV1Alpha1 {
 	return &KubeAuthorizerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAuthorizerConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAuthorizerConfig,
 	}
 }
 

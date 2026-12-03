@@ -120,10 +120,8 @@ type AcceptedServiceAccountConfig struct {
 // NewKubeServiceAccountConfigV1Alpha1 creates a new KubeServiceAccountConfig config document.
 func NewKubeServiceAccountConfigV1Alpha1() *KubeServiceAccountConfigV1Alpha1 {
 	return &KubeServiceAccountConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeServiceAccountConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeServiceAccountConfig,
 	}
 }
 

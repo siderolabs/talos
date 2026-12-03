@@ -100,11 +100,9 @@ type CommonProbeConfig struct {
 // NewTCPProbeConfigV1Alpha1 creates a new TCPProbeConfigV1Alpha1 config document.
 func NewTCPProbeConfigV1Alpha1(name string) *TCPProbeConfigV1Alpha1 {
 	return &TCPProbeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       TCPProbeKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       TCPProbeKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

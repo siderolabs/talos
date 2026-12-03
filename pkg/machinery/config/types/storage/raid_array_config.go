@@ -148,10 +148,8 @@ func (s RAIDVolumeSelector) IsZero() bool {
 // NewRAIDArrayConfigV1Alpha1 creates a new RAIDArrayConfig document.
 func NewRAIDArrayConfigV1Alpha1() *RAIDArrayConfigV1Alpha1 {
 	return &RAIDArrayConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RAIDArrayConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       RAIDArrayConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

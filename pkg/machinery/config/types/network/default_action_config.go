@@ -54,10 +54,8 @@ type DefaultActionConfigV1Alpha1 struct {
 // NewDefaultActionConfigV1Alpha1 creates a new DefaultActionConfig config document.
 func NewDefaultActionConfigV1Alpha1() *DefaultActionConfigV1Alpha1 {
 	return &DefaultActionConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DefaultActionConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       DefaultActionConfig,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

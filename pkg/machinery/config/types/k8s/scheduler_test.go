@@ -73,11 +73,9 @@ func TestKubeSchedulerConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeSchedulerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeSchedulerConfig,
-		},
-		PodImage: constants.KubernetesSchedulerImage + ":v1.35.3",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeSchedulerConfig,
+		PodImage:       constants.KubernetesSchedulerImage + ":v1.35.3",
 		PodArgs: meta.Args{
 			"feature-gates": meta.NewArgValue("AllBeta=true", nil),
 		},

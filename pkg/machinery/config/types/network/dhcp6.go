@@ -93,11 +93,9 @@ type DHCPv6ConfigV1Alpha1 struct {
 // NewDHCPv6ConfigV1Alpha1 creates a new DHCPv6Config config document.
 func NewDHCPv6ConfigV1Alpha1(name string) *DHCPv6ConfigV1Alpha1 {
 	return &DHCPv6ConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DHCPv6Kind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       DHCPv6Kind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

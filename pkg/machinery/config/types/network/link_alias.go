@@ -106,11 +106,9 @@ type LinkSelector struct {
 // NewLinkAliasConfigV1Alpha1 creates a new LinkAliasConfig config document.
 func NewLinkAliasConfigV1Alpha1(name string) *LinkAliasConfigV1Alpha1 {
 	return &LinkAliasConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       LinkAliasKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       LinkAliasKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

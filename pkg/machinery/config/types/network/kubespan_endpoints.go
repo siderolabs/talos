@@ -59,10 +59,8 @@ type KubespanEndpointsConfigV1Alpha1 struct {
 // NewKubespanEndpointsV1Alpha1 creates a new KubespanEndpoints config document.
 func NewKubespanEndpointsV1Alpha1() *KubespanEndpointsConfigV1Alpha1 {
 	return &KubespanEndpointsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       KubespanEndpointsKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       KubespanEndpointsKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

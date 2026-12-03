@@ -119,10 +119,8 @@ type KubeFlannelCNIConfigV1Alpha1 struct {
 // NewKubeFlannelCNIConfigV1Alpha1 creates a new KubeFlannelCNIConfig config document.
 func NewKubeFlannelCNIConfigV1Alpha1() *KubeFlannelCNIConfigV1Alpha1 {
 	return &KubeFlannelCNIConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeFlannelCNIConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeFlannelCNIConfig,
 	}
 }
 

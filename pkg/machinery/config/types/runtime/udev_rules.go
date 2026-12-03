@@ -47,10 +47,8 @@ type UdevRulesConfigV1Alpha1 struct {
 // NewUdevRulesConfigV1Alpha1 creates a new udev rules config document.
 func NewUdevRulesConfigV1Alpha1() *UdevRulesConfigV1Alpha1 {
 	return &UdevRulesConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       UdevRulesConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       UdevRulesConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

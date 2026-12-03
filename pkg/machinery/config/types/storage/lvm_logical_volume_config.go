@@ -111,10 +111,8 @@ type LVMLogicalVolumeProvisioningSpec struct {
 // NewLVMLogicalVolumeConfigV1Alpha1 creates a new LVMLogicalVolumeConfig document.
 func NewLVMLogicalVolumeConfigV1Alpha1() *LVMLogicalVolumeConfigV1Alpha1 {
 	return &LVMLogicalVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       LVMLogicalVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       LVMLogicalVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

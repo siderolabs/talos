@@ -14,7 +14,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -51,17 +50,13 @@ func TestTCPProbeConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.TCPProbeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.TCPProbeKind,
-		},
-		MetaName: "proxy-check",
-		CommonProbeConfig: network.CommonProbeConfig{
-			ProbeInterval:         time.Second,
-			ProbeFailureThreshold: 3,
-		},
-		TCPEndpoint: "proxy.example.com:3128",
-		TCPTimeout:  10 * time.Second,
+		MetaAPIVersion:        "v1alpha1",
+		MetaKind:              network.TCPProbeKind,
+		MetaName:              "proxy-check",
+		ProbeInterval:         time.Second,
+		ProbeFailureThreshold: 3,
+		TCPEndpoint:           "proxy.example.com:3128",
+		TCPTimeout:            10 * time.Second,
 	}, docs[0])
 }
 

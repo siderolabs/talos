@@ -55,17 +55,13 @@ func TestHTTPProbeConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.HTTPProbeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.HTTPProbeKind,
-		},
-		MetaName: "http-check",
-		CommonProbeConfig: network.CommonProbeConfig{
-			ProbeInterval:         time.Second,
-			ProbeFailureThreshold: 3,
-		},
-		HTTPEndpoint: meta.URL{URL: ensure.Value(url.Parse(exampleHTTPURL))},
-		HTTPTimeout:  10 * time.Second,
+		MetaAPIVersion:        "v1alpha1",
+		MetaKind:              network.HTTPProbeKind,
+		MetaName:              "http-check",
+		ProbeInterval:         time.Second,
+		ProbeFailureThreshold: 3,
+		HTTPEndpoint:          meta.URL{URL: ensure.Value(url.Parse(exampleHTTPURL))},
+		HTTPTimeout:           10 * time.Second,
 	}, docs[0])
 }
 

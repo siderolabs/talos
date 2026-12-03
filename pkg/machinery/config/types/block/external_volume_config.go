@@ -209,10 +209,8 @@ type NFSMountSpec struct {
 // NewExternalVolumeConfigV1Alpha1 creates a new user mount config document.
 func NewExternalVolumeConfigV1Alpha1() *ExternalVolumeConfigV1Alpha1 {
 	return &ExternalVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ExternalVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ExternalVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

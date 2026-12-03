@@ -168,10 +168,8 @@ type VirtualMachineProfileCPUFeature struct {
 // NewVirtualMachineProfileConfigV1Alpha1 creates a named profile document.
 func NewVirtualMachineProfileConfigV1Alpha1() *VirtualMachineProfileConfigV1Alpha1 {
 	return &VirtualMachineProfileConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VirtualMachineProfileConfigKind,
-			MetaAPIVersion: versionV1Alpha1,
-		},
+		MetaKind:       VirtualMachineProfileConfigKind,
+		MetaAPIVersion: versionV1Alpha1,
 	}
 }
 

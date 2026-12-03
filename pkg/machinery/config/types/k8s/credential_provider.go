@@ -87,10 +87,8 @@ type KubeCredentialProviderConfigFileV1Alpha1 struct {
 // NewKubeCredentialProviderConfigV1Alpha1 creates a new KubeCredentialProviderConfig config document.
 func NewKubeCredentialProviderConfigV1Alpha1() *KubeCredentialProviderConfigV1Alpha1 {
 	return &KubeCredentialProviderConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeCredentialProviderConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeCredentialProviderConfig,
 	}
 }
 

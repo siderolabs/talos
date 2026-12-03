@@ -63,11 +63,9 @@ func TestKubeStaticPodConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeStaticPodConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeStaticPodConfig,
-		},
-		MetaName: "nginx",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeStaticPodConfig,
+		MetaName:       "nginx",
 		PodSpec: meta.Unstructured{
 			Object: staticPodSpec(),
 		},

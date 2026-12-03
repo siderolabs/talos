@@ -63,10 +63,8 @@ type SysfsConfigV1Alpha1 struct {
 // NewSysfsConfigV1Alpha1 creates a new SysfsConfig config document.
 func NewSysfsConfigV1Alpha1() *SysfsConfigV1Alpha1 {
 	return &SysfsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       SysfsConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       SysfsConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

@@ -93,11 +93,9 @@ type VethPeerConfig struct {
 // NewVethConfigV1Alpha1 creates a new VethConfig config document.
 func NewVethConfigV1Alpha1(name, peerName string) *VethConfigV1Alpha1 {
 	return &VethConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VethKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       VethKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 		VethPeer: VethPeerConfig{
 			VethPeerName: peerName,
 		},

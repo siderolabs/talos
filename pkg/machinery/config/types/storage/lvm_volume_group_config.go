@@ -132,10 +132,8 @@ func (s LVMVolumeSelectorSpec) IsZero() bool {
 // NewLVMVolumeGroupConfigV1Alpha1 creates a new LVMVolumeGroupConfig document.
 func NewLVMVolumeGroupConfigV1Alpha1() *LVMVolumeGroupConfigV1Alpha1 {
 	return &LVMVolumeGroupConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       LVMVolumeGroupConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       LVMVolumeGroupConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

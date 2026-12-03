@@ -78,11 +78,9 @@ type HCloudVIPConfigV1Alpha1 struct {
 // NewHCloudVIPConfigV1Alpha1 creates a new HCloudVIPConfig config document.
 func NewHCloudVIPConfigV1Alpha1(name string) *HCloudVIPConfigV1Alpha1 {
 	return &HCloudVIPConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       HCloudVIPKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       HCloudVIPKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

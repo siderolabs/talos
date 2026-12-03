@@ -76,11 +76,9 @@ type Layer2VIPConfigV1Alpha1 struct {
 // NewLayer2VIPConfigV1Alpha1 creates a new Layer2VIPConfig config document.
 func NewLayer2VIPConfigV1Alpha1(name string) *Layer2VIPConfigV1Alpha1 {
 	return &Layer2VIPConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       Layer2VIPKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       Layer2VIPKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

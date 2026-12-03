@@ -208,10 +208,8 @@ type HostDNSConfig struct {
 // NewResolverConfigV1Alpha1 creates a new ResolverConfig config document.
 func NewResolverConfigV1Alpha1() *ResolverConfigV1Alpha1 {
 	return &ResolverConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ResolverKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ResolverKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

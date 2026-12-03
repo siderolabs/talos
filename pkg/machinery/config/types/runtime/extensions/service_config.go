@@ -117,10 +117,8 @@ type ConfigFile struct {
 // NewServicesConfigV1Alpha1 creates a new siderolink config document.
 func NewServicesConfigV1Alpha1() *ServiceConfigV1Alpha1 {
 	return &ServiceConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ServiceConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ServiceConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

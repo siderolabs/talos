@@ -123,10 +123,8 @@ type IngressRule struct {
 // NewRuleConfigV1Alpha1 creates a new RuleConfig config document.
 func NewRuleConfigV1Alpha1() *RuleConfigV1Alpha1 {
 	return &RuleConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RuleConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       RuleConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

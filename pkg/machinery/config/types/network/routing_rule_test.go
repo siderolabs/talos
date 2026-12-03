@@ -50,14 +50,12 @@ func TestRoutingRuleConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.RoutingRuleConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.RoutingRuleKind,
-		},
-		RulePriority: "1000",
-		RuleSrc:      meta.Prefix{Prefix: netip.MustParsePrefix("10.0.0.0/8")},
-		RuleTable:    nethelpers.RoutingTable(100),
-		RuleAction:   nethelpers.RoutingRuleActionUnicast,
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.RoutingRuleKind,
+		RulePriority:   "1000",
+		RuleSrc:        meta.Prefix{Prefix: netip.MustParsePrefix("10.0.0.0/8")},
+		RuleTable:      nethelpers.RoutingTable(100),
+		RuleAction:     nethelpers.RoutingRuleActionUnicast,
 	}, docs[0])
 }
 

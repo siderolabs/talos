@@ -66,11 +66,9 @@ type CRICustomizationConfigV1Alpha1 struct {
 // NewCRICustomizationConfigV1Alpha1 creates a new CRICustomizationConfig document.
 func NewCRICustomizationConfigV1Alpha1(name string) *CRICustomizationConfigV1Alpha1 {
 	return &CRICustomizationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       CRICustomizationConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       CRICustomizationConfigKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

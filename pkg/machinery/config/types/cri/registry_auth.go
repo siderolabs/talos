@@ -74,11 +74,9 @@ type RegistryAuthConfigV1Alpha1 struct {
 // NewRegistryAuthConfigV1Alpha1 creates a new RegistryAuthConfig config document.
 func NewRegistryAuthConfigV1Alpha1(name string) *RegistryAuthConfigV1Alpha1 {
 	return &RegistryAuthConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RegistryAuthConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       RegistryAuthConfig,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

@@ -55,10 +55,8 @@ func TestRegistryMirrorConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cri.RegistryMirrorConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cri.RegistryMirrorConfig,
-		},
+		MetaAPIVersion:       "v1alpha1",
+		MetaKind:             cri.RegistryMirrorConfig,
 		MetaName:             "ghcr.io",
 		RegistrySkipFallback: new(true),
 		RegistryEndpoints: []cri.RegistryEndpoint{

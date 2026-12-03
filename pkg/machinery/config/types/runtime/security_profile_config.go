@@ -94,10 +94,8 @@ type SecurityProfileConfigV1Alpha1 struct {
 // NewSecurityProfileConfigV1Alpha1 creates a new security profile config document.
 func NewSecurityProfileConfigV1Alpha1() *SecurityProfileConfigV1Alpha1 {
 	return &SecurityProfileConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       SecurityProfileConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       SecurityProfileConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

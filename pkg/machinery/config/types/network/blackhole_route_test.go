@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -44,12 +43,10 @@ func TestBlackholeRouteConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.BlackholeRouteConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.BlackholeRouteKind,
-		},
-		MetaName:    "169.254.1.1/32",
-		RouteMetric: 2000,
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.BlackholeRouteKind,
+		MetaName:       "169.254.1.1/32",
+		RouteMetric:    2000,
 	}, docs[0])
 }
 

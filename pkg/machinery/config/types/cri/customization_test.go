@@ -14,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cri"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 //go:embed testdata/cricustomizationconfig.yaml
@@ -46,10 +45,8 @@ func TestCRICustomizationConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cri.CRICustomizationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cri.CRICustomizationConfigKind,
-		},
+		MetaAPIVersion:       "v1alpha1",
+		MetaKind:             cri.CRICustomizationConfigKind,
 		MetaName:             "enable-metrics",
 		CustomizationContent: customizationContent,
 	}, docs[0])

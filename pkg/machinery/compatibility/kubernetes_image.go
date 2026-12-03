@@ -30,12 +30,12 @@ func ValidateKubernetesImageTag(imageRef string) error {
 
 // KubernetesVersionFromImageRef parses the Kubernetes version from the image reference.
 func KubernetesVersionFromImageRef(ref string) (*KubernetesVersion, error) {
-	idx := strings.LastIndex(ref, ":v")
-	if idx == -1 {
+	_, after, ok := strings.CutLast(ref, ":v")
+	if !ok {
 		return nil, fmt.Errorf("invalid image reference: %q", ref)
 	}
 
-	versionPart := ref[idx+2:]
+	versionPart := after
 
 	if shaIndex := strings.Index(versionPart, "@"); shaIndex != -1 {
 		versionPart = versionPart[:shaIndex]

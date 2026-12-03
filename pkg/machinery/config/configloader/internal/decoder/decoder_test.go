@@ -376,10 +376,8 @@ extraArgs:
 `),
 			expected: []config.Document{
 				&k8s.KubeAPIServerConfigV1Alpha1{
-					Meta: meta.Meta{
-						MetaAPIVersion: "v1alpha1",
-						MetaKind:       "KubeAPIServerConfig",
-					},
+					MetaAPIVersion: "v1alpha1",
+					MetaKind:       "KubeAPIServerConfig",
 					PodArgs: meta.Args{
 						"service-account-issuer": meta.NewArgValue("", []string{"https://OLD-ENDPOINT:6443", "https://NEW-ENDPOINT:6443"}),
 					},

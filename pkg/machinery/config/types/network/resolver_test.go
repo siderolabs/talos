@@ -139,10 +139,8 @@ func TestResolverConfigUnmarshalEmptySearchDomains(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.ResolverConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.ResolverKind,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.ResolverKind,
 		ResolverSearchDomains: network.SearchDomainsConfig{
 			SearchDomains:        network.SearchDomainList{},
 			SearchDisableDefault: new(true),
@@ -210,10 +208,8 @@ func TestResolverConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.ResolverConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.ResolverKind,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.ResolverKind,
 		ResolverNameservers: []network.NameserverConfig{
 			{
 				Address: meta.Addr{Addr: netip.MustParseAddr("10.0.0.1")},

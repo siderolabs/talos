@@ -53,10 +53,8 @@ func TestKubeAuthorizerConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAuthorizerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAuthorizerConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAuthorizerConfig,
 		MetaName:       "webhook",
 		AuthorizerType: "Webhook",
 		AuthorizerWebhook: meta.Unstructured{

@@ -61,10 +61,8 @@ type KubeEtcdEncryptionConfigV1Alpha1 struct {
 // NewKubeEtcdEncryptionConfigV1Alpha1 creates a new KubeEtcdEncryptionConfig config document.
 func NewKubeEtcdEncryptionConfigV1Alpha1() *KubeEtcdEncryptionConfigV1Alpha1 {
 	return &KubeEtcdEncryptionConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeEtcdEncryptionConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeEtcdEncryptionConfig,
 	}
 }
 

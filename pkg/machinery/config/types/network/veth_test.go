@@ -15,7 +15,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 )
 
@@ -50,11 +49,9 @@ func TestVethConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.VethConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.VethKind,
-		},
-		MetaName: "veth-metallb",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.VethKind,
+		MetaName:       "veth-metallb",
 		VethPeer: network.VethPeerConfig{
 			VethPeerName: "veth-router",
 			CommonLinkConfig: network.CommonLinkConfig{
@@ -62,11 +59,9 @@ func TestVethConfigUnmarshal(t *testing.T) {
 				LinkAddresses: []network.AddressConfig{{AddressAddress: netip.MustParsePrefix("fda1::/127")}},
 			},
 		},
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp:        new(true),
-			LinkMTU:       1500,
-			LinkAddresses: []network.AddressConfig{{AddressAddress: netip.MustParsePrefix("fda1::1/127")}},
-		},
+		LinkUp:        new(true),
+		LinkMTU:       1500,
+		LinkAddresses: []network.AddressConfig{{AddressAddress: netip.MustParsePrefix("fda1::1/127")}},
 	}, docs[0])
 }
 

@@ -73,10 +73,8 @@ type ConfigV1Alpha1 struct {
 // NewConfigV1Alpha1 creates a new siderolink config document.
 func NewConfigV1Alpha1() *ConfigV1Alpha1 {
 	return &ConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       Kind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       Kind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

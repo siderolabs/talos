@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
@@ -45,10 +44,8 @@ func TestDefaultActionConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.DefaultActionConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.DefaultActionConfig,
-		},
-		Ingress: nethelpers.DefaultActionBlock,
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.DefaultActionConfig,
+		Ingress:        nethelpers.DefaultActionBlock,
 	}, docs[0])
 }

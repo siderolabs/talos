@@ -303,11 +303,9 @@ type BondConfigV1Alpha1 struct {
 // NewBondConfigV1Alpha1 creates a new BondConfig config document.
 func NewBondConfigV1Alpha1(name string) *BondConfigV1Alpha1 {
 	return &BondConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       BondKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       BondKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

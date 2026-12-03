@@ -68,10 +68,8 @@ func TestKubeAuthenticationWebhookConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAuthenticationWebhookConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAuthenticationWebhookConfig,
-		},
+		MetaAPIVersion:    "v1alpha1",
+		MetaKind:          k8s.KubeAuthenticationWebhookConfig,
 		WebhookKubeconfig: testWebhookKubeconfig,
 		WebhookVersion:    "v1",
 		WebhookCacheTTL:   new(5 * time.Minute),

@@ -73,10 +73,8 @@ type KubeClusterConfigV1Alpha1 struct {
 // NewKubeClusterConfigV1Alpha1 creates a new KubeClusterConfig config document.
 func NewKubeClusterConfigV1Alpha1() *KubeClusterConfigV1Alpha1 {
 	return &KubeClusterConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeClusterConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeClusterConfig,
 	}
 }
 

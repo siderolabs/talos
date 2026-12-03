@@ -66,34 +66,30 @@ func TestLinkConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.LinkConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.LinkKind,
-		},
-		MetaName: "enp0s1",
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkMTU: 9000,
-			LinkUp:  new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("192.168.1.100/24"),
-				},
-				{
-					AddressAddress:  netip.MustParsePrefix("2001:db8::1/64"),
-					AddressPriority: new(uint32(100)),
-				},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.LinkKind,
+		MetaName:       "enp0s1",
+		LinkMTU:        9000,
+		LinkUp:         new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("192.168.1.100/24"),
 			},
-			LinkRoutes: []network.RouteConfig{
-				{
-					RouteDestination: meta.Prefix{Prefix: netip.MustParsePrefix("10.3.5.0/24")},
-					RouteGateway:     meta.Addr{Addr: netip.MustParseAddr("10.3.5.1")},
-				},
-				{
-					RouteGateway: meta.Addr{Addr: netip.MustParseAddr("fe80::1")},
-				},
+			{
+				AddressAddress:  netip.MustParsePrefix("2001:db8::1/64"),
+				AddressPriority: new(uint32(100)),
 			},
-			LinkMulticast: new(true),
 		},
+		LinkRoutes: []network.RouteConfig{
+			{
+				RouteDestination: meta.Prefix{Prefix: netip.MustParsePrefix("10.3.5.0/24")},
+				RouteGateway:     meta.Addr{Addr: netip.MustParseAddr("10.3.5.1")},
+			},
+			{
+				RouteGateway: meta.Addr{Addr: netip.MustParseAddr("fe80::1")},
+			},
+		},
+		LinkMulticast: new(true),
 	}, docs[0])
 }
 

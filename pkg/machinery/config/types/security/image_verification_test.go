@@ -15,7 +15,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/merge"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/security"
 )
 
@@ -70,10 +69,8 @@ func TestImageVerificationConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &security.ImageVerificationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       security.ImageVerificationConfigKind,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       security.ImageVerificationConfigKind,
 		ConfigRules: []security.ImageVerificationRuleV1Alpha1{
 			{
 				RuleImagePattern: "ghcr.io/*",

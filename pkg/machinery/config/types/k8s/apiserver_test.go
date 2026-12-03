@@ -65,11 +65,9 @@ func TestKubeAPIServerConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeAPIServerConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeAPIServerConfig,
-		},
-		PodImage: constants.KubernetesAPIServerImage + ":v1.36.0",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeAPIServerConfig,
+		PodImage:       constants.KubernetesAPIServerImage + ":v1.36.0",
 		PodArgs: meta.Args{
 			"feature-gates": meta.NewArgValue("ServerSideApply=true", nil),
 		},

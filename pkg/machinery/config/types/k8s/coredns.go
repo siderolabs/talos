@@ -62,10 +62,8 @@ type KubeCoreDNSConfigV1Alpha1 struct {
 // NewKubeCoreDNSConfigV1Alpha1 creates a new KubeCoreDNSConfig config document.
 func NewKubeCoreDNSConfigV1Alpha1() *KubeCoreDNSConfigV1Alpha1 {
 	return &KubeCoreDNSConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeCoreDNSConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeCoreDNSConfig,
 	}
 }
 

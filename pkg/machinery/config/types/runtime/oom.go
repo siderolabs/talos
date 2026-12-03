@@ -100,10 +100,8 @@ type OOMV1Alpha1 struct {
 // NewOOMV1Alpha1 creates a new eventsink config document.
 func NewOOMV1Alpha1() *OOMV1Alpha1 {
 	return &OOMV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       OOMKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       OOMKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

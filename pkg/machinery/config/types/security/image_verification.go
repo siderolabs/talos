@@ -186,10 +186,8 @@ type ImagePublicKeyVerifierV1Alpha1 struct {
 // NewImageVerificationConfigV1Alpha1 creates a new ImageVerificationConfig config document.
 func NewImageVerificationConfigV1Alpha1() *ImageVerificationConfigV1Alpha1 {
 	return &ImageVerificationConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ImageVerificationConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ImageVerificationConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

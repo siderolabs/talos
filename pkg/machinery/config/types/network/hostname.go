@@ -83,10 +83,8 @@ type HostnameConfigV1Alpha1 struct {
 // NewHostnameConfigV1Alpha1 creates a new HostnameConfig config document.
 func NewHostnameConfigV1Alpha1() *HostnameConfigV1Alpha1 {
 	return &HostnameConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       HostnameKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       HostnameKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

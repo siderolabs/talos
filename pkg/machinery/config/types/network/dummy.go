@@ -77,11 +77,9 @@ type DummyLinkConfigV1Alpha1 struct {
 // NewDummyLinkConfigV1Alpha1 creates a new DummyLinkConfig config document.
 func NewDummyLinkConfigV1Alpha1(name string) *DummyLinkConfigV1Alpha1 {
 	return &DummyLinkConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DummyLinkKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       DummyLinkKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

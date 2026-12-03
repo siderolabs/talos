@@ -104,10 +104,8 @@ type PTPConfig struct {
 // NewTimeSyncConfigV1Alpha1 creates a new TimeSyncConfig config document.
 func NewTimeSyncConfigV1Alpha1() *TimeSyncConfigV1Alpha1 {
 	return &TimeSyncConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       TimeSyncKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       TimeSyncKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

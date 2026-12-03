@@ -14,7 +14,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 )
@@ -70,10 +69,8 @@ func TestTimeSyncConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.TimeSyncConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.TimeSyncKind,
-		},
+		MetaAPIVersion:  "v1alpha1",
+		MetaKind:        network.TimeSyncKind,
 		TimeEnabled:     new(true),
 		TimeBootTimeout: time.Minute,
 		TimeNTP: &network.NTPConfig{

@@ -74,10 +74,8 @@ type KubeExternalManifestConfigV1Alpha1 struct {
 // NewKubeExternalManifestConfigV1Alpha1 creates a new KubeExternalManifestConfig config document.
 func NewKubeExternalManifestConfigV1Alpha1() *KubeExternalManifestConfigV1Alpha1 {
 	return &KubeExternalManifestConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeExternalManifestConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeExternalManifestConfig,
 	}
 }
 

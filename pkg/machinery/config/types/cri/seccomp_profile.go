@@ -90,11 +90,9 @@ type SeccompProfileConfigV1Alpha1 struct {
 // NewSeccompProfileConfigV1Alpha1 creates a new SeccompProfileConfig document.
 func NewSeccompProfileConfigV1Alpha1(name string) *SeccompProfileConfigV1Alpha1 {
 	return &SeccompProfileConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       SeccompProfileConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       SeccompProfileConfigKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

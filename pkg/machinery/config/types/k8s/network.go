@@ -108,10 +108,8 @@ type KubeNetworkConfigV1Alpha1 struct {
 // NewKubeNetworkConfigV1Alpha1 creates a new KubeNetworkConfig config document.
 func NewKubeNetworkConfigV1Alpha1() *KubeNetworkConfigV1Alpha1 {
 	return &KubeNetworkConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeNetworkConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeNetworkConfig,
 	}
 }
 

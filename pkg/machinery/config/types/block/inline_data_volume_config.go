@@ -130,10 +130,8 @@ type InlineDataVolumeFileV1Alpha1 struct {
 // NewInlineDataVolumeConfigV1Alpha1 creates a new inline data volume config document.
 func NewInlineDataVolumeConfigV1Alpha1() *InlineDataVolumeConfigV1Alpha1 {
 	return &InlineDataVolumeConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       InlineDataVolumeConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       InlineDataVolumeConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

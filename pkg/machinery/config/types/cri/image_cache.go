@@ -63,10 +63,8 @@ type LocalImageCacheConfig struct {
 // NewImageCacheConfigV1Alpha1 creates a new ImageCacheConfig config document.
 func NewImageCacheConfigV1Alpha1() *ImageCacheConfigV1Alpha1 {
 	return &ImageCacheConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       ImageCacheConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       ImageCacheConfig,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

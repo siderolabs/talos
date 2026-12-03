@@ -54,20 +54,16 @@ func TestVLANConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.VLANConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.VLANKind,
-		},
+		MetaAPIVersion:   "v1alpha1",
+		MetaKind:         network.VLANKind,
 		MetaName:         "enp0s3.2",
 		VLANIDConfig:     2,
 		ParentLinkConfig: "enp0s3",
 		VLANModeConfig:   new(nethelpers.VLANProtocol8021Q),
-		CommonLinkConfig: network.CommonLinkConfig{
-			LinkUp: new(true),
-			LinkAddresses: []network.AddressConfig{
-				{
-					AddressAddress: netip.MustParsePrefix("192.168.1.100/32"),
-				},
+		LinkUp:           new(true),
+		LinkAddresses: []network.AddressConfig{
+			{
+				AddressAddress: netip.MustParsePrefix("192.168.1.100/32"),
 			},
 		},
 	}, docs[0])

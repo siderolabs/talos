@@ -73,10 +73,8 @@ type DiscoveryIdentityConfigV1Alpha1 struct {
 // NewDiscoveryIdentityConfigV1Alpha1 creates a new discovery identity config document.
 func NewDiscoveryIdentityConfigV1Alpha1(clusterID, clusterSecret string) *DiscoveryIdentityConfigV1Alpha1 {
 	return &DiscoveryIdentityConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       DiscoveryIdentityKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:          DiscoveryIdentityKind,
+		MetaAPIVersion:    "v1alpha1",
 		MetaClusterID:     clusterID,
 		MetaClusterSecret: clusterSecret,
 	}

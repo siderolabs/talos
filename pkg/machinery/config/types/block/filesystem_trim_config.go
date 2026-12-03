@@ -113,10 +113,8 @@ type FilesystemTrimConfigV1Alpha1 struct {
 // NewFilesystemTrimConfigV1Alpha1 creates a new filesystem trim config document.
 func NewFilesystemTrimConfigV1Alpha1() *FilesystemTrimConfigV1Alpha1 {
 	return &FilesystemTrimConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       FilesystemTrimConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       FilesystemTrimConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
@@ -62,11 +61,9 @@ func TestEthernetConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.EthernetConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.EthernetKind,
-		},
-		MetaName: "enp0s1",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.EthernetKind,
+		MetaName:       "enp0s1",
 		FeaturesConfig: map[string]bool{
 			"tx-checksum-ipv4": true,
 		},

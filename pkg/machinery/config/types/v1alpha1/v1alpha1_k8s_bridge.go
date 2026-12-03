@@ -111,8 +111,8 @@ func (c *Config) K8sAPIServerConfig() config.K8sAPIServerConfig {
 		*APIServerConfig
 		apiServerConfigShim
 	}{
-		APIServerConfig:     clusterConfig.APIServer(),
-		apiServerConfigShim: apiServerConfigShim{c: clusterConfig},
+		APIServerConfig: clusterConfig.APIServer(),
+		c:               clusterConfig,
 	}
 }
 
@@ -159,8 +159,8 @@ func (c *Config) K8sSchedulerConfig() config.K8sSchedulerConfig {
 		*SchedulerConfig
 		schedulerConfigShim
 	}{
-		SchedulerConfig:     clusterConfig.Scheduler(),
-		schedulerConfigShim: schedulerConfigShim{c: c},
+		SchedulerConfig: clusterConfig.Scheduler(),
+		c:               c,
 	}
 }
 
@@ -197,8 +197,8 @@ func (c *Config) K8sControllerManagerConfig() config.K8sControllerManagerConfig 
 		*ControllerManagerConfig
 		controllerManagerConfigShim
 	}{
-		ControllerManagerConfig:     clusterConfig.ControllerManager(),
-		controllerManagerConfigShim: controllerManagerConfigShim{c: c},
+		ControllerManagerConfig: clusterConfig.ControllerManager(),
+		c:                       c,
 	}
 }
 

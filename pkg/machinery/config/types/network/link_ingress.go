@@ -91,11 +91,9 @@ type LinkIngressConfigV1Alpha1 struct {
 // NewLinkIngressConfigV1Alpha1 creates a new NetworkLinkIngressConfig config document.
 func NewLinkIngressConfigV1Alpha1(name string) *LinkIngressConfigV1Alpha1 {
 	return &LinkIngressConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       LinkIngressKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       LinkIngressKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

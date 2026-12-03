@@ -14,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 //go:embed testdata/inlinemanifestconfig.yaml
@@ -61,12 +60,10 @@ func TestKubeInlineManifestConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeInlineManifestConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeInlineManifestConfig,
-		},
-		MetaName:     "namespace-ci",
-		ManifestSpec: multiDocManifest,
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeInlineManifestConfig,
+		MetaName:       "namespace-ci",
+		ManifestSpec:   multiDocManifest,
 	}, docs[0])
 }
 

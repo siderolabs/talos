@@ -71,10 +71,8 @@ type CRIBaseRuntimeSpecConfigV1Alpha1 struct {
 // NewCRIBaseRuntimeSpecConfigV1Alpha1 creates a new CRIBaseRuntimeSpecConfig document.
 func NewCRIBaseRuntimeSpecConfigV1Alpha1() *CRIBaseRuntimeSpecConfigV1Alpha1 {
 	return &CRIBaseRuntimeSpecConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       CRIBaseRuntimeSpecConfigKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       CRIBaseRuntimeSpecConfigKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

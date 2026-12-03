@@ -64,10 +64,8 @@ type KubeTalosAPIAccessConfigV1Alpha1 struct {
 // NewKubeTalosAPIAccessConfigV1Alpha1 creates a new KubeTalosAPIAccessConfig config document.
 func NewKubeTalosAPIAccessConfigV1Alpha1() *KubeTalosAPIAccessConfigV1Alpha1 {
 	return &KubeTalosAPIAccessConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeTalosAPIAccessConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeTalosAPIAccessConfig,
 	}
 }
 

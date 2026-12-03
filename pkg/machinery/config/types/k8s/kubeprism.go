@@ -97,10 +97,8 @@ type KubePrismConfigV1Alpha1 struct {
 // NewKubePrismConfigV1Alpha1 creates a new KubePrismConfig config document.
 func NewKubePrismConfigV1Alpha1() *KubePrismConfigV1Alpha1 {
 	return &KubePrismConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubePrismConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubePrismConfig,
 	}
 }
 

@@ -64,11 +64,9 @@ func TestRuleConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.RuleConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.RuleConfigKind,
-		},
-		MetaName: "test",
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.RuleConfigKind,
+		MetaName:       "test",
 		PortSelector: network.RulePortSelector{
 			Protocol: nethelpers.ProtocolUDP,
 			Ports: network.PortRanges{

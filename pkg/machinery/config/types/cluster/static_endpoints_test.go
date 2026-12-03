@@ -15,7 +15,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cluster"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 //go:embed testdata/staticendpointsconfig.yaml
@@ -46,10 +45,8 @@ func TestStaticEndpointsConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &cluster.StaticEndpointsConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       cluster.StaticEndpointsKind,
-		},
+		MetaAPIVersion:    "v1alpha1",
+		MetaKind:          cluster.StaticEndpointsKind,
 		EndpointAddresses: []netip.Addr{netip.MustParseAddr("10.0.0.11"), netip.MustParseAddr("2001:db8::12")},
 		EndpointHostnames: []string{"cp1.example.com"},
 	}, docs[0])

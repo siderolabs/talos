@@ -100,10 +100,8 @@ type KubeletConfigV1Alpha1 struct {
 // NewKubeletConfigV1Alpha1 creates a new KubeletConfig config document.
 func NewKubeletConfigV1Alpha1() *KubeletConfigV1Alpha1 {
 	return &KubeletConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeletConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeletConfig,
 	}
 }
 

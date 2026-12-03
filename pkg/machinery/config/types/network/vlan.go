@@ -95,11 +95,9 @@ type VLANConfigV1Alpha1 struct {
 // NewVLANConfigV1Alpha1 creates a new VLANConfig config document.
 func NewVLANConfigV1Alpha1(name string) *VLANConfigV1Alpha1 {
 	return &VLANConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VLANKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       VLANKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

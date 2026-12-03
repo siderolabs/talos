@@ -73,10 +73,8 @@ type WatchdogTimerV1Alpha1 struct {
 // NewWatchdogTimerV1Alpha1 creates a new eventsink config document.
 func NewWatchdogTimerV1Alpha1() *WatchdogTimerV1Alpha1 {
 	return &WatchdogTimerV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       WatchdogTimerKind,
-			MetaAPIVersion: "v1alpha1",
-		},
+		MetaKind:       WatchdogTimerKind,
+		MetaAPIVersion: "v1alpha1",
 	}
 }
 

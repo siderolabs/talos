@@ -148,11 +148,9 @@ type RoutingRuleConfigV1Alpha1 struct {
 // NewRoutingRuleConfigV1Alpha1 creates a new RoutingRuleConfig config document.
 func NewRoutingRuleConfigV1Alpha1(priority uint32) *RoutingRuleConfigV1Alpha1 {
 	return &RoutingRuleConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RoutingRuleKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		RulePriority: strconv.FormatUint(uint64(priority), 10),
+		MetaKind:       RoutingRuleKind,
+		MetaAPIVersion: "v1alpha1",
+		RulePriority:   strconv.FormatUint(uint64(priority), 10),
 	}
 }
 

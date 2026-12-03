@@ -46,10 +46,8 @@ func TestLinkIngressConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	c := &network.LinkIngressConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.LinkIngressKind,
-		},
+		MetaAPIVersion:             "v1alpha1",
+		MetaKind:                   network.LinkIngressKind,
 		MetaName:                   "enp0s2.35",
 		DestinationAddressesConfig: []meta.Prefix{{Prefix: netip.MustParsePrefix("1.2.3.4/32")}},
 	}

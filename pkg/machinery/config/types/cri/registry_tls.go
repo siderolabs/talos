@@ -91,11 +91,9 @@ type RegistryTLSConfigV1Alpha1 struct {
 // NewRegistryTLSConfigV1Alpha1 creates a new RegistryTLSConfig config document.
 func NewRegistryTLSConfigV1Alpha1(name string) *RegistryTLSConfigV1Alpha1 {
 	return &RegistryTLSConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       RegistryTLSConfig,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       RegistryTLSConfig,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

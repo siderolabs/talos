@@ -58,10 +58,8 @@ type KubeAuditPolicyConfigV1Alpha1 struct {
 // NewKubeAuditPolicyConfigV1Alpha1 creates a new KubeAuditPolicyConfig config document.
 func NewKubeAuditPolicyConfigV1Alpha1() *KubeAuditPolicyConfigV1Alpha1 {
 	return &KubeAuditPolicyConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeAuditPolicyConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeAuditPolicyConfig,
 	}
 }
 

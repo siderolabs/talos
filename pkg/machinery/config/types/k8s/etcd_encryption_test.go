@@ -68,10 +68,8 @@ func TestKubeEtcdEncryptionConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &k8s.KubeEtcdEncryptionConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       k8s.KubeEtcdEncryptionConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       k8s.KubeEtcdEncryptionConfig,
 		Config: meta.Unstructured{
 			Object: map[string]any{
 				"resources": []any{

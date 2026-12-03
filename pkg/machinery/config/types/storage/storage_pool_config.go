@@ -72,7 +72,7 @@ type StoragePoolVolume struct {
 // NewStoragePoolConfigV1Alpha1 creates a StoragePoolConfig document.
 func NewStoragePoolConfigV1Alpha1() *StoragePoolConfigV1Alpha1 {
 	return &StoragePoolConfigV1Alpha1{
-		Meta: meta.Meta{MetaKind: StoragePoolConfigKind, MetaAPIVersion: "v1alpha1"},
+		MetaKind: StoragePoolConfigKind, MetaAPIVersion: "v1alpha1",
 	}
 }
 

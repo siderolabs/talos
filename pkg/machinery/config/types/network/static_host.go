@@ -61,11 +61,9 @@ type StaticHostConfigV1Alpha1 struct {
 // NewStaticHostConfigV1Alpha1 creates a new StaticHostConfig config document.
 func NewStaticHostConfigV1Alpha1(name string) *StaticHostConfigV1Alpha1 {
 	return &StaticHostConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       StaticHostKind,
-			MetaAPIVersion: "v1alpha1",
-		},
-		MetaName: name,
+		MetaKind:       StaticHostKind,
+		MetaAPIVersion: "v1alpha1",
+		MetaName:       name,
 	}
 }
 

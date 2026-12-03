@@ -222,10 +222,8 @@ type VirtualMachineBallooning struct {
 // NewVirtualMachineConfigV1Alpha1 creates a new virtual machine config document.
 func NewVirtualMachineConfigV1Alpha1() *VirtualMachineConfigV1Alpha1 {
 	return &VirtualMachineConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaKind:       VirtualMachineConfigKind,
-			MetaAPIVersion: versionV1Alpha1,
-		},
+		MetaKind:       VirtualMachineConfigKind,
+		MetaAPIVersion: versionV1Alpha1,
 	}
 }
 

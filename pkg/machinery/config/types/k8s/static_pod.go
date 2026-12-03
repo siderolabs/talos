@@ -68,10 +68,8 @@ type KubeStaticPodConfigV1Alpha1 struct {
 // NewKubeStaticPodConfigV1Alpha1 creates a new KubeStaticPodConfig config document.
 func NewKubeStaticPodConfigV1Alpha1() *KubeStaticPodConfigV1Alpha1 {
 	return &KubeStaticPodConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       KubeStaticPodConfig,
-		},
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       KubeStaticPodConfig,
 	}
 }
 

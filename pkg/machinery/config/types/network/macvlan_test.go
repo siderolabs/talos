@@ -13,7 +13,6 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
-	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
@@ -46,13 +45,11 @@ func TestMacVLANConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.MacVLANConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.MacVLANKind,
-		},
-		MetaName:      "eth0.macvlan",
-		MacVLANParent: "eth0",
-		MacVLANMode:   new(nethelpers.MacvlanModeBridge),
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.MacVLANKind,
+		MetaName:       "eth0.macvlan",
+		MacVLANParent:  "eth0",
+		MacVLANMode:    new(nethelpers.MacvlanModeBridge),
 	}, docs[0])
 }
 

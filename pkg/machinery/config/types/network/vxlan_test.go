@@ -49,16 +49,14 @@ func TestVXLANConfigUnmarshal(t *testing.T) {
 	require.Len(t, docs, 1)
 
 	assert.Equal(t, &network.VXLANConfigV1Alpha1{
-		Meta: meta.Meta{
-			MetaAPIVersion: "v1alpha1",
-			MetaKind:       network.VXLANKind,
-		},
-		MetaName:      "vxlan900",
-		VXLANID:       100,
-		VXLANLocal:    meta.Addr{Addr: netip.MustParseAddr("10.255.0.1")},
-		VXLANParent:   "vtep0",
-		VXLANPort:     new(uint16(4789)),
-		VXLANLearning: new(false),
+		MetaAPIVersion: "v1alpha1",
+		MetaKind:       network.VXLANKind,
+		MetaName:       "vxlan900",
+		VXLANID:        100,
+		VXLANLocal:     meta.Addr{Addr: netip.MustParseAddr("10.255.0.1")},
+		VXLANParent:    "vtep0",
+		VXLANPort:      new(uint16(4789)),
+		VXLANLearning:  new(false),
 	}, docs[0])
 }
 
