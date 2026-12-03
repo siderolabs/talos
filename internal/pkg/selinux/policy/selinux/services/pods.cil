@@ -81,3 +81,9 @@
 (neverallow pod_containerd_t system_state_t (sock_file (not (execmod getattr lock map open read watch watch_mount watch_reads watch_sb watch_with_perm mounton))))
 (neverallow pod_containerd_t system_state_t (fifo_file (not (execmod getattr lock map open read watch watch_mount watch_reads watch_sb watch_with_perm mounton))))
 (neverallow pod_containerd_t system_state_t (filesystem (relabelfrom relabelto quotamod)))
+
+; A pod domain never leaves its own type: no rule lets it transition into another domain, whether on exec or by
+; changing the label of the running process, and the rules below fail the build if one is ever added.
+; Containers enter their domain from pod_containerd_t, which is not a pod domain.
+(neverallow pod_p notself (process (transition dyntransition)))
+(neverallow pod_p any_p (process2 (nnp_transition nosuid_transition)))
