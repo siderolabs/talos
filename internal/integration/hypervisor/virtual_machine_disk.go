@@ -9,6 +9,7 @@ package hypervisor
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -139,6 +140,69 @@ func (suite *CDROMSuite) TestCDROMFromContentLibrary() {
 
 	suite.RemoveMachineConfigDocumentsByName(nodeCtx, hypervisorcfg.VirtualMachineConfigKind, name)
 	suite.assertNoDomain(node, name)
+}
+
+// TestLargeCDROMFromContentLibrary starts a guest whose cdrom is a pinned library file larger than 2 GiB.
+func (suite *CDROMSuite) TestLargeCDROMFromContentLibrary() {
+	suite.requireContentLibrarySupport()
+
+	if testing.Short() {
+		suite.T().Skip("skipping the multi-gigabyte upload in short mode")
+	}
+
+	const size = 2<<30 + 1<<20
+
+	node := suite.RandomDiscoveredNodeInternalIP()
+	nodeCtx := client.WithNode(suite.ctx, node)
+
+	suite.AssertServicesRunning(suite.ctx, node, map[string]string{"ext-virtqemud": "Running"})
+
+	library, _ := provisionContentLibrary(&suite.APISuite, nodeCtx, node)
+	pool, _ := suite.provisionContentLibraryPool(nodeCtx, node, library)
+
+	response, err := suite.Client.ContentLibraryUpload(nodeCtx, library, isoName, "", io.LimitReader(zeros{}, size))
+	suite.Require().NoError(err)
+
+	name := "vm-large-cdrom-" + uuid.NewString()
+
+	doc := hypervisorcfg.NewVirtualMachineConfigV1Alpha1()
+	doc.MetaName = name
+	doc.PowerStateConfig = hypervisorhelpers.PowerStateRunning
+	doc.FirmwareConfig.FirmwareType = suite.guestArch(node).firmware
+	doc.CPUConfig.CPUCount = 1
+	doc.MemoryConfig.MemorySize = meta.MustByteSize("128MiB")
+	doc.DisksConfig = []hypervisorcfg.VirtualMachineDisk{{
+		DiskName: "install",
+		DiskPool: pool,
+		DiskType: hypervisorhelpers.VirtualMachineDiskTypeCDROM,
+		ProvisionConfig: hypervisorcfg.VirtualMachineDiskProvision{
+			FromImageConfig: &hypervisorcfg.VirtualMachineDiskFromImage{
+				ImageLibrary: library,
+				ImageFile:    isoName,
+				// Pinned: the hash of the whole file is what made the start slow.
+				ImageDigest: response.GetDigests().GetSha256(),
+			},
+		},
+	}}
+
+	suite.T().Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+
+		suite.RemoveMachineConfigDocumentsByName(client.WithNode(ctx, node), hypervisorcfg.VirtualMachineConfigKind, name)
+	})
+
+	suite.PatchMachineConfig(nodeCtx, doc)
+	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
+}
+
+// zeros is an endless reader of zero bytes.
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) {
+	clear(p)
+
+	return len(p), nil
 }
 
 // TestEmptyCDROM runs a guest with an empty cdrom: no pool, no library, no source.
