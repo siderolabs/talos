@@ -80,7 +80,9 @@ func XFS(ctx context.Context, partname string, setters ...Option) error {
 	opts := NewDefaultOptions(setters...)
 
 	// The ftype=1 naming option is required by overlayfs.
-	args := []string{"-n", "ftype=1"}
+	//
+	// -K: don't discard the device contents (see the package description).
+	args := []string{"-n", "ftype=1", "-K"}
 
 	if opts.ConfigFile != "" {
 		args = append(args, "-c", fmt.Sprintf("options=%s", opts.ConfigFile))
