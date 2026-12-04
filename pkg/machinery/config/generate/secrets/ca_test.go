@@ -5,6 +5,8 @@
 package secrets_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 	stdx509 "crypto/x509"
 	"encoding/pem"
@@ -90,6 +92,16 @@ func TestKeyTypeOptions(t *testing.T) {
 			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA256,
 		},
 		{
+			name:                       "ECDSA P-384",
+			caOpts:                     []x509.Option{x509.ECDSACurve(elliptic.P384())},
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:                       "ECDSA P-521",
+			caOpts:                     []x509.Option{x509.ECDSACurve(elliptic.P521())},
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA512,
+		},
+		{
 			name:                       "RSA",
 			caOpts:                     []x509.Option{x509.RSA(true), x509.Bits(2048)},
 			expectedSignatureAlgorithm: stdx509.SHA512WithRSA,
@@ -128,6 +140,10 @@ func TestKeyTypeOptions(t *testing.T) {
 
 			if pub, ok := newCA.Crt.PublicKey.(*rsa.PublicKey); ok {
 				assert.Equal(t, 2048, pub.N.BitLen())
+			}
+
+			if pub, ok := newCA.Crt.PublicKey.(*ecdsa.PublicKey); ok {
+				assert.Equal(t, currentCA.Crt.PublicKey.(*ecdsa.PublicKey).Curve, pub.Curve) //nolint:forcetypeassert,errcheck
 			}
 		})
 	}
