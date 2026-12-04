@@ -501,7 +501,7 @@ the name should start with `ptp` (e.g. `/dev/ptp0`, `/dev/ptp_kvm`), and the dev
         title = "Component Updates"
         description = """\
 Linux: 7.3.7
-Kubernetes: 1.38.0-beta.0
+Kubernetes: 1.38.0-rc.0
 containerd: 2.3.8
 runc: 1.6.0
 CoreDNS: 1.15.0
