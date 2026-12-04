@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/siderolabs/go-cmd/pkg/cmd"
@@ -36,6 +37,11 @@ func Ext4(ctx context.Context, partname string, setters ...Option) error {
 
 	var args []string
 
+	// don't discard the device contents (see the package description)
+	//
+	// mke2fs only uses the last -E flag, so all extended options are passed with a single one
+	extendedOpts := []string{"nodiscard"}
+
 	if opts.Label != "" {
 		args = append(args, "-L", opts.Label)
 	}
@@ -56,8 +62,10 @@ func Ext4(ctx context.Context, partname string, setters ...Option) error {
 		partitionGUID := GUIDFromLabel(opts.Label)
 
 		args = append(args, "-U", partitionGUID.String())
-		args = append(args, "-E", fmt.Sprintf("hash_seed=%s", partitionGUID.String()))
+		extendedOpts = append(extendedOpts, fmt.Sprintf("hash_seed=%s", partitionGUID.String()))
 	}
+
+	args = append(args, "-E", strings.Join(extendedOpts, ","))
 
 	errCh := make(chan error, 1)
 	numProcs := 1

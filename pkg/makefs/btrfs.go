@@ -56,7 +56,8 @@ func BTRFS(ctx context.Context, partname string, setters ...Option) error {
 
 	opts := NewDefaultOptions(setters...)
 
-	var args []string
+	// don't discard the device contents (see the package description)
+	args := []string{"--nodiscard"}
 
 	if opts.Force {
 		args = append(args, "-f")
