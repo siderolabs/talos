@@ -37,8 +37,7 @@ const screenshotChunk = 256 * 1024
 
 // Screenshot implements machine.HypervisorServiceServer.
 //
-// Only virtual machines with VNC enabled have a video device to capture. The image is streamed while it is
-// captured, scaled on the way when the request bounds its size.
+// The image is streamed while it is captured, scaled when the request bounds its size.
 func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv grpc.ServerStreamingServer[common.Data]) error {
 	if s.screenshot == nil {
 		return status.Error(codes.Unimplemented, "screenshot connector is not configured")
@@ -52,7 +51,7 @@ func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv g
 
 	// Checked before waiting for a turn, to fail fast, then again once it comes, as the virtual machine may have
 	// changed meanwhile.
-	if _, err := s.attachmentIdentity(ctx, req.GetName(), true); err != nil {
+	if _, err := s.attachmentIdentity(ctx, req.GetName(), nil); err != nil {
 		return err
 	}
 
@@ -63,7 +62,7 @@ func (s *Service) Screenshot(req *machine.VirtualMachineScreenshotRequest, srv g
 
 	defer endTurn()
 
-	identity, err := s.attachmentIdentity(ctx, req.GetName(), true)
+	identity, err := s.attachmentIdentity(ctx, req.GetName(), nil)
 	if err != nil {
 		return err
 	}

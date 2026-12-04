@@ -24,8 +24,8 @@ type Platform interface {
 	RequiresUEFI() bool
 	// Clock renders the guest clock and platform timers.
 	Clock(timers hypervisor.VirtualMachineProfileTimersSpec) *libvirtxml.DomainClock
-	// Video adds the display devices of a VNC console.
-	Video(domain *libvirtxml.Domain, video hypervisor.VirtualMachineVideoSpec)
+	// Video renders the video device of the configured settings, which the platform may override.
+	Video(video hypervisor.VirtualMachineVideoSpec) libvirtxml.DomainVideo
 	// DiskController adds any controller a disk on the bus needs.
 	DiskController(domain *libvirtxml.Domain, bus string)
 	// SeedBus prepares and returns the bus of the cloud-init seed CD-ROM.
@@ -42,4 +42,10 @@ func PlatformFor(arch string) (Platform, error) {
 	default:
 		return nil, fmt.Errorf("architecture %q is unsupported", arch)
 	}
+}
+
+// videoDevice renders a video device; zero vramMiB leaves libvirt's default.
+func videoDevice(model string, vramMiB uint32) libvirtxml.DomainVideo {
+	// libvirt's vram attribute is in KiB.
+	return libvirtxml.DomainVideo{Model: libvirtxml.DomainVideoModel{Type: model, VRam: uint(vramMiB) * 1024}}
 }

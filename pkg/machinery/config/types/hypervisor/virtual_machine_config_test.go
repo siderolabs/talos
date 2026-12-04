@@ -1346,6 +1346,7 @@ func TestVirtualMachineConfigVideo(t *testing.T) {
 	}{
 		{"default", "", 0, true},
 		{"default-vram", "", 32, true},
+		{"default-vram-rounded", "", 3, false},
 		{"vga-min", "vga", 1, true},
 		{"vga-max", "vga", 512, true},
 		{"bochs-min", "bochs", 4, true},
@@ -1376,11 +1377,17 @@ func TestVirtualMachineConfigVideo(t *testing.T) {
 			assert.Equal(t, test.model, decoded.Video().Model())
 			assert.Equal(t, test.vram, decoded.Video().VRAMMiB())
 
-			_, err = decoded.Validate(validationMode{})
+			warnings, err := decoded.Validate(validationMode{})
 			if test.valid {
 				require.NoError(t, err)
 			} else {
 				require.ErrorContains(t, err, "video")
+			}
+
+			if test.model == "" && test.vram != 0 {
+				assert.Contains(t, warnings, "video.vramMiB without video.model applies to the default vga device on amd64 hosts, and is ignored on arm64 hosts")
+			} else {
+				assert.Empty(t, warnings)
 			}
 		})
 	}

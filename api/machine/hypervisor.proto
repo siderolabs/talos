@@ -30,7 +30,7 @@ service HypervisorService {
   rpc Stop(VirtualMachineStopRequest) returns (VirtualMachineStopResponse);
   // Reboot restarts a running virtual machine, leaving the machine configuration alone.
   rpc Reboot(VirtualMachineRebootRequest) returns (VirtualMachineRebootResponse);
-  // Screenshot captures the current display of a running virtual machine with VNC enabled.
+  // Screenshot captures the current display of a running virtual machine.
   // The image is PNG, streamed in chunks. It is at the guest's native resolution, unless the request
   // bounds its size, in which case it is scaled down to fit, keeping its aspect ratio.
   // An error after the first chunk aborts the stream, and the received data must be discarded.
@@ -38,7 +38,7 @@ service HypervisorService {
 }
 
 message VirtualMachineScreenshotRequest {
-  // Name of the virtual machine, which must be running and have VNC enabled.
+  // Name of the virtual machine, which must be running.
   string name = 1;
   // Maximum width of the image in pixels, or 0 for no bound.
   // The image is scaled down to fit within max_width × max_height, keeping its aspect ratio.

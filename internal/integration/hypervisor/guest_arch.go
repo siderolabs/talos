@@ -39,6 +39,10 @@ type guestArch struct {
 	profiles []builtinProfile
 	// timers is whether guests get the x86 platform timers (RTC, PIT, HPET).
 	timers bool
+	// videoModel is the video model guests get when none is configured, and videoFixed whether
+	// they always get it, ignoring the configured model and VRAM.
+	videoModel string
+	videoFixed bool
 }
 
 var guestArches = map[string]guestArch{
@@ -56,7 +60,8 @@ var guestArches = map[string]guestArch{
 				model: "kvm64", fallback: "forbid",
 			},
 		},
-		timers: true,
+		timers:     true,
+		videoModel: "vga",
 	},
 	constants.ArchArm64: {
 		qemu:             constants.KernelArchArm64,
@@ -68,6 +73,9 @@ var guestArches = map[string]guestArch{
 			{name: "host", machine: "virt", mode: hypervisorhelpers.VirtualMachineProfileCPUModeHostPassthrough},
 			{name: "passthrough", machine: "virt", mode: hypervisorhelpers.VirtualMachineProfileCPUModeHostPassthrough},
 		},
+		// The UEFI firmware draws only to virtio.
+		videoModel: "virtio",
+		videoFixed: true,
 	},
 }
 

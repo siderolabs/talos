@@ -35,7 +35,7 @@ func (s *Service) VNCStream(stream grpc.BidiStreamingServer[machine.VNCRequest, 
 		return status.Error(codes.InvalidArgument, "first VNC frame must attach a named virtual machine")
 	}
 
-	identity, err := s.attachmentIdentity(stream.Context(), first.GetAttach().GetName(), true)
+	identity, err := s.attachmentIdentity(stream.Context(), first.GetAttach().GetName(), vncConsole)
 	if err != nil {
 		return err
 	}

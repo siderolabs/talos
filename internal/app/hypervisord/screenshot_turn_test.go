@@ -44,7 +44,6 @@ func turnState(t *testing.T, vms ...string) state.State {
 	for _, name := range vms {
 		vm := hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, name)
 		vm.TypedSpec().PowerState = "running"
-		vm.TypedSpec().Console.VNC = true
 		require.NoError(t, st.Create(t.Context(), vm))
 	}
 
@@ -170,7 +169,7 @@ func TestScreenshotRecheckedAfterWait(t *testing.T) {
 
 	_, err := safe.StateUpdateWithConflicts(t.Context(), st, hypervisor.NewVirtualMachineSpec(hypervisor.NamespaceName, "vm1").Metadata(),
 		func(vm *hypervisor.VirtualMachineSpec) error {
-			vm.TypedSpec().Console.VNC = false
+			vm.TypedSpec().PowerState = "stopped"
 
 			return nil
 		})

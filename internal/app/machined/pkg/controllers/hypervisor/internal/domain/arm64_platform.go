@@ -12,8 +12,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 )
 
-// ARM64 is the AArch64 platform: no legacy BIOS, no x86 platform timers, and libvirt's own video
-// and input defaults.
+// ARM64 is the AArch64 platform: no legacy BIOS, no x86 platform timers, and a virtio GPU.
 type ARM64 struct{}
 
 // QEMUArch implements [Platform].
@@ -32,7 +31,12 @@ func (ARM64) Clock(hypervisor.VirtualMachineProfileTimersSpec) *libvirtxml.Domai
 }
 
 // Video implements [Platform].
-func (ARM64) Video(*libvirtxml.Domain, hypervisor.VirtualMachineVideoSpec) {}
+//
+// The device is always virtio, whatever is configured: the UEFI firmware does not draw to the PCI
+// framebuffers of vga, bochs or cirrus, so they show only QEMU's placeholder screen.
+func (ARM64) Video(hypervisor.VirtualMachineVideoSpec) libvirtxml.DomainVideo {
+	return videoDevice("virtio", 0)
+}
 
 // DiskController implements [Platform].
 func (ARM64) DiskController(domain *libvirtxml.Domain, bus string) {

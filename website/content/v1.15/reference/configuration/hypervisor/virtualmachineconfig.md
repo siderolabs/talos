@@ -150,7 +150,7 @@ guest:
 |`console` |<a href="#VirtualMachineConfig.console">VirtualMachineConsole</a> |Consoles attached to the virtual machine.<br><br>Optional; omitting it leaves both consoles detached.  | |
 |`networking` |<a href="#VirtualMachineConfig.networking">VirtualMachineNetworking</a> |Networking settings for the virtual machine.<br><br>Optional; a virtual machine with no interfaces has no network connectivity at all.  | |
 |`guest` |<a href="#VirtualMachineConfig.guest">VirtualMachineGuest</a> |Settings which apply inside the guest.<br><br>Optional; omitting it leaves the guest to boot its image unmodified.  | |
-|`video` |<a href="#VirtualMachineConfig.video">VirtualMachineVideo</a> |Video device presented to the guest on amd64 when a VNC console is enabled.<br>Other architectures use libvirt's defaults; without VNC this block has no effect.<br>Optional; omitting it uses `vga` with libvirt's default VRAM on amd64.  | |
+|`video` |<a href="#VirtualMachineConfig.video">VirtualMachineVideo</a> |Video device presented to the guest, with or without a VNC console.<br>Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.  | |
 
 
 
@@ -576,10 +576,10 @@ VirtualMachineVideo describes the virtual graphics device.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
-|`model` |string |Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+|`model` |string |Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.<br>On arm64 the device is always `virtio`, as the UEFI firmware draws only to it; this setting is ignored there. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 model: vga
 {{< /highlight >}}</details> | |
-|`vramMiB` |uint32 |Video RAM in MiB for `vga` and `bochs`. Zero leaves libvirt's default.<br>Nonzero values must be powers of two: 1–512 MiB for `vga`, 4–256 MiB for `bochs`.<br>Must be zero for `virtio` and `cirrus`, for which libvirt ignores this setting.<br>This does not set the guest's resolution or enable 3D acceleration.  | |
+|`vramMiB` |uint32 |Video RAM in MiB for `vga` and `bochs`. Zero leaves libvirt's default.<br>Nonzero values must be powers of two: 1–512 MiB for `vga`, 4–256 MiB for `bochs`.<br>Must be zero for `virtio` and `cirrus`, for which libvirt ignores this setting.<br>Ignored on arm64, where the device is always `virtio`.<br>This does not set the guest's resolution or enable 3D acceleration.  | |
 
 
 

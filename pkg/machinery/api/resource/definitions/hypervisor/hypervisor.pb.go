@@ -2049,7 +2049,7 @@ type VirtualMachineSpecSpec struct {
 	Interfaces []*VirtualMachineInterfaceSpec `protobuf:"bytes,7,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	CloudInit  *VirtualMachineCloudInitSpec   `protobuf:"bytes,8,opt,name=cloud_init,json=cloudInit,proto3" json:"cloud_init,omitempty"`
 	Guest      *VirtualMachineGuestSpec       `protobuf:"bytes,9,opt,name=guest,proto3" json:"guest,omitempty"`
-	// Video is the graphics device presented when a VNC console is enabled.
+	// Video is the graphics device presented to the guest.
 	Video *VirtualMachineVideoSpec `protobuf:"bytes,10,opt,name=video,proto3" json:"video,omitempty"`
 	// Profile names the guest hardware profile; empty selects the builtin host profile.
 	Profile       string `protobuf:"bytes,11,opt,name=profile,proto3" json:"profile,omitempty"`
