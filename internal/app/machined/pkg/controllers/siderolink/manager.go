@@ -254,8 +254,9 @@ func (ctrl *ManagerController) Run(ctx context.Context, r controller.Runtime, lo
 					PrivateKey: ctrl.nodeKey.String(),
 					Peers: []network.WireguardPeer{
 						{
-							PublicKey: ctrl.pd.ServerPublicKey,
-							Endpoint:  resolvedEndpoint.String(),
+							PublicKey:    ctrl.pd.ServerPublicKey,
+							PresharedKey: ctrl.pd.PresharedKey,
+							Endpoint:     resolvedEndpoint.String(),
 							AllowedIPs: []netip.Prefix{
 								netip.PrefixFrom(serverAddress, serverAddress.BitLen()),
 							},
@@ -343,6 +344,7 @@ func (ctrl *ManagerController) Run(ctx context.Context, r controller.Runtime, lo
 			zap.String("endpoint", endpoint.Redact(ctrl.pd.apiEndpont)),
 			zap.String("node_uuid", ctrl.pd.nodeUUID),
 			zap.String("node_address", nodeAddress.String()),
+			zap.Bool("preshared_key", ctrl.pd.PresharedKey != ""),
 		)
 	}
 }
@@ -423,11 +425,12 @@ func (ctrl *ManagerController) provision(ctx context.Context, r controller.Runti
 
 		sideroLinkClient := pb.NewProvisionServiceClient(conn)
 		request := &pb.ProvisionRequest{
-			NodeUuid:          nodeUUID,
-			NodePublicKey:     publicKeyString,
-			NodeUniqueToken:   new(uniqTokenRes.TypedSpec().Token),
-			TalosVersion:      new(version.Tag),
-			WireguardOverGrpc: wgOverGRPC,
+			NodeUuid:              nodeUUID,
+			NodePublicKey:         publicKeyString,
+			NodeUniqueToken:       new(uniqTokenRes.TypedSpec().Token),
+			TalosVersion:          new(version.Tag),
+			WireguardOverGrpc:     wgOverGRPC,
+			PresharedKeySupported: new(true),
 		}
 
 		token := cfg.TypedSpec().JoinToken
@@ -444,6 +447,12 @@ func (ctrl *ManagerController) provision(ctx context.Context, r controller.Runti
 		return optional.None[provisionData](), err
 	}
 
+	if resp.PresharedKey != "" {
+		if _, err = wgtypes.ParseKey(resp.PresharedKey); err != nil {
+			return optional.None[provisionData](), fmt.Errorf("error parsing pre-shared key: %w", err)
+		}
+	}
+
 	return optional.Some(provisionData{
 		nodeUUID:          nodeUUID,
 		apiEndpont:        cfg.TypedSpec().APIEndpoint,
@@ -452,6 +461,7 @@ func (ctrl *ManagerController) provision(ctx context.Context, r controller.Runti
 		NodeAddressPrefix: resp.NodeAddressPrefix,
 		endpoints:         resp.GetEndpoints(),
 		grpcPeerAddrPort:  resp.GrpcPeerAddrPort,
+		PresharedKey:      resp.PresharedKey,
 	}), nil
 }
 
@@ -463,6 +473,7 @@ type provisionData struct {
 	NodeAddressPrefix string
 	endpoints         []string
 	grpcPeerAddrPort  string
+	PresharedKey      string
 }
 
 func (d *provisionData) IsEmpty() bool {

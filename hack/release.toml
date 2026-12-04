@@ -34,6 +34,14 @@ and compress the machine configuration with gzip, if the platform supports that.
 ML-DSA requires TLS 1.3 and a client built with Go 1.27+, so tools which talk to the Talos API with older TLS stacks can't connect to a cluster with an ML-DSA Talos CA.
 """
 
+    [notes.siderolink_psk]
+        title = "SideroLink Pre-Shared Key"
+        description = """\
+Talos announces support for WireGuard pre-shared keys when provisioning the SideroLink connection.
+If the SideroLink server returns a pre-shared key, Talos configures it on the SideroLink WireGuard peer,
+adding a layer of symmetric encryption to the tunnel. Servers which don't support pre-shared keys are not affected.
+"""
+
     [notes.etcd_multidoc]
         title = "etcd Configuration Documents"
         description = """\

@@ -19,6 +19,7 @@ import (
 	"github.com/siderolabs/talos/internal/integration/base"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	siderolinkconfig "github.com/siderolabs/talos/pkg/machinery/config/types/siderolink"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/siderolink"
 )
 
@@ -107,6 +108,58 @@ func (suite *SideroLinkSuite) TestTunnelSettingFlip() {
 	rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), siderolink.StatusID, func(status *siderolink.Status, asrt *assert.Assertions) {
 		asrt.True(status.TypedSpec().Connected, "SideroLink is not connected")
 		asrt.Equal(!sideroLinkConfig.TypedSpec().Tunnel, status.TypedSpec().GRPCTunnel, "SideroLink tunnel setting is not updated")
+	})
+
+	// re-provisioning issues a new pre-shared key, so the link should still use one
+	suite.assertPresharedKey(nodeCtx)
+}
+
+// TestPresharedKey verifies that the SideroLink Wireguard peer uses a pre-shared key.
+func (suite *SideroLinkSuite) TestPresharedKey() {
+	node := suite.RandomDiscoveredNodeInternalIP()
+	nodeCtx := client.WithNode(suite.ctx, node)
+
+	if _, err := safe.StateGetByID[*siderolink.Config](nodeCtx, suite.Client.State(), siderolink.ConfigID); err != nil {
+		if state.IsNotFoundError(err) {
+			suite.T().Skip("skipping the test since SideroLink is not enabled")
+		}
+
+		suite.Require().NoError(err)
+	}
+
+	suite.assertPresharedKey(nodeCtx)
+}
+
+func (suite *SideroLinkSuite) assertPresharedKey(nodeCtx context.Context) {
+	provisionStatus, err := safe.StateGetByID[*siderolink.ProvisionStatus](nodeCtx, suite.Client.State(), siderolink.ProvisionStatusID)
+	suite.Require().NoError(err)
+
+	linkName := provisionStatus.TypedSpec().LinkName
+
+	if provisionStatus.TypedSpec().GRPCTunnel {
+		// userspace tunnel link is a tun device, LinkStatus doesn't report its Wireguard settings
+		rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), network.LayeredID(network.ConfigOperator, network.LinkID(linkName)),
+			func(link *network.LinkSpec, asrt *assert.Assertions) {
+				if asrt.Len(link.TypedSpec().Wireguard.Peers, 1) {
+					asrt.NotEmpty(link.TypedSpec().Wireguard.Peers[0].PresharedKey, "SideroLink peer has no pre-shared key")
+				}
+			},
+			rtestutils.WithNamespace(network.ConfigNamespaceName),
+		)
+	} else {
+		rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), linkName,
+			func(link *network.LinkStatus, asrt *assert.Assertions) {
+				if asrt.Len(link.TypedSpec().Wireguard.Peers, 1) {
+					asrt.True(link.TypedSpec().Wireguard.Peers[0].PresharedKeyConfigured, "SideroLink peer has no pre-shared key")
+				}
+			},
+			rtestutils.WithNamespace(network.NamespaceName),
+		)
+	}
+
+	// the tunnel is up only if both sides agree on the pre-shared key
+	rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), siderolink.StatusID, func(status *siderolink.Status, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Connected, "SideroLink is not connected")
 	})
 }
 

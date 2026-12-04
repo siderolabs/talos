@@ -1442,8 +1442,8 @@ github.com/siderolabs/proto-codec v0.1.4 h1:AcrLot/251qAa35GYhSqDeEKF3bygOlNaYJS
 github.com/siderolabs/proto-codec v0.1.4/go.mod h1:frX2VEBSrZwzGxEdT+AMSjiWr6ySY/rCSXJxD0z9kxQ=
 github.com/siderolabs/protoenc v0.2.4 h1:D3Fpn2nQSQOhl8ZlAxijZAf7K6F8CM1uZq0afIGsr8Q=
 github.com/siderolabs/protoenc v0.2.4/go.mod h1:i5XLHjfv5vyi7LhQrSEo19HCA+lYtDd7CWxsoWp9XE8=
-github.com/siderolabs/siderolink v0.3.19 h1:eNzKgdogTVHst242mhui4dF2QxDB/x3FOqo/22hFHEI=
-github.com/siderolabs/siderolink v0.3.19/go.mod h1:2nLEHJL+b7SgASNC6nvO79J/H6tbyU+56LAbmXXLDNw=
+github.com/siderolabs/siderolink v0.3.20 h1:GpDLqqMaby6AssjhpUqM4Ql5VzzeAh84/CRGVZ2Q8Ko=
+github.com/siderolabs/siderolink v0.3.20/go.mod h1:2nLEHJL+b7SgASNC6nvO79J/H6tbyU+56LAbmXXLDNw=
 github.com/siderolabs/tcpproxy v0.1.0 h1:IbkS9vRhjMOscc1US3M5P1RnsGKFgB6U5IzUk+4WkKA=
 github.com/siderolabs/tcpproxy v0.1.0/go.mod h1:onn6CPPj/w1UNqQ0U97oRPF0CqbrgEApYCw4P9IiCW8=
 github.com/siderolabs/wgctrl-go v0.0.0-20251029173431-c4fd5f6a4e72 h1:Boabco/vhoFVTUlPcLr4B27NnYUq1QMZVgMtPvyaDzk=

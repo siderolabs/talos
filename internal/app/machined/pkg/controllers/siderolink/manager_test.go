@@ -57,6 +57,7 @@ const (
 	mockServerAddress     = "fdae:41e4:649b:9303:b6db:d99c:215e:dfc4"
 	mockServerPublicKey   = "2aq/V91QyrHAoH24RK0bldukgo2rWk+wqE5Eg6TArCM="
 	mockNodeAddressPrefix = "fdae:41e4:649b:9303:2a07:9c7:5b08:aef7/64"
+	mockPresharedKey      = "1lSlUlLIhRnvJdD9wLL/rMuHUCtBHnQTA/1kDmVYEQ4="
 )
 
 func (srv mockServer) Provision(_ context.Context, req *pb.ProvisionRequest) (*pb.ProvisionResponse, error) {
@@ -64,12 +65,14 @@ func (srv mockServer) Provision(_ context.Context, req *pb.ProvisionRequest) (*p
 	srv.suite.Assert().Empty(req.GetJoinToken())
 	srv.suite.Assert().False(req.GetWireguardOverGrpc())
 	srv.suite.Assert().Equal(mockUniqueToken, req.GetNodeUniqueToken())
+	srv.suite.Assert().True(req.GetPresharedKeySupported())
 
 	return &pb.ProvisionResponse{
 		ServerEndpoint:    pb.MakeEndpoints(srv.endpoints...),
 		ServerAddress:     mockServerAddress,
 		ServerPublicKey:   mockServerPublicKey,
 		NodeAddressPrefix: mockNodeAddressPrefix,
+		PresharedKey:      mockPresharedKey,
 	}, nil
 }
 
@@ -139,6 +142,7 @@ func (suite *ManagerSuite) TestReconcile() {
 			asrt.Len(link.Wireguard.Peers, 1)
 			asrt.Equal(mockServerEndpoint1, link.Wireguard.Peers[0].Endpoint)
 			asrt.Equal(mockServerPublicKey, link.Wireguard.Peers[0].PublicKey)
+			asrt.Equal(mockPresharedKey, link.Wireguard.Peers[0].PresharedKey)
 			asrt.Equal(
 				[]netip.Prefix{
 					netip.PrefixFrom(
