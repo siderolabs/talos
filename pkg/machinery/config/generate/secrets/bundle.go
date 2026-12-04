@@ -45,6 +45,7 @@ func newOptions(versionContract *config.VersionContract, opts ...Option) (option
 //
 // RSA is the default since Talos 1.7, because some external systems (e.g., AWS IAM roles for service accounts) do not accept ECDSA signed tokens.
 // Talos and Kubernetes work with both. An ECDSA key is generated in about a millisecond, an RSA key in hundreds of milliseconds.
+// The ECDSA key uses the curve selected by the version contract (see config.VersionContract.ECDSACurve).
 // This matters when many clusters are created, e.g., in tests.
 func WithECDSAServiceAccountKey() Option {
 	return func(o *options) {
@@ -374,7 +375,7 @@ func (bundle *Bundle) populate(versionContract *config.VersionContract, o option
 					Key: serviceAccount.KeyPEM,
 				}
 			} else {
-				serviceAccount, err := x509.NewECDSAKey()
+				serviceAccount, err := x509.NewECDSAKey(x509.ECDSACurve(versionContract.ECDSACurve()))
 				if err != nil {
 					return err
 				}

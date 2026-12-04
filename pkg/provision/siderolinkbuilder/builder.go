@@ -8,6 +8,7 @@ package siderolinkbuilder
 import (
 	"bytes"
 	"context"
+	"crypto/elliptic"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -50,7 +51,7 @@ func New(ctx context.Context, wgHost string, useTLS bool) (*SiderolinkBuilder, e
 	}
 
 	if useTLS {
-		ca, err := x509.NewSelfSignedCertificateAuthority(x509.ECDSA(true), x509.IPAddresses([]net.IP{net.ParseIP(wgHost)}))
+		ca, err := x509.NewSelfSignedCertificateAuthority(x509.ECDSACurve(elliptic.P384()), x509.IPAddresses([]net.IP{net.ParseIP(wgHost)}))
 		if err != nil {
 			return nil, err
 		}

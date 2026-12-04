@@ -7,6 +7,7 @@ package secrets
 import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rsa"
 	stdx509 "crypto/x509"
@@ -27,7 +28,7 @@ func NewEtcdCA(currentTime time.Time, contract *config.VersionContract) (ca *x50
 		x509.Organization("etcd"),
 		x509.NotAfter(currentTime.Add(CAValidityTime)),
 		x509.NotBefore(currentTime),
-		x509.ECDSA(true),
+		x509.ECDSACurve(contract.ECDSACurve()),
 	}
 
 	return x509.NewSelfSignedCertificateAuthority(opts...)
@@ -39,7 +40,7 @@ func NewKubernetesCA(currentTime time.Time, contract *config.VersionContract) (c
 		x509.Organization("kubernetes"),
 		x509.NotAfter(currentTime.Add(CAValidityTime)),
 		x509.NotBefore(currentTime),
-		x509.ECDSA(true),
+		x509.ECDSACurve(contract.ECDSACurve()),
 	}
 
 	return x509.NewSelfSignedCertificateAuthority(opts...)
@@ -48,11 +49,10 @@ func NewKubernetesCA(currentTime time.Time, contract *config.VersionContract) (c
 // NewAggregatorCA generates a CA for the Kubernetes aggregator/front-proxy.
 func NewAggregatorCA(currentTime time.Time, contract *config.VersionContract) (ca *x509.CertificateAuthority, err error) {
 	opts := []x509.Option{
-		x509.ECDSA(true),
 		x509.CommonName("front-proxy"),
 		x509.NotAfter(currentTime.Add(CAValidityTime)),
 		x509.NotBefore(currentTime),
-		x509.ECDSA(true),
+		x509.ECDSACurve(contract.ECDSACurve()),
 	}
 
 	return x509.NewSelfSignedCertificateAuthority(opts...)
@@ -75,14 +75,19 @@ func NewTalosCA(currentTime time.Time, extraOpts ...x509.Option) (ca *x509.Certi
 // KeyTypeOptions returns the options which generate a CA with the same key type as the given certificate.
 //
 // It is used to keep the key type of a PKI when its CA is replaced (e.g. on CA rotation):
-// an ML-DSA CA is replaced with a CA of the same ML-DSA parameter set, and an RSA CA with a CA of the same key size.
-// ECDSA CAs are always generated with the P-256 curve.
+// an ML-DSA CA is replaced with a CA of the same ML-DSA parameter set, an RSA CA with a CA of the same key size,
+// and an ECDSA CA with a CA on the same curve (P-256, P-384 or P-521; any other curve is replaced with P-256).
 func KeyTypeOptions(crt *stdx509.Certificate) ([]x509.Option, error) {
 	switch pub := crt.PublicKey.(type) {
 	case ed25519.PublicKey:
 		return []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)}, nil
 	case *ecdsa.PublicKey:
-		return []x509.Option{x509.ECDSA(true)}, nil
+		switch pub.Curve {
+		case elliptic.P384(), elliptic.P521():
+			return []x509.Option{x509.ECDSACurve(pub.Curve)}, nil
+		default:
+			return []x509.Option{x509.ECDSA(true)}, nil
+		}
 	case *rsa.PublicKey:
 		return []x509.Option{x509.RSA(true), x509.Bits(pub.N.BitLen())}, nil
 	case *mldsa.PublicKey:
