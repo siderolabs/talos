@@ -34,6 +34,23 @@ and compress the machine configuration with gzip, if the platform supports that.
 ML-DSA requires TLS 1.3 and a client built with Go 1.27+, so tools which talk to the Talos API with older TLS stacks can't connect to a cluster with an ML-DSA Talos CA.
 """
 
+    [notes.ecdsa_p384]
+        title = "ECDSA P-384 for Kubernetes and etcd PKI"
+        description = """\
+When the configuration is generated for Talos 1.15+ (see `--talos-version`), the etcd, Kubernetes, and Kubernetes aggregator (front-proxy) certificate authorities
+use the ECDSA P-384 curve (signed with SHA-384) instead of P-256.
+The certificates Talos issues from these CAs (etcd peer and client certificates, Kubernetes control plane certificates, `kubeconfig` client certificates) follow the curve of the CA.
+Kubernetes components which generate their own keys (e.g. the kubelet client certificate requested via TLS bootstrapping) keep their own key type.
+The Kubernetes service account key generated as ECDSA (instead of the default RSA) also uses P-384.
+
+Existing clusters keep their current CAs: the change applies only to newly generated secrets.
+`talosctl rotate-ca` generates a P-384 Kubernetes CA, and keeps the curve of an ECDSA Talos CA.
+
+P-384 operations are noticeably slower than P-256 ones (about 6x for signing and 9x for verification in Go), as P-384 lacks the optimized implementation P-256 has,
+which makes TLS handshakes with etcd and the Kubernetes API server more expensive.
+Considering the recent news about P-256, P-384 is a safer choice for the new certificate authorities.
+"""
+
     [notes.siderolink_psk]
         title = "SideroLink Pre-Shared Key"
         description = """\

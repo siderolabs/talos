@@ -5,9 +5,12 @@
 package secrets_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/fips140"
 	"crypto/tls"
 	stdx509 "crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"testing"
@@ -75,6 +78,107 @@ func TestNewBundleServiceAccountKeyType(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(bundle.Certs.K8sServiceAccount.Key), "EC PRIVATE KEY")
 	require.NoError(t, bundle.Validate(config.TalosVersionCurrent))
+}
+
+func TestNewBundleECDSACurve(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name            string
+		versionContract *config.VersionContract
+
+		expectedCurve              elliptic.Curve
+		expectedSignatureAlgorithm stdx509.SignatureAlgorithm
+	}{
+		{
+			name:            "v1.14",
+			versionContract: config.TalosVersion1_14,
+
+			expectedCurve:              elliptic.P256(),
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA256,
+		},
+		{
+			name:            "v1.15",
+			versionContract: config.TalosVersion1_15,
+
+			expectedCurve:              elliptic.P384(),
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:            "current",
+			versionContract: config.TalosVersionCurrent,
+
+			expectedCurve:              elliptic.P384(),
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), test.versionContract, secrets.WithECDSAServiceAccountKey())
+			require.NoError(t, err)
+			require.NoError(t, bundle.Validate(test.versionContract))
+
+			for name, pemCA := range map[string]*x509.PEMEncodedCertificateAndKey{
+				"etcd":          bundle.Certs.Etcd,
+				"k8s":           bundle.Certs.K8s,
+				"k8saggregator": bundle.Certs.K8sAggregator,
+			} {
+				ca, err := x509.NewCertificateAuthorityFromCertificateAndKey(pemCA)
+				require.NoError(t, err, name)
+
+				assertECDSACurve(t, ca.Crt.PublicKey, test.expectedCurve, name)
+				assert.Equal(t, test.expectedSignatureAlgorithm, ca.Crt.SignatureAlgorithm, name)
+
+				// the certificates issued from the CA follow the CA curve
+				serverCert, err := x509.NewKeyPair(ca,
+					x509.DNSNames([]string{"talos"}),
+					x509.KeyUsage(stdx509.KeyUsageDigitalSignature),
+					x509.ExtKeyUsage([]stdx509.ExtKeyUsage{stdx509.ExtKeyUsageServerAuth}),
+				)
+				require.NoError(t, err, name)
+
+				clientCert, err := x509.NewKeyPair(ca,
+					x509.CommonName("client"),
+					x509.KeyUsage(stdx509.KeyUsageDigitalSignature),
+					x509.ExtKeyUsage([]stdx509.ExtKeyUsage{stdx509.ExtKeyUsageClientAuth}),
+				)
+				require.NoError(t, err, name)
+
+				for _, issued := range []*x509.KeyPair{serverCert, clientCert} {
+					crt, err := x509.NewCertificateAndKeyFromKeyPair(issued).GetCert()
+					require.NoError(t, err, name)
+
+					assertECDSACurve(t, crt.PublicKey, test.expectedCurve, name)
+					assert.Equal(t, test.expectedSignatureAlgorithm, crt.SignatureAlgorithm, name)
+				}
+
+				assertMutualTLS(t, pemCA.Crt,
+					x509.NewCertificateAndKeyFromKeyPair(serverCert),
+					x509.NewCertificateAndKeyFromKeyPair(clientCert),
+					test.expectedSignatureAlgorithm,
+				)
+			}
+
+			// the ECDSA service account key follows the version contract
+			block, _ := pem.Decode(bundle.Certs.K8sServiceAccount.Key)
+			require.NotNil(t, block)
+
+			saKey, err := stdx509.ParseECPrivateKey(block.Bytes)
+			require.NoError(t, err)
+
+			assertECDSACurve(t, saKey.Public(), test.expectedCurve, "service account")
+		})
+	}
+}
+
+func assertECDSACurve(t *testing.T, pub any, expectedCurve elliptic.Curve, msg string) {
+	t.Helper()
+
+	ecdsaPub, ok := pub.(*ecdsa.PublicKey)
+	require.True(t, ok, "%s: expected ECDSA public key, got %T", msg, pub)
+
+	assert.Equal(t, expectedCurve.Params().Name, ecdsaPub.Curve.Params().Name, msg)
 }
 
 func TestNewBundleFromConfig(t *testing.T) {

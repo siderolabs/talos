@@ -5,6 +5,7 @@
 package helpers
 
 import (
+	"crypto/elliptic"
 	stdx509 "crypto/x509"
 	"net"
 
@@ -14,7 +15,7 @@ import (
 // GenerateSelfSignedCert generates self-signed certificate.
 func GenerateSelfSignedCert(sanIPs []net.IP, sanNames []string) ([]byte, []byte, []byte, error) {
 	ca, err := x509.NewSelfSignedCertificateAuthority(
-		x509.ECDSA(true),
+		x509.ECDSACurve(elliptic.P384()),
 		x509.Organization("talos.dev"),
 		x509.CommonName("talos.dev Root CA"),
 	)

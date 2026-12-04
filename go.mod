@@ -128,7 +128,7 @@ require (
 	github.com/ryanuber/go-glob v1.0.0
 	github.com/safchain/ethtool v0.7.0
 	github.com/scaleway/scaleway-sdk-go v1.41.0
-	github.com/siderolabs/crypto v0.7.0
+	github.com/siderolabs/crypto v0.7.1
 	github.com/siderolabs/discovery-api v0.1.8
 	github.com/siderolabs/discovery-client v0.1.15
 	github.com/siderolabs/gen v0.8.8

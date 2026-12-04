@@ -5,6 +5,7 @@
 package config
 
 import (
+	"crypto/elliptic"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -327,6 +328,18 @@ func (contract *VersionContract) KubePrismReadinessCheckEnabledByDefault() bool 
 // Older versions of Talos are built with a Go version without ML-DSA support, so they can't parse the keys and certificates.
 func (contract *VersionContract) PQCSupported() bool {
 	return contract.Greater(TalosVersion1_14)
+}
+
+// ECDSACurve returns the curve used for the ECDSA certificate authorities (Kubernetes, Kubernetes aggregator, and etcd).
+//
+// Talos 1.15+ uses P-384, older versions use P-256.
+// The certificates issued from the CA follow the CA curve.
+func (contract *VersionContract) ECDSACurve() elliptic.Curve {
+	if contract.Greater(TalosVersion1_14) {
+		return elliptic.P384()
+	}
+
+	return elliptic.P256()
 }
 
 // WorkloadResourceConfigEnabledByDefault returns true if version of Talos should generate a WorkloadResourceConfig
