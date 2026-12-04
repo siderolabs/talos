@@ -188,19 +188,19 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/typ.v4 v4.4.0
-	k8s.io/api v0.38.0-beta.0
+	k8s.io/api v0.38.0-rc.0
 	k8s.io/apiextensions-api v0.38.0-beta.0
-	k8s.io/apimachinery v0.38.0-beta.0
-	k8s.io/apiserver v0.38.0-beta.0
-	k8s.io/client-go v0.38.0-beta.0
-	k8s.io/component-base v0.38.0-beta.0
-	k8s.io/cri-api v0.38.0-beta.0
+	k8s.io/apimachinery v0.38.0-rc.0
+	k8s.io/apiserver v0.38.0-rc.0
+	k8s.io/client-go v0.38.0-rc.0
+	k8s.io/component-base v0.38.0-rc.0
+	k8s.io/cri-api v0.38.0-rc.0
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/kube-proxy v0.38.0-beta.0
-	k8s.io/kube-scheduler v0.38.0-beta.0
-	k8s.io/kubectl v0.38.0-beta.0
-	k8s.io/kubelet v0.38.0-beta.0
-	k8s.io/pod-security-admission v0.38.0-beta.0
+	k8s.io/kube-proxy v0.38.0-rc.0
+	k8s.io/kube-scheduler v0.38.0-rc.0
+	k8s.io/kubectl v0.38.0-rc.0
+	k8s.io/kubelet v0.38.0-rc.0
+	k8s.io/pod-security-admission v0.38.0-rc.0
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
 	kernel.org/pub/linux/libs/security/libcap/cap v1.2.78
 	libvirt.org/go/libvirtxml v1.12008.0
@@ -473,9 +473,9 @@ require (
 	gorm.io/driver/postgres v1.6.3 // indirect
 	gorm.io/gorm v1.31.2 // indirect
 	k8s.io/apiextensions-apiserver v0.38.0-beta.0 // indirect
-	k8s.io/cli-runtime v0.38.0-beta.0 // indirect
+	k8s.io/cli-runtime v0.38.0-rc.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20261124193638-7c5f465a2be7 // indirect
-	k8s.io/streaming v0.38.0-beta.0 // indirect
+	k8s.io/streaming v0.38.0-rc.0 // indirect
 	kernel.org/pub/linux/libs/security/libcap/psx v1.2.78 // indirect
 	lukechampine.com/blake3 v1.4.1 // indirect
 	modernc.org/libc v1.74.1 // indirect
