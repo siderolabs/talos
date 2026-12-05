@@ -3,6 +3,13 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // Package makefs provides function to format and grow filesystems.
+//
+// The filesystems are created without discarding the device contents (which the mkfs tools do by default):
+// Talos discards the whole device itself when it creates or wipes a partition, so discarding it again only
+// slows down the format, and discarding a large device might take a long time.
+//
+// Where the device was not discarded before (e.g. the partitions created by the installer on a disk which
+// was not wiped), only the trim of the unused space is skipped: the filesystem doesn't rely on it.
 package makefs
 
 import (
