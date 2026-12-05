@@ -494,23 +494,15 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 
 				delete(volumeStatuses, volumeStatus.Metadata().ID())
 				delete(ctrl.observedDiskSizes, volumeStatus.Metadata().ID())
+
+				continue
 			}
-		}
 
-		// update statuses
-		for id, newVs := range volumeStatuses {
-			if err = safe.WriterModify(ctx, r, block.NewVolumeStatus(block.NamespaceName, id), func(vs *block.VolumeStatus) error {
-				vs.Metadata().Labels().Do(func(temp kvutils.TempKV) {
-					for k, v := range newVs.Metadata().Labels().Raw() {
-						temp.Set(k, v)
-					}
-				})
-
-				*vs.TypedSpec() = *newVs.TypedSpec()
-
-				return nil
-			}, controller.WithExpectedPhaseAny()); err != nil {
-				return fmt.Errorf("error updating volume status: %w", err)
+			// publish the status right away instead of at the end of the pass: provisioning the volumes
+			// which follow might take long (e.g. formatting a large volume), and the consumers of this
+			// volume shouldn't wait for that (e.g. the install waiting for META)
+			if err = ctrl.updateVolumeStatus(ctx, r, volumeStatus); err != nil {
+				return err
 			}
 		}
 
@@ -521,6 +513,25 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 			}
 		}
 	}
+}
+
+// updateVolumeStatus writes the in-memory volume status to the resource state.
+func (ctrl *VolumeManagerController) updateVolumeStatus(ctx context.Context, r controller.Runtime, newVs *block.VolumeStatus) error {
+	if err := safe.WriterModify(ctx, r, block.NewVolumeStatus(block.NamespaceName, newVs.Metadata().ID()), func(vs *block.VolumeStatus) error {
+		vs.Metadata().Labels().Do(func(temp kvutils.TempKV) {
+			for k, v := range newVs.Metadata().Labels().Raw() {
+				temp.Set(k, v)
+			}
+		})
+
+		*vs.TypedSpec() = *newVs.TypedSpec()
+
+		return nil
+	}, controller.WithExpectedPhaseAny()); err != nil {
+		return fmt.Errorf("error updating volume status: %w", err)
+	}
+
+	return nil
 }
 
 // userConfiguredVolumeLabels are the labels for volumes provisioned from user machine

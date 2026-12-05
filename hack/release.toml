@@ -1430,6 +1430,12 @@ and as deprecated (preferred lifetime 0), so that it is never picked as the sour
 (e.g. when `kube-proxy` masquerades the traffic), while it still accepts incoming connections.
 """
 
+    [notes.unattended_install_failures]
+        title = "Unattended Install"
+        description = """\
+The installer now refuses to install to a disk which is in use (e.g. a partition of the disk is mounted, or the disk is a member of an active RAID array).
+"""
+
 [make_deps]
 
     [make_deps.tools]

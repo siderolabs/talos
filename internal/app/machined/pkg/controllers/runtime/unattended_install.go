@@ -17,6 +17,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/optional"
+	"github.com/siderolabs/gen/xerrors"
 	"go.uber.org/zap"
 
 	v1alpha1runtime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
@@ -46,16 +47,30 @@ type UnattendedInstallController struct {
 	// PlatformFunc returns the platform name (e.g. "metal", "aws", etc.).
 	PlatformFunc func() string
 
-	// InstallFunc performs the actual install of the given image to the given disk.
+	// InstallFunc runs the installer for the given image on the given disk.
+	//
+	// A failure is retried only if it is tagged with install.InstallerNotStarted (the disk is untouched):
+	// any other failure is final for this boot, as running the installer again would wipe a disk which
+	// might already have the volumes provisioned (and mounted) from the partially written partition table.
 	//
 	// It is a field to allow the install side-effect to be stubbed in tests.
 	InstallFunc func(ctx context.Context, disk, image string, wipe bool) error
 
+	// PostInstallFunc finishes the install after the installer succeeded (e.g. syncing META).
+	//
+	// A failure is retried without running the installer again.
+	PostInstallFunc func(ctx context.Context) error
+
 	// installMu provides single-flight semantics for the install: only one install may run at a time.
 	installMu sync.Mutex
-	// installDone records, in-memory, that the installer has already run this boot, so it is never run
-	// twice even if the status resource read lags behind a just-written value.
+	// installerDone records, in-memory, that the installer has succeeded this boot, so it is never run
+	// twice, even if the post-install step fails and is retried.
+	installerDone bool
+	// installDone records, in-memory, that the install (including the post-install step and the reboot request)
+	// has completed this boot, so it is never run twice even if the status resource read lags behind a just-written value.
 	installDone bool
+	// installFailure records, in-memory, the installer failure which can't be retried this boot.
+	installFailure error
 }
 
 // NewUnattendedInstallController creates an UnattendedInstallController wired to the runtime, with the
@@ -70,10 +85,10 @@ func NewUnattendedInstallController(rt v1alpha1runtime.Runtime) *UnattendedInsta
 		PlatformFunc:  rt.State().Platform().Name,
 		InstallFunc: func(ctx context.Context, disk, image string, wipe bool) error {
 			if err := crires.WaitForImageCache(ctx, resources); err != nil {
-				return fmt.Errorf("failed to wait for the image cache: %w", err)
+				return xerrors.NewTagged[install.InstallerNotStarted](fmt.Errorf("failed to wait for the image cache: %w", err))
 			}
 
-			if err := install.RunInstallerContainer(
+			return install.RunInstallerContainer(
 				disk,
 				rt.State().Platform().Name(),
 				image,
@@ -84,10 +99,9 @@ func NewUnattendedInstallController(rt v1alpha1runtime.Runtime) *UnattendedInsta
 				install.WithForce(true),
 				install.WithZero(wipe),
 				install.WithGrubUseUKICmdline(true),
-			); err != nil {
-				return err
-			}
-
+			)
+		},
+		PostInstallFunc: func(ctx context.Context) error {
 			// the install sequence (which reloads/flushes META after the installer) is skipped when the
 			// UnattendedInstallConfig document drives the install, so merge the in-memory META with what
 			// the installer wrote into the partition it just created here
@@ -190,7 +204,7 @@ func (ctrl *UnattendedInstallController) run(ctx context.Context, r controller.R
 	return safe.CleanupOutputs[*runtime.UnattendedInstallStatus](ctx, r)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo,cyclop
 func (ctrl *UnattendedInstallController) reconcile(
 	ctx context.Context,
 	r controller.Runtime,
@@ -210,6 +224,27 @@ func (ctrl *UnattendedInstallController) reconcile(
 		// the phase is preserved as is: `waiting-for-reboot` must never be downgraded to `installed`,
 		// as the phase gates APIs which shouldn't run in the pre-reboot window (e.g. bootstrap).
 		return ctrl.setStatus(ctx, r, doc, phase, nil)
+	}
+
+	// single-flight: only one install may run at a time.
+	if !ctrl.installMu.TryLock() {
+		// an install is already in progress; keep the status and wait for it to complete.
+		return ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseInstalling, nil)
+	}
+	defer ctrl.installMu.Unlock()
+
+	// the outcome of the installer run in this boot takes precedence over the node state: e.g. a failed
+	// install might have already written META, which makes the node look installed.
+	switch {
+	case ctrl.installDone:
+		// the install already completed this boot: don't run it again, just keep the status as installed.
+		return ctrl.setStatus(ctx, r, doc, ctrl.installedPhase(doc), nil)
+	case ctrl.installFailure != nil:
+		// the installer failed after it might have touched the disk: keep the failure until the reboot.
+		return ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseFailed, ctrl.installFailure)
+	case ctrl.installerDone:
+		// the installer succeeded, but the post-install step failed: retry just that step.
+		return ctrl.postInstall(ctx, r, logger, doc)
 	}
 
 	if ctrl.InstalledFunc() {
@@ -246,18 +281,6 @@ func (ctrl *UnattendedInstallController) reconcile(
 		return ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhasePending, fmt.Errorf("no disk matched the selector"))
 	}
 
-	// single-flight: only one install may run at a time.
-	if !ctrl.installMu.TryLock() {
-		// an install is already in progress; keep the status and wait for it to complete.
-		return ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseInstalling, nil)
-	}
-	defer ctrl.installMu.Unlock()
-
-	// the installer already ran this boot: don't run it again, just keep the status as installed.
-	if ctrl.installDone {
-		return ctrl.setStatus(ctx, r, doc, ctrl.installedPhase(doc), nil)
-	}
-
 	installerImage := doc.InstallerImage()
 	if installerImage == "" {
 		installerImage, err = ctrl.getInstallerFromBootEntry(ctx, r)
@@ -275,30 +298,78 @@ func (ctrl *UnattendedInstallController) reconcile(
 	logger.Info("installing Talos", zap.String("disk", disk), zap.String("image", installerImage))
 
 	if err = ctrl.InstallFunc(ctx, disk, installerImage, doc.VolumeWipe()); err != nil {
+		err = fmt.Errorf("failed to run installer: %w", err)
+
+		if !install.IsInstallerNotStarted(err) {
+			// the installer might have rewritten the partition table, so the volumes might be already
+			// provisioned (and mounted) on the disk: running the installer again would wipe them in use.
+			ctrl.installFailure = err
+
+			logger.Error("install failed, not retrying until the reboot", zap.Error(err))
+
+			return ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseFailed, err)
+		}
+
 		if statErr := ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseFailed, err); statErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to flush install failure status: %w", statErr))
 		}
 
-		return fmt.Errorf("failed to run installer: %w", err)
+		return err
 	}
 
-	ctrl.installDone = true
+	ctrl.installerDone = true
+
+	return ctrl.postInstall(ctx, r, logger, doc)
+}
+
+// postInstall finishes the install after the installer succeeded, and requests a reboot if needed.
+func (ctrl *UnattendedInstallController) postInstall(
+	ctx context.Context,
+	r controller.Runtime,
+	logger *zap.Logger,
+	doc talosconfig.UnattendedInstallConfig,
+) error {
+	if ctrl.PostInstallFunc != nil {
+		if err := ctrl.PostInstallFunc(ctx); err != nil {
+			return ctrl.postInstallRetry(ctx, r, doc, fmt.Errorf("failed to finish the install: %w", err))
+		}
+	}
 
 	logger.Info("install successful")
 
 	if ctrl.shouldReboot(doc) {
 		logger.Info("requesting reboot after successful install")
 
-		if err = safe.WriterModify(ctx, r, runtime.NewRebootRequest(), func(_ *runtime.RebootRequest) error {
+		if err := safe.WriterModify(ctx, r, runtime.NewRebootRequest(), func(_ *runtime.RebootRequest) error {
 			return nil
 		}); err != nil {
-			return fmt.Errorf("failed to create reboot request: %w", err)
+			// the install is not marked done, so the whole post-install step is retried, including the reboot request
+			return ctrl.postInstallRetry(ctx, r, doc, fmt.Errorf("failed to create reboot request: %w", err))
 		}
 	} else {
 		logger.Info("not rebooting after successful install (reboot disabled)")
 	}
 
+	ctrl.installDone = true
+
 	return ctrl.setStatus(ctx, r, doc, ctrl.installedPhase(doc), nil)
+}
+
+// postInstallRetry records a post-install failure in the status and returns it, so that the step is retried.
+//
+// The phase stays `installing`, as the failure is not final: `failed` is reserved for the installer failures
+// which are not retried until the reboot, so it shouldn't be reported for a node which might still complete.
+func (ctrl *UnattendedInstallController) postInstallRetry(
+	ctx context.Context,
+	r controller.Runtime,
+	doc talosconfig.UnattendedInstallConfig,
+	err error,
+) error {
+	if statErr := ctrl.setStatus(ctx, r, doc, runtime.UnattendedInstallPhaseInstalling, err); statErr != nil {
+		err = errors.Join(err, fmt.Errorf("failed to flush install status: %w", statErr))
+	}
+
+	return err
 }
 
 // installedPhase returns the phase to report once the install is complete for this boot.
