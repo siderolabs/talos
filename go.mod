@@ -4,13 +4,13 @@ go 1.27.0
 
 replace (
 	// forked to set O_CLOEXEC on device open and add SataDevice.CheckPowerMode (skip standby disks)
-	github.com/anatol/smart.go => github.com/majabojarska/smart.go v0.0.0-20260707122632-d93e71f8295c
+	github.com/anatol/smart.go => github.com/majabojarska/smart.go v0.0.0-20260723175002-53b369c3973c
 
 	// forked ethtool introduces missing APIs
 	github.com/mdlayher/ethtool => github.com/siderolabs/ethtool v0.6.1-sidero
 
 	// see https://github.com/mdlayher/kobject/pull/5
-	github.com/mdlayher/kobject => github.com/smira/kobject v0.0.0-20240304111826-49c8d4613389
+	github.com/mdlayher/kobject => github.com/smira/kobject 19ca17470d7d
 
 	// replace to disable assembly implementation (see https://github.com/beevik/nts/issues/1#issuecomment-4879122150)
 	github.com/secure-io/siv-go => github.com/smira/siv-go v0.0.0-20260706144621-2093d2730928
@@ -43,10 +43,10 @@ require (
 	github.com/bougou/go-ipmi v0.9.2
 	github.com/cenkalti/backoff/v7 v7.0.3
 	github.com/containerd/cgroups/v3 v3.1.3
-	github.com/containerd/containerd/api v1.11.1
-	github.com/containerd/containerd/v2 v2.3.8
+	github.com/containerd/containerd/api v1.12.0
+	github.com/containerd/containerd/v2 v2.4.3
 	github.com/containerd/errdefs v1.0.0
-	github.com/containerd/log v0.1.0
+	github.com/containerd/log v0.2.0
 	github.com/containerd/platforms v1.0.0-rc.5
 	github.com/containerd/typeurl/v2 v2.3.0
 	github.com/containernetworking/cni v1.3.1
@@ -69,7 +69,7 @@ require (
 	github.com/freddierice/go-losetup/v2 v2.0.1
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/g0rbe/go-chattr v1.0.1
-	github.com/gdamore/tcell/v2 v2.13.10
+	github.com/gdamore/tcell/v3 v3.6.0
 	github.com/gertd/go-pluralize v0.2.1
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/golang/mock v1.7.0-rc.1
@@ -95,7 +95,7 @@ require (
 	github.com/klauspost/cpuid/v2 v2.4.2
 	github.com/lestrrat-go/helium v0.12.0
 	github.com/linode/go-metadata v0.3.1
-	github.com/marmos91/dittofs v0.36.0
+	github.com/marmos91/dittofs v0.37.0
 	github.com/martinlindhe/base36 v1.1.1
 	github.com/mattn/go-isatty v0.0.24
 	github.com/mdlayher/arp v0.0.0-20260923112748-e9ee4960293e
@@ -128,7 +128,7 @@ require (
 	github.com/ryanuber/go-glob v1.0.0
 	github.com/safchain/ethtool v0.7.0
 	github.com/scaleway/scaleway-sdk-go v1.41.0
-	github.com/siderolabs/crypto v0.7.0
+	github.com/siderolabs/crypto v0.7.1
 	github.com/siderolabs/discovery-api v0.1.8
 	github.com/siderolabs/discovery-client v0.1.15
 	github.com/siderolabs/gen v0.8.8
@@ -156,7 +156,7 @@ require (
 	github.com/siderolabs/proto-codec v0.1.4
 	github.com/siderolabs/siderolink v0.3.20
 	github.com/siderolabs/talos/pkg/machinery v1.15.0-beta.1
-	github.com/sigstore/protobuf-specs v0.5.3-0.20261112181914-a84bc5ff572a
+	github.com/sigstore/protobuf-specs 755809c7f712
 	github.com/sigstore/sigstore v1.11.4
 	github.com/sigstore/sigstore-go v1.4.1
 	github.com/sirupsen/logrus v1.10.2
@@ -188,20 +188,20 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/typ.v4 v4.4.0
-	k8s.io/api v0.38.0-beta.0
-	k8s.io/apiextensions-api v0.38.0-beta.0
-	k8s.io/apimachinery v0.38.0-beta.0
-	k8s.io/apiserver v0.38.0-beta.0
-	k8s.io/client-go v0.38.0-beta.0
-	k8s.io/component-base v0.38.0-beta.0
-	k8s.io/cri-api v0.38.0-beta.0
+	k8s.io/api v0.38.0-rc.0
+	k8s.io/apiextensions-api v0.38.0-rc.0
+	k8s.io/apimachinery v0.38.0-rc.0
+	k8s.io/apiserver v0.38.0-rc.0
+	k8s.io/client-go v11.0.0+incompatible
+	k8s.io/component-base v0.38.0-rc.0
+	k8s.io/cri-api v0.38.0-rc.0
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/kube-proxy v0.38.0-beta.0
-	k8s.io/kube-scheduler v0.38.0-beta.0
-	k8s.io/kubectl v0.38.0-beta.0
-	k8s.io/kubelet v0.38.0-beta.0
-	k8s.io/pod-security-admission v0.38.0-beta.0
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+	k8s.io/kube-proxy v0.38.0-rc.0
+	k8s.io/kube-scheduler v0.38.0-rc.0
+	k8s.io/kubectl v0.38.0-rc.0
+	k8s.io/kubelet v0.38.0-rc.0
+	k8s.io/pod-security-admission v0.38.0-rc.0
+	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
 	kernel.org/pub/linux/libs/security/libcap/cap v1.2.78
 	libvirt.org/go/libvirtxml v1.12008.0
 	sigs.k8s.io/hydrophone v0.8.0
