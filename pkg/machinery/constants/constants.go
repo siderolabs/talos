@@ -26,7 +26,7 @@ const (
 
 const (
 	// DefaultKernelVersion is the default Linux kernel version.
-	DefaultKernelVersion = "7.3.7-talos"
+	DefaultKernelVersion = "7.3.8-talos"
 
 	// KernelParamConfig is the kernel parameter name for specifying the URL.
 	// to the config.

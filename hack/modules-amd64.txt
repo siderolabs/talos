@@ -64,6 +64,7 @@ kernel/drivers/gpu/drm/drm_ttm_helper.ko
 kernel/drivers/gpu/drm/scheduler/gpu-sched.ko
 kernel/drivers/gpu/drm/ttm/ttm.ko
 kernel/drivers/gpu/drm/virtio/virtio-gpu.ko
+kernel/drivers/hid/amd-sfh-hid/amd_sfh.ko
 kernel/drivers/hid/hid-a4tech.ko
 kernel/drivers/hid/hid-apple.ko
 kernel/drivers/hid/hid-belkin.ko
@@ -240,6 +241,7 @@ kernel/drivers/pci/controller/pci-hyperv.ko
 kernel/drivers/pci/controller/vmd.ko
 kernel/drivers/pci/xen-pcifront.ko
 kernel/drivers/platform/wmi/wmi.ko
+kernel/drivers/platform/x86/amd/pmf/amd-pmf.ko
 kernel/drivers/platform/x86/eeepc-laptop.ko
 kernel/drivers/platform/x86/intel/intel-vsec.ko
 kernel/drivers/platform/x86/intel/pmc/intel_pmc_core.ko
@@ -270,6 +272,8 @@ kernel/drivers/scsi/virtio_scsi.ko
 kernel/drivers/scsi/vmw_pvscsi.ko
 kernel/drivers/scsi/xen-scsifront.ko
 kernel/drivers/target/target_core_mod.ko
+kernel/drivers/tee/amdtee/amdtee.ko
+kernel/drivers/tee/tee.ko
 kernel/drivers/ufs/core/ufshcd-core.ko
 kernel/drivers/ufs/host/ufshcd-pci.ko
 kernel/drivers/uio/uio.ko
