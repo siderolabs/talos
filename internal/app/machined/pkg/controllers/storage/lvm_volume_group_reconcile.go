@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/hashicorp/go-multierror"
 	"go.uber.org/zap"
+	"golang.org/x/sys/unix"
 
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
@@ -109,7 +111,7 @@ func (ctrl *LVMVolumeGroupReconcileController) Run(ctx context.Context, r contro
 		observedPVByDevice := map[string]*storage.LVMPhysicalVolumeStatus{}
 
 		for pv := range pvStatuses.All() {
-			observedPVByDevice[pv.TypedSpec().Device] = pv
+			observedPVByDevice[devKey(pv.TypedSpec().Device)] = pv
 		}
 
 		observedVGByName := map[string]*storage.LVMVolumeGroupStatus{}
@@ -149,7 +151,7 @@ func (ctrl *LVMVolumeGroupReconcileController) reconcileVG(
 	}
 
 	for _, device := range spec.PhysicalVolumes {
-		if _, ok := observedPVByDevice[device]; ok {
+		if _, ok := observedPVByDevice[devKey(device)]; ok {
 			continue
 		}
 
@@ -214,7 +216,7 @@ func devicesMissingFromVG(
 	var missing []string
 
 	for _, device := range desired {
-		pv, ok := observedPVByDevice[device]
+		pv, ok := observedPVByDevice[devKey(device)]
 		if !ok {
 			missing = append(missing, device)
 
@@ -227,4 +229,22 @@ func devicesMissingFromVG(
 	}
 
 	return missing
+}
+
+// devKey returns a stable identity for a block device path.
+//
+// The desired PV may be named /dev/dm-N while LVM reports it as
+// /dev/mapper/<name>, so paths alone do not match.
+func devKey(path string) string {
+	var st unix.Stat_t
+
+	if unix.Stat(path, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFBLK {
+		return fmt.Sprintf("%d:%d", unix.Major(st.Rdev), unix.Minor(st.Rdev))
+	}
+
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+
+	return path
 }

@@ -1974,3 +1974,71 @@ func (suite *StorageSuite) testLVMOnEncryptedRawVolumes(vgEnc, selector string) 
 
 	suite.assertVGStatus(nodeCtx, vgEnc, opened)
 }
+
+// TestLVMExtendOnEncryptedRawVolumes grows a VG on encrypted raw volumes.
+//
+// LVM reports an opened LUKS device as /dev/mapper/<name> while the VG spec
+// names it /dev/dm-N: unless the reconciler matches them by device identity,
+// the existing member lands in the vgextend call, LVM rejects the whole call,
+// and the new PVs never join.
+func (suite *StorageSuite) TestLVMExtendOnEncryptedRawVolumes() {
+	if testing.Short() {
+		suite.T().Skip("skipping test in short mode.")
+	}
+
+	if suite.Cluster == nil || suite.Cluster.Provisioner() != base.ProvisionerQEMU {
+		suite.T().Skip("skipping test for non-qemu provisioner")
+	}
+
+	node := suite.RandomDiscoveredNodeInternalIP(machine.TypeWorker)
+
+	k8sNode, err := suite.GetK8sNodeByInternalIP(suite.ctx, node)
+	suite.Require().NoError(err)
+
+	nodeName := k8sNode.Name
+
+	userDisks := suite.UserDisks(suite.ctx, node)
+
+	if len(userDisks) < 1 {
+		suite.T().Skipf("not enough user disks on %s/%s: %q", node, nodeName, userDisks)
+	}
+
+	defer suite.assertUserDisksReleased(suite.ctx, node, nodeName, userDisks)
+
+	nodeCtx := client.WithNode(suite.ctx, node)
+
+	disk, err := safe.StateGetByID[*block.Disk](nodeCtx, suite.Client.State(), filepath.Base(userDisks[0]))
+	suite.Require().NoError(err)
+	suite.Require().NotEmpty(disk.TypedSpec().Symlinks)
+
+	diskMatch := fmt.Sprintf("'%s' in disk.symlinks", disk.TypedSpec().Symlinks[0])
+
+	const (
+		vgEnc      = "vgencext"
+		passphrase = "encryptedrawvolume"
+	)
+
+	var rawNames, ciphertext, opened []string
+
+	defer func() { suite.cleanupRawVG(nodeCtx, vgEnc, rawNames, ciphertext, userDisks[0]) }()
+
+	provision := func(names ...string) {
+		rawNames = append(rawNames, names...)
+
+		c, o := suite.provisionEncryptedRawVolumes(nodeCtx, diskMatch, passphrase, names...)
+
+		ciphertext = append(ciphertext, c...)
+		opened = append(opened, o...)
+	}
+
+	provision("lvmencext0")
+
+	suite.PatchMachineConfig(nodeCtx, vgDocSelector(vgEnc, `volume.partition_label.startsWith("r-lvmencext")`))
+	suite.assertVGStatus(nodeCtx, vgEnc, opened)
+
+	provision("lvmencext1", "lvmencext2")
+
+	suite.T().Logf("encrypted raw volumes: ciphertext %v, opened %v", ciphertext, opened)
+
+	suite.assertVGStatus(nodeCtx, vgEnc, opened)
+}

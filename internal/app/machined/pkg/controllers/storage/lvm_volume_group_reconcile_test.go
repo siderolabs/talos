@@ -6,6 +6,9 @@ package storage_test
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"testing"
@@ -107,11 +110,11 @@ func (f *fakeProvisioner) vgCreated() ([]string, bool) {
 	return append([]string(nil), pvs...), ok
 }
 
-func (f *fakeProvisioner) vgExtended(vg string) []string {
+func (f *fakeProvisioner) vgExtended() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	set := f.vgExtends[vg]
+	set := f.vgExtends[testVGName]
 	out := make([]string, 0, len(set))
 
 	for d := range set {
@@ -177,9 +180,9 @@ func (suite *LVMVolumeGroupReconcileSuite) createPVStatus(id, device, vgName str
 	suite.Create(pv)
 }
 
-func (suite *LVMVolumeGroupReconcileSuite) createVGStatus(name string) {
-	vg := storageres.NewLVMVolumeGroupStatus(storageres.NamespaceName, name)
-	vg.TypedSpec().Name = name
+func (suite *LVMVolumeGroupReconcileSuite) createVGStatus() {
+	vg := storageres.NewLVMVolumeGroupStatus(storageres.NamespaceName, testVGName)
+	vg.TypedSpec().Name = testVGName
 
 	suite.Create(vg)
 }
@@ -224,14 +227,14 @@ func (suite *LVMVolumeGroupReconcileSuite) TestSkipsPVCreateWhenAlreadyPV() {
 
 func (suite *LVMVolumeGroupReconcileSuite) TestExtendsExistingVG() {
 	suite.createPVStatus("nvme0n1", "/dev/nvme0n1", testVGName)
-	suite.createVGStatus(testVGName)
+	suite.createVGStatus()
 	suite.createVGSpec("/dev/nvme0n1", "/dev/nvme1n1")
 
 	suite.eventually(func() bool {
-		return len(suite.provisioner.vgExtended(testVGName)) > 0
+		return len(suite.provisioner.vgExtended()) > 0
 	})
 
-	suite.Assert().Equal([]string{"/dev/nvme1n1"}, suite.provisioner.vgExtended(testVGName))
+	suite.Assert().Equal([]string{"/dev/nvme1n1"}, suite.provisioner.vgExtended())
 	suite.Assert().Equal([]string{"/dev/nvme1n1"}, suite.provisioner.pvCreated())
 
 	_, vgCreated := suite.provisioner.vgCreated()
@@ -241,17 +244,66 @@ func (suite *LVMVolumeGroupReconcileSuite) TestExtendsExistingVG() {
 func (suite *LVMVolumeGroupReconcileSuite) TestNoOpWhenObservedMatchesDesired() {
 	suite.createPVStatus("nvme0n1", "/dev/nvme0n1", testVGName)
 	suite.createPVStatus("nvme1n1", "/dev/nvme1n1", testVGName)
-	suite.createVGStatus(testVGName)
+	suite.createVGStatus()
 	suite.createVGSpec("/dev/nvme0n1", "/dev/nvme1n1")
 
 	// Give the controller a chance to react; expect zero mutations.
 	time.Sleep(250 * time.Millisecond)
 
 	suite.Assert().Empty(suite.provisioner.pvCreated())
-	suite.Assert().Empty(suite.provisioner.vgExtended(testVGName))
+	suite.Assert().Empty(suite.provisioner.vgExtended())
 
 	_, vgCreated := suite.provisioner.vgCreated()
 	suite.Assert().False(vgCreated)
+}
+
+// aliasedDevices returns n device paths and a symlink alias for each, mimicking
+// /dev/dm-N (spec) vs /dev/mapper/<name> (LVM-reported status).
+func (suite *LVMVolumeGroupReconcileSuite) aliasedDevices(n int) (devices, aliases []string) {
+	dir := suite.T().TempDir()
+
+	for i := range n {
+		device := filepath.Join(dir, fmt.Sprintf("dm-%d", i))
+		alias := filepath.Join(dir, fmt.Sprintf("luks2-%d", i))
+
+		suite.Require().NoError(os.WriteFile(device, nil, 0o600))
+		suite.Require().NoError(os.Symlink(device, alias))
+
+		devices = append(devices, device)
+		aliases = append(aliases, alias)
+	}
+
+	return devices, aliases
+}
+
+func (suite *LVMVolumeGroupReconcileSuite) TestNoOpWhenObservedUsesAliasPath() {
+	devices, aliases := suite.aliasedDevices(1)
+
+	suite.createPVStatus("luks2-0", aliases[0], testVGName)
+	suite.createVGStatus()
+	suite.createVGSpec(devices...)
+
+	time.Sleep(250 * time.Millisecond)
+
+	suite.Assert().Empty(suite.provisioner.pvCreated())
+	suite.Assert().Empty(suite.provisioner.vgExtended())
+}
+
+func (suite *LVMVolumeGroupReconcileSuite) TestExtendsOnlyOrphansWhenObservedUsesAliasPath() {
+	devices, aliases := suite.aliasedDevices(3)
+
+	suite.createPVStatus("luks2-0", aliases[0], testVGName)
+	suite.createPVStatus("luks2-1", aliases[1], "")
+	suite.createPVStatus("luks2-2", aliases[2], "")
+	suite.createVGStatus()
+	suite.createVGSpec(devices...)
+
+	suite.eventually(func() bool {
+		return len(suite.provisioner.vgExtended()) > 0
+	})
+
+	suite.Assert().Equal(devices[1:], suite.provisioner.vgExtended())
+	suite.Assert().Empty(suite.provisioner.pvCreated())
 }
 
 func (suite *LVMVolumeGroupReconcileSuite) TestRetriesTransientFailureWithoutNewEvent() {
