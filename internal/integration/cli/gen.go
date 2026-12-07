@@ -423,6 +423,102 @@ func (suite *GenSuite) TestGenConfigNoOutputType() {
 	}))
 }
 
+// TestGenConfigWithoutKubernetes tests that the gen config command generates configuration without Kubernetes and etcd.
+func (suite *GenSuite) TestGenConfigWithoutKubernetes() {
+	suite.RunCLI([]string{"gen", "config", "foo", "--with-kubernetes=false"}, base.StdoutEmpty(), base.StderrNotEmpty())
+
+	suite.Assert().FileExists("controlplane.yaml")
+	suite.Assert().FileExists("worker.yaml")
+	suite.Assert().FileExists("talosconfig")
+
+	cfg, err := configloader.NewFromFile("controlplane.yaml")
+	suite.Require().NoError(err)
+
+	suite.Assert().Nil(cfg.K8sAPIServerCAConfig())
+	suite.Assert().Nil(cfg.EtcdCAConfig())
+
+	suite.RunCLI([]string{"gen", "config", "foo", "--with-kubernetes=false", "--with-etcd", "-t", "controlplane", "-o", "etcd.yaml"},
+		base.StdoutEmpty(), base.StderrNotEmpty())
+
+	cfg, err = configloader.NewFromFile("etcd.yaml")
+	suite.Require().NoError(err)
+
+	suite.Assert().Nil(cfg.K8sAPIServerCAConfig())
+	suite.Assert().NotNil(cfg.EtcdCAConfig())
+
+	// the deprecated flag still works, and ignores the cluster endpoint
+	suite.RunCLI([]string{"gen", "config", "foo", "https://192.168.0.1:6443", "--skip-k8s-etcd", "-o", "deprecated"},
+		base.StdoutEmpty(), base.StderrShouldMatch(regexp.MustCompile("--skip-k8s-etcd is deprecated")))
+
+	suite.Assert().FileExists(filepath.Join("deprecated", "controlplane.yaml"))
+}
+
+// TestGenConfigWithoutKubernetesErrors tests the gen config command flag validation with and without Kubernetes.
+func (suite *GenSuite) TestGenConfigWithoutKubernetesErrors() {
+	for _, tt := range []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "no endpoint",
+			args:     []string{"foo"},
+			expected: "the cluster endpoint is required",
+		},
+		{
+			name:     "endpoint without Kubernetes",
+			args:     []string{"foo", "https://192.168.0.1:6443", "--with-kubernetes=false"},
+			expected: "can't be used with --with-kubernetes=false",
+		},
+		{
+			name:     "Kubernetes without etcd",
+			args:     []string{"foo", "https://192.168.0.1:6443", "--with-etcd=false"},
+			expected: "--with-etcd=false requires --with-kubernetes=false",
+		},
+		{
+			name:     "Kubernetes version without Kubernetes",
+			args:     []string{"foo", "--with-kubernetes=false", "--kubernetes-version", "1.35.0"},
+			expected: "--kubernetes-version can't be used with --with-kubernetes=false",
+		},
+		{
+			name:     "old Talos version",
+			args:     []string{"foo", "--with-kubernetes=false", "--talos-version", "v1.13"},
+			expected: "requires --talos-version v1.14 or later",
+		},
+	} {
+		suite.Run(tt.name, func() {
+			suite.RunCLI(append([]string{"gen", "config"}, tt.args...),
+				base.StdoutEmpty(), base.ShouldFail(), base.StderrShouldMatch(regexp.MustCompile(regexp.QuoteMeta(tt.expected))))
+		})
+	}
+}
+
+// TestSecretsWithoutKubernetes tests the gen secrets command without Kubernetes and etcd, and using such secrets with gen config.
+func (suite *GenSuite) TestSecretsWithoutKubernetes() {
+	suite.RunCLI([]string{"gen", "secrets", "--with-kubernetes=false"}, base.StdoutEmpty())
+
+	secretsBundle, err := secrets.LoadBundle("secrets.yaml")
+	suite.Require().NoError(err)
+
+	suite.Assert().Nil(secretsBundle.Certs.K8s)
+	suite.Assert().Nil(secretsBundle.Certs.Etcd)
+	suite.Assert().NotNil(secretsBundle.Certs.OS)
+
+	suite.RunCLI([]string{"gen", "config", "foo", "--with-kubernetes=false", "--with-secrets", "secrets.yaml"},
+		base.StdoutEmpty(), base.StderrNotEmpty())
+
+	suite.RunCLI([]string{"gen", "config", "foo", "https://192.168.0.1:6443", "--with-secrets", "secrets.yaml", "-o", "with-k8s"},
+		base.StdoutEmpty(), base.ShouldFail(), base.StderrShouldMatch(regexp.MustCompile("secrets bundle has no Kubernetes PKI")))
+
+	suite.RunCLI([]string{"gen", "secrets", "--with-kubernetes=false", "--from-kubernetes-pki", "k8s-pki/", "-o", "from-pki.yaml"},
+		base.StdoutEmpty(), base.ShouldFail(), base.StderrShouldMatch(regexp.MustCompile("--from-kubernetes-pki can't be used with --with-kubernetes=false")))
+
+	// a full secrets bundle can be used without Kubernetes
+	suite.RunCLI([]string{"gen", "secrets", "-o", "full.yaml"}, base.StdoutEmpty())
+	suite.RunCLI([]string{"gen", "config", "foo", "--with-kubernetes=false", "--with-secrets", "full.yaml", "-o", "from-full"},
+		base.StdoutEmpty(), base.StderrNotEmpty())
+}
+
 func init() {
 	allSuites = append(allSuites, new(GenSuite))
 }

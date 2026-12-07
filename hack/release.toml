@@ -51,6 +51,24 @@ which makes TLS handshakes with etcd and the Kubernetes API server more expensiv
 Considering the recent news about P-256, P-384 is a safer choice for the new certificate authorities.
 """
 
+    [notes.gen_config_without_kubernetes]
+        title = "Generating Configuration without Kubernetes"
+        description = """\
+`talosctl gen config` and `talosctl gen secrets` accept new `--with-kubernetes` and `--with-etcd` flags (both enabled by default),
+which allow generating machine configuration and secrets for running Talos without Kubernetes and etcd, e.g. for Talos Containers and Talos Hypervisor workloads only:
+
+```shell
+talosctl gen config my-cluster --with-kubernetes=false
+```
+
+With `--with-kubernetes=false`, the cluster endpoint argument is omitted (it is the Kubernetes API endpoint), and etcd is disabled as well unless `--with-etcd` is set.
+The configuration requires Talos 1.14+ (see `--talos-version`).
+
+A secrets bundle generated with Kubernetes can still be used with `--with-kubernetes=false`, which keeps the option to enable Kubernetes on the same cluster later.
+
+The hidden `--skip-k8s-etcd` flag of `talosctl gen config` is deprecated in favor of `--with-kubernetes=false`.
+"""
+
     [notes.siderolink_psk]
         title = "SideroLink Pre-Shared Key"
         description = """\

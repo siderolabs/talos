@@ -74,33 +74,34 @@ var genConfigCmdFlags struct {
 	withDocs                bool
 	withClusterDiscovery    bool
 	withKubeSpan            bool
-	skipK8sEtcd             bool
 	withSecrets             string
 	withPQC                 bool
+	components              componentFlags
+
+	// skipK8sEtcd is a deprecated flag kept for backwards compatibility, replaced by --with-kubernetes=false
+	skipK8sEtcd bool
 }
 
 // NewConfigCmd builds the config generation subcommand with the given name.
 func NewConfigCmd(name string) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   fmt.Sprintf("%s <cluster name> <cluster endpoint>", name),
+		Use:   fmt.Sprintf("%s <cluster name> [<cluster endpoint>]", name),
 		Short: "Generates a set of configuration files for Talos cluster",
-		Long: `The cluster endpoint is the URL for the Kubernetes API. If you decide to use
+		Long: `By default, the generated configuration runs Kubernetes and etcd, and the cluster
+endpoint is required: it is the URL for the Kubernetes API. If you decide to use
 a control plane node, common in a single node control plane setup, use port 6443 as
 this is the port that the API server binds to on every control plane node. For an HA
-setup, usually involving a load balancer, use the IP and port of the load balancer.`,
-		Args: cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			err := validateClusterEndpoint(args[1])
-			if err != nil {
-				return err
-			}
+setup, usually involving a load balancer, use the IP and port of the load balancer.
 
-			switch genConfigCmdFlags.configVersion {
-			case "v1alpha1":
-				return writeConfig(args)
-			default:
+With --with-kubernetes=false, the generated configuration runs Talos without Kubernetes
+and etcd, e.g. for containers or virtual machines only. The cluster endpoint is not used.`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if genConfigCmdFlags.configVersion != "v1alpha1" {
 				return fmt.Errorf("unknown config version: %q", genConfigCmdFlags.configVersion)
 			}
+
+			return writeConfig(cmd, args)
 		},
 	}
 
@@ -177,9 +178,41 @@ func GenerateConfigBundle(genOptions []generate.Option,
 	return configBundle, nil
 }
 
-//nolint:gocyclo
-func writeConfig(args []string) error {
-	if err := validateFlags(); err != nil {
+//nolint:gocyclo,cyclop
+func writeConfig(cmd *cobra.Command, args []string) error {
+	var (
+		versionContract *config.VersionContract
+		err             error
+	)
+
+	if genConfigCmdFlags.talosVersion != "" {
+		versionContract, err = config.ParseContractFromVersion(genConfigCmdFlags.talosVersion)
+		if err != nil {
+			return fmt.Errorf("invalid talos-version: %w", err)
+		}
+	}
+
+	if genConfigCmdFlags.skipK8sEtcd {
+		fmt.Fprintf(os.Stderr, "warning: --skip-k8s-etcd is deprecated, use --%s=false instead\n", withKubernetesFlagName)
+
+		genConfigCmdFlags.components.withKubernetes = false
+	}
+
+	versionContract, err = genConfigCmdFlags.components.resolve(cmd.Flags(), versionContract)
+	if err != nil {
+		return err
+	}
+
+	clusterName, endpoint, err := clusterNameAndEndpoint(args)
+	if err != nil {
+		return err
+	}
+
+	if err = genConfigCmdFlags.components.kubernetesOnlyFlags(cmd.Flags(), "kubernetes-version", "dns-domain"); err != nil {
+		return err
+	}
+
+	if err = validateFlags(); err != nil {
 		return err
 	}
 
@@ -199,19 +232,6 @@ func writeConfig(args []string) error {
 		genOptions = append(genOptions, generate.WithRegistryMirror(left, right))
 	}
 
-	var versionContract *config.VersionContract
-
-	if genConfigCmdFlags.talosVersion != "" {
-		versionContract, err = config.ParseContractFromVersion(genConfigCmdFlags.talosVersion)
-		if err != nil {
-			return fmt.Errorf("invalid talos-version: %w", err)
-		}
-	}
-
-	if genConfigCmdFlags.skipK8sEtcd {
-		versionContract = versionContract.DisableEtcd().DisableKubernetes()
-	}
-
 	genOptions = append(genOptions, generate.WithVersionContract(versionContract))
 
 	// Add KubeSpan configuration based on version
@@ -228,6 +248,10 @@ func writeConfig(args []string) error {
 		secretsBundle, err = secrets.LoadBundle(genConfigCmdFlags.withSecrets)
 		if err != nil {
 			return fmt.Errorf("failed to load secrets bundle: %w", err)
+		}
+
+		if err = checkSecretsBundleComponents(secretsBundle); err != nil {
+			return err
 		}
 
 		if err = secretsBundle.Validate(versionContract); err != nil {
@@ -261,8 +285,8 @@ func writeConfig(args []string) error {
 
 	configBundle, err := GenerateConfigBundle(
 		genOptions,
-		args[0],
-		args[1],
+		clusterName,
+		endpoint,
 		genConfigCmdFlags.kubernetesVersion,
 		genConfigCmdFlags.configPatch,
 		genConfigCmdFlags.configPatchControlPlane,
@@ -273,6 +297,50 @@ func writeConfig(args []string) error {
 	}
 
 	return writeConfigBundle(configBundle, paths, commentsFlags)
+}
+
+// clusterNameAndEndpoint checks the positional arguments: the cluster endpoint is required with Kubernetes, and unused without it.
+func clusterNameAndEndpoint(args []string) (clusterName, endpoint string, err error) {
+	clusterName = args[0]
+
+	if !genConfigCmdFlags.components.withKubernetes {
+		// the deprecated --skip-k8s-etcd flag required the endpoint, so it is accepted and ignored with it
+		if len(args) > 1 && !genConfigCmdFlags.skipK8sEtcd {
+			return "", "", fmt.Errorf("the cluster endpoint is the Kubernetes API endpoint, it can't be used with --%s=false", withKubernetesFlagName)
+		}
+
+		return clusterName, "", nil
+	}
+
+	if len(args) < 2 {
+		return "", "", fmt.Errorf("the cluster endpoint is required to generate Kubernetes configuration, or pass --%s=false to run Talos without Kubernetes", withKubernetesFlagName)
+	}
+
+	endpoint = args[1]
+
+	if err = validateClusterEndpoint(endpoint); err != nil {
+		return "", "", err
+	}
+
+	return clusterName, endpoint, nil
+}
+
+// checkSecretsBundleComponents explains which flag to use when the secrets bundle lacks the PKI of an enabled component.
+func checkSecretsBundleComponents(secretsBundle *secrets.Bundle) error {
+	if secretsBundle.Certs == nil {
+		// reported by the bundle validation
+		return nil
+	}
+
+	if genConfigCmdFlags.components.withKubernetes && secretsBundle.Certs.K8s == nil {
+		return fmt.Errorf("secrets bundle has no Kubernetes PKI: pass --%s=false, or generate the bundle with Kubernetes enabled", withKubernetesFlagName)
+	}
+
+	if genConfigCmdFlags.components.withEtcd && secretsBundle.Certs.Etcd == nil {
+		return fmt.Errorf("secrets bundle has no etcd PKI: pass --%s=false, or generate the bundle with etcd enabled", withEtcdFlagName)
+	}
+
+	return nil
 }
 
 func validateFlags() error {
@@ -468,8 +536,13 @@ func addConfigFlags(genConfigCmd *cobra.Command) {
 	genConfigCmd.Flags().StringVar(&genConfigCmdFlags.outputDir, "output-dir", "", "destination to output generated files") // kept for backwards compatibility
 	genConfigCmd.Flags().MarkHidden("output-dir")                                                                           //nolint:errcheck
 
+	genConfigCmdFlags.components.addFlags(genConfigCmd.Flags(), "configuration")
+
 	genConfigCmd.Flags().BoolVar(&genConfigCmdFlags.skipK8sEtcd, "skip-k8s-etcd", false, "skip generating etcd & Kubernetes configuration (experimental)")
+	// not MarkDeprecated: cobra prints the deprecation notice to stdout, which breaks "--output -"
 	genConfigCmd.Flags().MarkHidden("skip-k8s-etcd") //nolint:errcheck
+	genConfigCmd.MarkFlagsMutuallyExclusive("skip-k8s-etcd", withKubernetesFlagName)
+	genConfigCmd.MarkFlagsMutuallyExclusive("skip-k8s-etcd", withEtcdFlagName)
 }
 
 func init() {

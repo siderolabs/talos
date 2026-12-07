@@ -30,6 +30,7 @@ var genSecretsCmdFlags struct {
 	fromControlplaneConfig   string
 	kubernetesBootstrapToken string
 	withPQC                  bool
+	components               componentFlags
 }
 
 // genSecretsCmd represents the `gen secrets` command.
@@ -50,6 +51,15 @@ var genSecretsCmd = &cobra.Command{
 			if err != nil {
 				return fmt.Errorf("invalid talos-version: %w", err)
 			}
+		}
+
+		versionContract, err = genSecretsCmdFlags.components.resolve(cmd.Flags(), versionContract)
+		if err != nil {
+			return err
+		}
+
+		if err = genSecretsCmdFlags.components.kubernetesOnlyFlags(cmd.Flags(), "from-kubernetes-pki", "kubernetes-bootstrap-token"); err != nil {
+			return err
 		}
 
 		var bundleOpts []secrets.Option
@@ -117,6 +127,11 @@ func init() {
 	genSecretsCmd.Flags().StringVarP(&genSecretsCmdFlags.kubernetesBootstrapToken, "kubernetes-bootstrap-token", "t", "", "use the provided bootstrap token as input")
 	genSecretsCmd.Flags().BoolVar(&genSecretsCmdFlags.withPQC, withPQCFlagName, false, withPQCFlagUsage)
 	genSecretsCmd.MarkFlagsMutuallyExclusive("from-controlplane-config", withPQCFlagName)
+
+	genSecretsCmdFlags.components.addFlags(genSecretsCmd.Flags(), "secrets")
+	// the secrets bundle generated from the controlplane config has exactly the secrets present in the config
+	genSecretsCmd.MarkFlagsMutuallyExclusive("from-controlplane-config", withKubernetesFlagName)
+	genSecretsCmd.MarkFlagsMutuallyExclusive("from-controlplane-config", withEtcdFlagName)
 
 	Cmd.AddCommand(genSecretsCmd)
 }

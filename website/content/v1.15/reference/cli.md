@@ -1841,13 +1841,17 @@ Generates a set of configuration files for Talos cluster
 
 ### Synopsis
 
-The cluster endpoint is the URL for the Kubernetes API. If you decide to use
+By default, the generated configuration runs Kubernetes and etcd, and the cluster
+endpoint is required: it is the URL for the Kubernetes API. If you decide to use
 a control plane node, common in a single node control plane setup, use port 6443 as
 this is the port that the API server binds to on every control plane node. For an HA
 setup, usually involving a load balancer, use the IP and port of the load balancer.
 
+With --with-kubernetes=false, the generated configuration runs Talos without Kubernetes
+and etcd, e.g. for containers or virtual machines only. The cluster endpoint is not used.
+
 ```
-talosctl gen config <cluster name> <cluster endpoint> [flags]
+talosctl gen config <cluster name> [<cluster endpoint>] [flags]
 ```
 
 ### Options
@@ -1869,7 +1873,9 @@ talosctl gen config <cluster name> <cluster endpoint> [flags]
       --version string                           the desired machine config version to generate (default "v1alpha1")
       --with-cluster-discovery[=true|false]      enable cluster discovery feature (default true)
       --with-docs[=true|false]                   renders all machine configs adding the documentation for each field (default true)
+      --with-etcd[=true|false]                   generate etcd configuration; follows --with-kubernetes unless set (default true)
       --with-examples[=true|false]               renders all machine configs with the commented examples (default true)
+      --with-kubernetes[=true|false]             generate Kubernetes configuration; disable to run Talos without Kubernetes (e.g. for containers or virtual machines only) (default true)
       --with-kubespan[=true|false]               enable KubeSpan feature
       --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --with-secrets string                      use a secrets file generated using 'gen secrets'
@@ -1902,6 +1908,8 @@ talosctl gen secrets [flags]
   -t, --kubernetes-bootstrap-token string   use the provided bootstrap token as input
   -o, --output-file string                  path of the output file, or "-" for stdout (default "secrets.yaml")
       --talos-version string                the desired Talos version to generate secrets bundle for (backwards compatibility, e.g. v0.8)
+      --with-etcd[=true|false]              generate etcd secrets; follows --with-kubernetes unless set (default true)
+      --with-kubernetes[=true|false]        generate Kubernetes secrets; disable to run Talos without Kubernetes (e.g. for containers or virtual machines only) (default true)
       --with-pqc[=true|false]               generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
 ```
 
@@ -3012,13 +3020,17 @@ Generates a set of configuration files for Talos cluster
 
 ### Synopsis
 
-The cluster endpoint is the URL for the Kubernetes API. If you decide to use
+By default, the generated configuration runs Kubernetes and etcd, and the cluster
+endpoint is required: it is the URL for the Kubernetes API. If you decide to use
 a control plane node, common in a single node control plane setup, use port 6443 as
 this is the port that the API server binds to on every control plane node. For an HA
 setup, usually involving a load balancer, use the IP and port of the load balancer.
 
+With --with-kubernetes=false, the generated configuration runs Talos without Kubernetes
+and etcd, e.g. for containers or virtual machines only. The cluster endpoint is not used.
+
 ```
-talosctl machineconfig gen <cluster name> <cluster endpoint> [flags]
+talosctl machineconfig gen <cluster name> [<cluster endpoint>] [flags]
 ```
 
 ### Options
@@ -3041,7 +3053,9 @@ talosctl machineconfig gen <cluster name> <cluster endpoint> [flags]
       --version string                           the desired machine config version to generate (default "v1alpha1")
       --with-cluster-discovery[=true|false]      enable cluster discovery feature (default true)
       --with-docs[=true|false]                   renders all machine configs adding the documentation for each field (default true)
+      --with-etcd[=true|false]                   generate etcd configuration; follows --with-kubernetes unless set (default true)
       --with-examples[=true|false]               renders all machine configs with the commented examples (default true)
+      --with-kubernetes[=true|false]             generate Kubernetes configuration; disable to run Talos without Kubernetes (e.g. for containers or virtual machines only) (default true)
       --with-kubespan[=true|false]               enable KubeSpan feature
       --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --with-secrets string                      use a secrets file generated using 'gen secrets'
