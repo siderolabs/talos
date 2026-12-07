@@ -92,6 +92,11 @@ spec:
         - mountPath: /lib/modules
           name: lib-modules
           readOnly: true
+        - mountPath: /var/run/nri
+          name: nri-plugin
+        - mountPath: /var/run/netns
+          mountPropagation: HostToContainer
+          name: netns
       hostNetwork: true
       initContainers:
       - args:
@@ -128,6 +133,12 @@ spec:
       - hostPath:
           path: /usr/lib/modules
         name: lib-modules
+      - hostPath:
+          path: /var/run/nri
+        name: nri-plugin
+      - hostPath:
+          path: /var/run/netns
+        name: netns
   updateStrategy: {}
 status:
   currentNumberScheduled: 0

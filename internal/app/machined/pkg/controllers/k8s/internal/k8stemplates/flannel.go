@@ -253,6 +253,15 @@ func FlannelDaemonSetTemplate(spec *k8s.BootstrapManifestsConfigSpec) (runtime.O
 		volumes = append(volumes, corev1.Volume{
 			Name:     "lib-modules",
 			HostPath: &corev1.HostPathVolumeSource{Path: "/usr/lib/modules"},
+		}, corev1.Volume{
+			// NRI lets kube-network-policies learn pod IPs from the runtime
+			// as soon as the pod sandbox is started, without waiting for the API server.
+			Name:     "nri-plugin",
+			HostPath: &corev1.HostPathVolumeSource{Path: "/var/run/nri"},
+		}, corev1.Volume{
+			// kube-network-policies ignores pods whose network namespace it can't see.
+			Name:     "netns",
+			HostPath: &corev1.HostPathVolumeSource{Path: "/var/run/netns"},
 		})
 	}
 
@@ -338,6 +347,15 @@ func FlannelDaemonSetTemplate(spec *k8s.BootstrapManifestsConfigSpec) (runtime.O
 					Name:      "lib-modules",
 					MountPath: "/lib/modules",
 					ReadOnly:  true,
+				},
+				{
+					Name:      "nri-plugin",
+					MountPath: "/var/run/nri",
+				},
+				{
+					Name:             "netns",
+					MountPath:        "/var/run/netns",
+					MountPropagation: new(corev1.MountPropagationHostToContainer),
 				},
 			},
 		})
