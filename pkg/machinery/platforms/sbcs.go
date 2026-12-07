@@ -319,5 +319,35 @@ func SBCs() []SBC {
 
 			MinVersion: semver.MustParse("1.13.0-alpha.1"),
 		},
+		{
+			Name: "soquartz-cm4",
+
+			OverlayName:  "soquartz-cm4",
+			OverlayImage: "siderolabs/sbc-rockchip",
+
+			Label: "Pine64 SOQuartz (CM4 carrier)",
+
+			MinVersion: semver.MustParse("1.15.0-rc.0"),
+		},
+		{
+			Name: "rockpi-e",
+
+			OverlayName:  "rockpi-e",
+			OverlayImage: "siderolabs/sbc-rockchip",
+
+			Label: "Radxa ROCK Pi E",
+
+			MinVersion: semver.MustParse("1.15.0-rc.0"),
+		},
+		{
+			Name: "outsight-alb2",
+
+			OverlayName:  "outsight-alb2",
+			OverlayImage: "siderolabs/sbc-freescale",
+
+			Label: "Outsight ALB2",
+
+			MinVersion: semver.MustParse("1.15.0-rc.0"),
+		},
 	}
 }
