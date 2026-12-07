@@ -648,34 +648,50 @@ func existsAndIsFile(p string) (err error) {
 // criContainerdTaskPath is the directory of the CRI containerd shims (runtime v2 tasks), which holds the container rootfs mounts.
 var criContainerdTaskPath = filepath.Join(filepath.Dir(constants.CRIContainerdAddress), "io.containerd.runtime.v2.task")
 
-// promotableMountpoints are the mountpoints of the promotable system-volume partitions (ETCD/CRI/KUBELET/LOG).
-//
-// They are COSI-managed and are unmounted by UnmountPromotableSystemPartitions after their consumers stop;
-// UnmountPodMounts skips the partition mountpoints themselves (their pod/overlay submounts are still unmounted)
-// so a still-busy mount, e.g. /var/log held by syslogd, doesn't abort the sequence.
-var promotableMountpoints = map[string]struct{}{
-	constants.EtcdDataPath:          {},
-	constants.CRIContainerdDataPath: {},
-	constants.KubeletDataPath:       {},
-	constants.LogMountPoint:         {},
-}
-
 // isPodMount reports whether the mountpoint should be unmounted by UnmountPodMounts.
-func isPodMount(mountpoint string) bool {
-	if _, isPromotable := promotableMountpoints[mountpoint]; isPromotable {
+//
+// The volumes mounted by the block controllers (managedMountpoints: the promotable system-volume partitions,
+// user volumes, etc.) are skipped: they are unmounted by their controller when their mount request (or the
+// EPHEMERAL one, which they are nested in) is torn down, and the controller retries a failed unmount, so a
+// volume which is still busy for a moment (e.g. /var/log held by syslogd) doesn't abort the sequence.
+// Pod mounts nested in them are still unmounted.
+func isPodMount(mountpoint string, managedMountpoints map[string]struct{}) bool {
+	if _, managed := managedMountpoints[mountpoint]; managed {
 		return false
 	}
 
 	return strings.HasPrefix(mountpoint, constants.EphemeralMountPoint+"/") || strings.HasPrefix(mountpoint, criContainerdTaskPath+"/")
 }
 
+// managedMountpoints returns the targets of the volumes mounted by the block controllers.
+func managedMountpoints(ctx context.Context, r runtime.Runtime) (map[string]struct{}, error) {
+	mountStatuses, err := safe.StateListAll[*blockres.MountStatus](ctx, r.State().V1Alpha2().Resources())
+	if err != nil {
+		return nil, fmt.Errorf("error listing mount statuses: %w", err)
+	}
+
+	mountpoints := make(map[string]struct{}, mountStatuses.Len())
+
+	for mountStatus := range mountStatuses.All() {
+		mountpoints[mountStatus.TypedSpec().Target] = struct{}{}
+	}
+
+	return mountpoints, nil
+}
+
 // UnmountPodMounts represents the UnmountPodMounts task.
 //
-// It unmounts everything mounted under /var, and the container rootfs mounts left in the CRI containerd
-// shims directory: these are normally unmounted by the container shims, but a shim killed by KillWorkloads
-// leaves them behind, and a rootfs overlay backed by /var/lib/containerd keeps the EPHEMERAL volume busy.
+// It unmounts everything mounted under /var (except for the volumes managed by the block controllers),
+// and the container rootfs mounts left in the CRI containerd shims directory: these are normally unmounted
+// by the container shims, but a shim killed by KillWorkloads leaves them behind, and a rootfs overlay backed
+// by /var/lib/containerd keeps the EPHEMERAL volume busy.
 func UnmountPodMounts(runtime.Sequence, any) (runtime.TaskExecutionFunc, string) {
 	return func(ctx context.Context, logger *log.Logger, r runtime.Runtime) (err error) {
+		managed, err := managedMountpoints(ctx, r)
+		if err != nil {
+			return err
+		}
+
 		var b []byte
 
 		if b, err = os.ReadFile("/proc/self/mounts"); err != nil {
@@ -694,7 +710,7 @@ func UnmountPodMounts(runtime.Sequence, any) (runtime.TaskExecutionFunc, string)
 				continue
 			}
 
-			if mountpoint := fields[1]; isPodMount(mountpoint) {
+			if mountpoint := fields[1]; isPodMount(mountpoint, managed) {
 				mountpoints = append(mountpoints, mountpoint)
 			}
 		}

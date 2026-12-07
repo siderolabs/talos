@@ -301,17 +301,28 @@ func TestKillWorkloadsPhaseOrdering(t *testing.T) {
 func TestIsPodMount(t *testing.T) {
 	t.Parallel()
 
+	// the volumes mounted by the block controllers
+	managed := map[string]struct{}{
+		"/var":                {},
+		"/var/lib/containerd": {},
+		"/var/log":            {},
+		"/var/mnt/data":       {},
+	}
+
 	for mountpoint, expected := range map[string]bool{
 		"/var":                     false,
 		"/var/lib/kubelet/pods/x":  true,
-		"/var/lib/containerd":      false, // promotable partition, unmounted later
+		"/var/lib/containerd":      false, // promotable partition, unmounted by its controller
 		"/var/lib/containerd/io.x": true,
 		"/var/log":                 false,
+		"/var/mnt/data":            false, // user volume, unmounted by its controller
+		"/var/mnt/data/pod-mount":  true,  // e.g. a mount propagated from a pod
+		"/var/mnt/unmanaged":       true,
 		"/run/containerd/io.containerd.runtime.v2.task/k8s.io/d8e14569/rootfs": true,
 		"/run/containerd/io.containerd.grpc.v1.cri/sandboxes/d8e14569/shm":     false,
 		"/run/containerd": false,
 		"/system/run/containerd/io.containerd.runtime.v2.task/system/apid/rootfs": false,
 	} {
-		assert.Equal(t, expected, isPodMount(mountpoint), mountpoint)
+		assert.Equal(t, expected, isPodMount(mountpoint, managed), mountpoint)
 	}
 }
