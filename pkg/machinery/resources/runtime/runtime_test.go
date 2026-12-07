@@ -52,6 +52,7 @@ func TestRegisterResource(t *testing.T) {
 		&runtime.SBOMItem{},
 		&runtime.SecurityState{},
 		&runtime.ServicePID{},
+		&runtime.TrustdServiceConfig{},
 		&runtime.UniqueMachineToken{},
 		&runtime.WatchdogTimerConfig{},
 		&runtime.WatchdogTimerStatus{},

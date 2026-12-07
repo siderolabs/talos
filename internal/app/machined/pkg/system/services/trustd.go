@@ -71,6 +71,7 @@ func (t *Trustd) PreFunc(ctx context.Context, r runtime.Runtime) error {
 			switch {
 			case access.ResourceNamespace == secrets.NamespaceName && access.ResourceType == secrets.TrustdType && access.ResourceID == secrets.TrustdID:
 			case access.ResourceNamespace == secrets.NamespaceName && access.ResourceType == secrets.OSRootType && access.ResourceID == secrets.OSRootID:
+			case access.ResourceNamespace == runtimeres.NamespaceName && access.ResourceType == runtimeres.TrustdServiceConfigType && access.ResourceID == runtimeres.TrustdServiceConfigID:
 			default:
 				return errors.New("access denied")
 			}
@@ -145,6 +146,8 @@ func (t *Trustd) Condition(r runtime.Runtime) conditions.Condition {
 	cond := []conditions.Condition{
 		timeresource.NewSyncCondition(r.State().V1Alpha2().Resources()),
 		network.NewReadyCondition(r.State().V1Alpha2().Resources(), network.AddressReady, network.HostnameReady),
+		// trustd listens only on the addresses from its service config, so don't start before it is published
+		runtimeres.NewTrustdServiceConfigCondition(r.State().V1Alpha2().Resources()),
 	}
 
 	if !r.State().Platform().Mode().InContainer() && r.Config().UnattendedInstallConfig() != nil {

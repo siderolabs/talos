@@ -265,6 +265,7 @@ func All() []meta.ResourceWithRD {
 		&runtime.SBOMItem{},
 		&runtime.SecurityState{},
 		&runtime.ServicePID{},
+		&runtime.TrustdServiceConfig{},
 		&runtime.UniqueMachineToken{},
 		&runtime.UnattendedInstallStatus{},
 		&runtime.Version{},

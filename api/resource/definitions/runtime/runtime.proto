@@ -293,6 +293,16 @@ message ServicePIDSpec {
   string mount_namespace = 2;
 }
 
+// TrustdServiceConfigSpec describes configuration for Talos trustd service.
+message TrustdServiceConfigSpec {
+  // ListenAddresses is the list of IP addresses (without a port) trustd listens on.
+  //
+  // trustd listens on the fixed trustd port on each of the addresses.
+  // The list is derived from the routed node addresses, so it never contains SideroLink addresses,
+  // which allows other services (e.g. Omni) to use the trustd port on the SideroLink addresses.
+  repeated common.NetIP listen_addresses = 1;
+}
+
 // UnattendedInstallStatusSpec describes the unattended install status.
 message UnattendedInstallStatusSpec {
   string image = 1;

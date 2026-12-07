@@ -186,3 +186,33 @@ func (condition *APIServiceConfigCondition) Wait(ctx context.Context) error {
 
 	return err
 }
+
+// TrustdServiceConfigCondition implements condition which waits for trustd service config to be ready.
+type TrustdServiceConfigCondition struct {
+	state state.State
+}
+
+// NewTrustdServiceConfigCondition builds a condition which waits for trustd service config to be ready.
+func NewTrustdServiceConfigCondition(state state.State) *TrustdServiceConfigCondition {
+	return &TrustdServiceConfigCondition{
+		state: state,
+	}
+}
+
+func (condition *TrustdServiceConfigCondition) String() string {
+	return "trustd service config to be ready"
+}
+
+// Wait implements condition interface.
+func (condition *TrustdServiceConfigCondition) Wait(ctx context.Context) error {
+	_, err := condition.state.WatchFor(
+		ctx,
+		resource.NewMetadata(NamespaceName, TrustdServiceConfigType, TrustdServiceConfigID, resource.VersionUndefined),
+		state.WithEventTypes(state.Created, state.Updated),
+		state.WithCondition(func(r resource.Resource) (bool, error) {
+			return !resource.IsTombstone(r), nil
+		}),
+	)
+
+	return err
+}

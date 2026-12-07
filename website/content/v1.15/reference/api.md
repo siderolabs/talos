@@ -698,6 +698,7 @@ description: Talos gRPC API reference.
     - [SBOMItemSpec](#talos.resource.definitions.runtime.SBOMItemSpec)
     - [SecurityStateSpec](#talos.resource.definitions.runtime.SecurityStateSpec)
     - [ServicePIDSpec](#talos.resource.definitions.runtime.ServicePIDSpec)
+    - [TrustdServiceConfigSpec](#talos.resource.definitions.runtime.TrustdServiceConfigSpec)
     - [UnattendedInstallStatusSpec](#talos.resource.definitions.runtime.UnattendedInstallStatusSpec)
     - [UniqueMachineTokenSpec](#talos.resource.definitions.runtime.UniqueMachineTokenSpec)
     - [UnmetCondition](#talos.resource.definitions.runtime.UnmetCondition)
@@ -12186,6 +12187,21 @@ ServicePIDSpec is the spec for the service PID.
 | ----- | ---- | ----- | ----------- |
 | pid | [int32](#int32) |  | PID is the host PID of the service. |
 | mount_namespace | [string](#string) |  | MountNamespace is the mount namespace of the service. |
+
+
+
+
+
+
+<a name="talos.resource.definitions.runtime.TrustdServiceConfigSpec"></a>
+
+### TrustdServiceConfigSpec
+TrustdServiceConfigSpec describes configuration for Talos trustd service.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| listen_addresses | [common.NetIP](#common.NetIP) | repeated | ListenAddresses is the list of IP addresses (without a port) trustd listens on.<br><br>trustd listens on the fixed trustd port on each of the addresses. The list is derived from the routed node addresses, so it never contains SideroLink addresses, which allows other services (e.g. Omni) to use the trustd port on the SideroLink addresses. |
 
 
 

@@ -10,6 +10,8 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/netip"
 	"os/signal"
 	"syscall"
 	"time"
@@ -27,9 +29,11 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/trustd/internal/provider"
 	"github.com/siderolabs/talos/internal/app/trustd/internal/reg"
+	"github.com/siderolabs/talos/internal/pkg/listenerset"
 	"github.com/siderolabs/talos/pkg/grpc/factory"
 	"github.com/siderolabs/talos/pkg/grpc/middleware/auth/basic"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 	"github.com/siderolabs/talos/pkg/startup"
 )
@@ -91,14 +95,6 @@ func trustdMain() error {
 
 	creds := basic.NewTokenCredentialsDynamic(tokenGetter(resources))
 
-	networkListener, err := factory.NewListener(
-		ctx,
-		factory.Port(constants.TrustdPort),
-	)
-	if err != nil {
-		return fmt.Errorf("error creating listener: %w", err)
-	}
-
 	networkServer := factory.NewServer(
 		&reg.Registrator{Resources: resources},
 		factory.WithDefaultLog(),
@@ -114,7 +110,7 @@ func trustdMain() error {
 	errGroup, ctx := errgroup.WithContext(ctx)
 
 	errGroup.Go(func() error {
-		return networkServer.Serve(networkListener)
+		return serveOnConfiguredAddresses(ctx, resources, networkServer)
 	})
 
 	errGroup.Go(func() error {
@@ -133,6 +129,68 @@ func trustdMain() error {
 	})
 
 	return errGroup.Wait()
+}
+
+// serveOnConfiguredAddresses serves on the addresses from the trustd service config, following its changes.
+func serveOnConfiguredAddresses(ctx context.Context, resources state.State, server *grpc.Server) error {
+	configWatchCh := make(chan safe.WrappedStateEvent[*runtime.TrustdServiceConfig])
+
+	if err := safe.StateWatch(ctx, resources, runtime.NewTrustdServiceConfig().Metadata(), configWatchCh); err != nil {
+		return fmt.Errorf("failed to set up watch for trustd service config: %w", err)
+	}
+
+	var listenConfig net.ListenConfig
+
+	listeners := listenerset.New(
+		ctx,
+		server,
+		func(ctx context.Context, address netip.Addr) (net.Listener, error) {
+			return listenConfig.Listen(ctx, "tcp", netip.AddrPortFrom(address, constants.TrustdPort).String())
+		},
+		log.Printf,
+	)
+	defer listeners.Close()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-listeners.Err():
+			return err
+		case event := <-configWatchCh:
+			if stop, err := handleConfigEvent(ctx, listeners, event); stop || err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// handleConfigEvent reconciles the listeners with the trustd service config event, and reports whether to stop serving.
+func handleConfigEvent(ctx context.Context, listeners *listenerset.Set, event safe.WrappedStateEvent[*runtime.TrustdServiceConfig]) (stop bool, err error) {
+	switch event.Type() {
+	case state.Created, state.Updated:
+		cfg, err := event.Resource()
+		if err != nil {
+			return true, fmt.Errorf("failed to get trustd service config from watch event: %w", err)
+		}
+
+		listeners.Reconcile(cfg.TypedSpec().ListenAddresses)
+	case state.Errored:
+		select {
+		case <-ctx.Done():
+			// the watch is canceled on shutdown, which is not an error
+			return true, nil
+		default:
+			// otherwise fail trustd, as it would stop listening while still running
+			return true, fmt.Errorf("trustd service config watch error: %w", event.Error())
+		}
+	case state.Destroyed:
+		// node addresses are gone: stop listening until the config is published again
+		listeners.Reconcile(nil)
+	case state.Bootstrapped, state.Noop:
+	}
+
+	return false, nil
 }
 
 func tokenGetter(state state.State) basic.TokenGetterFunc {

@@ -2201,6 +2201,56 @@ func (x *ServicePIDSpec) GetMountNamespace() string {
 	return ""
 }
 
+// TrustdServiceConfigSpec describes configuration for Talos trustd service.
+type TrustdServiceConfigSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ListenAddresses is the list of IP addresses (without a port) trustd listens on.
+	//
+	// trustd listens on the fixed trustd port on each of the addresses.
+	// The list is derived from the routed node addresses, so it never contains SideroLink addresses,
+	// which allows other services (e.g. Omni) to use the trustd port on the SideroLink addresses.
+	ListenAddresses []*common.NetIP `protobuf:"bytes,1,rep,name=listen_addresses,json=listenAddresses,proto3" json:"listen_addresses,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *TrustdServiceConfigSpec) Reset() {
+	*x = TrustdServiceConfigSpec{}
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrustdServiceConfigSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrustdServiceConfigSpec) ProtoMessage() {}
+
+func (x *TrustdServiceConfigSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrustdServiceConfigSpec.ProtoReflect.Descriptor instead.
+func (*TrustdServiceConfigSpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *TrustdServiceConfigSpec) GetListenAddresses() []*common.NetIP {
+	if x != nil {
+		return x.ListenAddresses
+	}
+	return nil
+}
+
 // UnattendedInstallStatusSpec describes the unattended install status.
 type UnattendedInstallStatusSpec struct {
 	state         protoimpl.MessageState              `protogen:"open.v1"`
@@ -2213,7 +2263,7 @@ type UnattendedInstallStatusSpec struct {
 
 func (x *UnattendedInstallStatusSpec) Reset() {
 	*x = UnattendedInstallStatusSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[35]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2225,7 +2275,7 @@ func (x *UnattendedInstallStatusSpec) String() string {
 func (*UnattendedInstallStatusSpec) ProtoMessage() {}
 
 func (x *UnattendedInstallStatusSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[35]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2238,7 +2288,7 @@ func (x *UnattendedInstallStatusSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnattendedInstallStatusSpec.ProtoReflect.Descriptor instead.
 func (*UnattendedInstallStatusSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{35}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UnattendedInstallStatusSpec) GetImage() string {
@@ -2272,7 +2322,7 @@ type UniqueMachineTokenSpec struct {
 
 func (x *UniqueMachineTokenSpec) Reset() {
 	*x = UniqueMachineTokenSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[36]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2284,7 +2334,7 @@ func (x *UniqueMachineTokenSpec) String() string {
 func (*UniqueMachineTokenSpec) ProtoMessage() {}
 
 func (x *UniqueMachineTokenSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[36]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2297,7 +2347,7 @@ func (x *UniqueMachineTokenSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UniqueMachineTokenSpec.ProtoReflect.Descriptor instead.
 func (*UniqueMachineTokenSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{36}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UniqueMachineTokenSpec) GetToken() string {
@@ -2318,7 +2368,7 @@ type UnmetCondition struct {
 
 func (x *UnmetCondition) Reset() {
 	*x = UnmetCondition{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[37]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2330,7 +2380,7 @@ func (x *UnmetCondition) String() string {
 func (*UnmetCondition) ProtoMessage() {}
 
 func (x *UnmetCondition) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[37]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2343,7 +2393,7 @@ func (x *UnmetCondition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnmetCondition.ProtoReflect.Descriptor instead.
 func (*UnmetCondition) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{37}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UnmetCondition) GetName() string {
@@ -2371,7 +2421,7 @@ type VersionSpec struct {
 
 func (x *VersionSpec) Reset() {
 	*x = VersionSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[38]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2383,7 +2433,7 @@ func (x *VersionSpec) String() string {
 func (*VersionSpec) ProtoMessage() {}
 
 func (x *VersionSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[38]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2396,7 +2446,7 @@ func (x *VersionSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VersionSpec.ProtoReflect.Descriptor instead.
 func (*VersionSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{38}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *VersionSpec) GetVersion() string {
@@ -2424,7 +2474,7 @@ type WatchdogTimerConfigSpec struct {
 
 func (x *WatchdogTimerConfigSpec) Reset() {
 	*x = WatchdogTimerConfigSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[39]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2436,7 +2486,7 @@ func (x *WatchdogTimerConfigSpec) String() string {
 func (*WatchdogTimerConfigSpec) ProtoMessage() {}
 
 func (x *WatchdogTimerConfigSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[39]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2449,7 +2499,7 @@ func (x *WatchdogTimerConfigSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchdogTimerConfigSpec.ProtoReflect.Descriptor instead.
 func (*WatchdogTimerConfigSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{39}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *WatchdogTimerConfigSpec) GetDevice() string {
@@ -2478,7 +2528,7 @@ type WatchdogTimerStatusSpec struct {
 
 func (x *WatchdogTimerStatusSpec) Reset() {
 	*x = WatchdogTimerStatusSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[40]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2490,7 +2540,7 @@ func (x *WatchdogTimerStatusSpec) String() string {
 func (*WatchdogTimerStatusSpec) ProtoMessage() {}
 
 func (x *WatchdogTimerStatusSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[40]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2503,7 +2553,7 @@ func (x *WatchdogTimerStatusSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchdogTimerStatusSpec.ProtoReflect.Descriptor instead.
 func (*WatchdogTimerStatusSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{40}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *WatchdogTimerStatusSpec) GetDevice() string {
@@ -2546,7 +2596,7 @@ type WorkloadMemorySpecSpec struct {
 
 func (x *WorkloadMemorySpecSpec) Reset() {
 	*x = WorkloadMemorySpecSpec{}
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[41]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2558,7 +2608,7 @@ func (x *WorkloadMemorySpecSpec) String() string {
 func (*WorkloadMemorySpecSpec) ProtoMessage() {}
 
 func (x *WorkloadMemorySpecSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[41]
+	mi := &file_resource_definitions_runtime_runtime_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2571,7 +2621,7 @@ func (x *WorkloadMemorySpecSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadMemorySpecSpec.ProtoReflect.Descriptor instead.
 func (*WorkloadMemorySpecSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{41}
+	return file_resource_definitions_runtime_runtime_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *WorkloadMemorySpecSpec) GetTalosContainersLimit() uint64 {
@@ -2767,7 +2817,9 @@ const file_resource_definitions_runtime_runtime_proto_rawDesc = "" +
 	" \x01(\bR\x11seLinuxCategories\"K\n" +
 	"\x0eServicePIDSpec\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\x05R\x03pid\x12'\n" +
-	"\x0fmount_namespace\x18\x02 \x01(\tR\x0emountNamespace\"\xa0\x01\n" +
+	"\x0fmount_namespace\x18\x02 \x01(\tR\x0emountNamespace\"S\n" +
+	"\x17TrustdServiceConfigSpec\x128\n" +
+	"\x10listen_addresses\x18\x01 \x03(\v2\r.common.NetIPR\x0flistenAddresses\"\xa0\x01\n" +
 	"\x1bUnattendedInstallStatusSpec\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x12U\n" +
 	"\x05phase\x18\x02 \x01(\x0e2?.talos.resource.definitions.enums.RuntimeUnattendedInstallPhaseR\x05phase\x12\x14\n" +
@@ -2806,7 +2858,7 @@ func file_resource_definitions_runtime_runtime_proto_rawDescGZIP() []byte {
 	return file_resource_definitions_runtime_runtime_proto_rawDescData
 }
 
-var file_resource_definitions_runtime_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_resource_definitions_runtime_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_resource_definitions_runtime_runtime_proto_goTypes = []any{
 	(*APIServiceConfigSpec)(nil),             // 0: talos.resource.definitions.runtime.APIServiceConfigSpec
 	(*BootIDSpec)(nil),                       // 1: talos.resource.definitions.runtime.BootIDSpec
@@ -2843,55 +2895,57 @@ var file_resource_definitions_runtime_runtime_proto_goTypes = []any{
 	(*SBOMItemSpec)(nil),                     // 32: talos.resource.definitions.runtime.SBOMItemSpec
 	(*SecurityStateSpec)(nil),                // 33: talos.resource.definitions.runtime.SecurityStateSpec
 	(*ServicePIDSpec)(nil),                   // 34: talos.resource.definitions.runtime.ServicePIDSpec
-	(*UnattendedInstallStatusSpec)(nil),      // 35: talos.resource.definitions.runtime.UnattendedInstallStatusSpec
-	(*UniqueMachineTokenSpec)(nil),           // 36: talos.resource.definitions.runtime.UniqueMachineTokenSpec
-	(*UnmetCondition)(nil),                   // 37: talos.resource.definitions.runtime.UnmetCondition
-	(*VersionSpec)(nil),                      // 38: talos.resource.definitions.runtime.VersionSpec
-	(*WatchdogTimerConfigSpec)(nil),          // 39: talos.resource.definitions.runtime.WatchdogTimerConfigSpec
-	(*WatchdogTimerStatusSpec)(nil),          // 40: talos.resource.definitions.runtime.WatchdogTimerStatusSpec
-	(*WorkloadMemorySpecSpec)(nil),           // 41: talos.resource.definitions.runtime.WorkloadMemorySpecSpec
-	nil,                                      // 42: talos.resource.definitions.runtime.CPUPartitionSpecSpec.RootsEntry
-	nil,                                      // 43: talos.resource.definitions.runtime.KmsgLogDestination.ExtraTagsEntry
-	nil,                                      // 44: talos.resource.definitions.runtime.PlatformMetadataSpec.TagsEntry
-	(enums.RuntimeKernelModuleType)(0),       // 45: talos.resource.definitions.enums.RuntimeKernelModuleType
-	(enums.RuntimeKernelModuleState)(0),      // 46: talos.resource.definitions.enums.RuntimeKernelModuleState
-	(*common.URL)(nil),                       // 47: common.URL
-	(enums.RuntimeMachineStage)(0),           // 48: talos.resource.definitions.enums.RuntimeMachineStage
-	(*common.NetIP)(nil),                     // 49: common.NetIP
-	(enums.RuntimeSELinuxState)(0),           // 50: talos.resource.definitions.enums.RuntimeSELinuxState
-	(enums.RuntimeFIPSState)(0),              // 51: talos.resource.definitions.enums.RuntimeFIPSState
-	(enums.RuntimeLockdownState)(0),          // 52: talos.resource.definitions.enums.RuntimeLockdownState
-	(enums.RuntimeUnattendedInstallPhase)(0), // 53: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
-	(*durationpb.Duration)(nil),              // 54: google.protobuf.Duration
+	(*TrustdServiceConfigSpec)(nil),          // 35: talos.resource.definitions.runtime.TrustdServiceConfigSpec
+	(*UnattendedInstallStatusSpec)(nil),      // 36: talos.resource.definitions.runtime.UnattendedInstallStatusSpec
+	(*UniqueMachineTokenSpec)(nil),           // 37: talos.resource.definitions.runtime.UniqueMachineTokenSpec
+	(*UnmetCondition)(nil),                   // 38: talos.resource.definitions.runtime.UnmetCondition
+	(*VersionSpec)(nil),                      // 39: talos.resource.definitions.runtime.VersionSpec
+	(*WatchdogTimerConfigSpec)(nil),          // 40: talos.resource.definitions.runtime.WatchdogTimerConfigSpec
+	(*WatchdogTimerStatusSpec)(nil),          // 41: talos.resource.definitions.runtime.WatchdogTimerStatusSpec
+	(*WorkloadMemorySpecSpec)(nil),           // 42: talos.resource.definitions.runtime.WorkloadMemorySpecSpec
+	nil,                                      // 43: talos.resource.definitions.runtime.CPUPartitionSpecSpec.RootsEntry
+	nil,                                      // 44: talos.resource.definitions.runtime.KmsgLogDestination.ExtraTagsEntry
+	nil,                                      // 45: talos.resource.definitions.runtime.PlatformMetadataSpec.TagsEntry
+	(enums.RuntimeKernelModuleType)(0),       // 46: talos.resource.definitions.enums.RuntimeKernelModuleType
+	(enums.RuntimeKernelModuleState)(0),      // 47: talos.resource.definitions.enums.RuntimeKernelModuleState
+	(*common.URL)(nil),                       // 48: common.URL
+	(enums.RuntimeMachineStage)(0),           // 49: talos.resource.definitions.enums.RuntimeMachineStage
+	(*common.NetIP)(nil),                     // 50: common.NetIP
+	(enums.RuntimeSELinuxState)(0),           // 51: talos.resource.definitions.enums.RuntimeSELinuxState
+	(enums.RuntimeFIPSState)(0),              // 52: talos.resource.definitions.enums.RuntimeFIPSState
+	(enums.RuntimeLockdownState)(0),          // 53: talos.resource.definitions.enums.RuntimeLockdownState
+	(enums.RuntimeUnattendedInstallPhase)(0), // 54: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
+	(*durationpb.Duration)(nil),              // 55: google.protobuf.Duration
 }
 var file_resource_definitions_runtime_runtime_proto_depIdxs = []int32{
-	42, // 0: talos.resource.definitions.runtime.CPUPartitionSpecSpec.roots:type_name -> talos.resource.definitions.runtime.CPUPartitionSpecSpec.RootsEntry
+	43, // 0: talos.resource.definitions.runtime.CPUPartitionSpecSpec.roots:type_name -> talos.resource.definitions.runtime.CPUPartitionSpecSpec.RootsEntry
 	5,  // 1: talos.resource.definitions.runtime.CPUPartitionSpecSpec.slices:type_name -> talos.resource.definitions.runtime.CPUPartitionSliceSpec
 	4,  // 2: talos.resource.definitions.runtime.CPUPartitionStatusSpec.virtual_machine_pools:type_name -> talos.resource.definitions.runtime.CPUPartitionPoolSpec
 	12, // 3: talos.resource.definitions.runtime.ExtensionServiceConfigSpec.files:type_name -> talos.resource.definitions.runtime.ExtensionServiceConfigFile
-	45, // 4: talos.resource.definitions.runtime.KernelModuleStatusSpec.type:type_name -> talos.resource.definitions.enums.RuntimeKernelModuleType
-	46, // 5: talos.resource.definitions.runtime.KernelModuleStatusSpec.state:type_name -> talos.resource.definitions.enums.RuntimeKernelModuleState
-	47, // 6: talos.resource.definitions.runtime.KmsgLogConfigSpec.destinations:type_name -> common.URL
+	46, // 4: talos.resource.definitions.runtime.KernelModuleStatusSpec.type:type_name -> talos.resource.definitions.enums.RuntimeKernelModuleType
+	47, // 5: talos.resource.definitions.runtime.KernelModuleStatusSpec.state:type_name -> talos.resource.definitions.enums.RuntimeKernelModuleState
+	48, // 6: talos.resource.definitions.runtime.KmsgLogConfigSpec.destinations:type_name -> common.URL
 	22, // 7: talos.resource.definitions.runtime.KmsgLogConfigSpec.tagged_destinations:type_name -> talos.resource.definitions.runtime.KmsgLogDestination
-	47, // 8: talos.resource.definitions.runtime.KmsgLogDestination.endpoint:type_name -> common.URL
-	43, // 9: talos.resource.definitions.runtime.KmsgLogDestination.extra_tags:type_name -> talos.resource.definitions.runtime.KmsgLogDestination.ExtraTagsEntry
-	48, // 10: talos.resource.definitions.runtime.MachineStatusSpec.stage:type_name -> talos.resource.definitions.enums.RuntimeMachineStage
+	48, // 8: talos.resource.definitions.runtime.KmsgLogDestination.endpoint:type_name -> common.URL
+	44, // 9: talos.resource.definitions.runtime.KmsgLogDestination.extra_tags:type_name -> talos.resource.definitions.runtime.KmsgLogDestination.ExtraTagsEntry
+	49, // 10: talos.resource.definitions.runtime.MachineStatusSpec.stage:type_name -> talos.resource.definitions.enums.RuntimeMachineStage
 	25, // 11: talos.resource.definitions.runtime.MachineStatusSpec.status:type_name -> talos.resource.definitions.runtime.MachineStatusStatus
-	37, // 12: talos.resource.definitions.runtime.MachineStatusStatus.unmet_conditions:type_name -> talos.resource.definitions.runtime.UnmetCondition
-	49, // 13: talos.resource.definitions.runtime.MaintenanceServiceConfigSpec.reachable_addresses:type_name -> common.NetIP
-	44, // 14: talos.resource.definitions.runtime.PlatformMetadataSpec.tags:type_name -> talos.resource.definitions.runtime.PlatformMetadataSpec.TagsEntry
-	50, // 15: talos.resource.definitions.runtime.SecurityStateSpec.se_linux_state:type_name -> talos.resource.definitions.enums.RuntimeSELinuxState
-	51, // 16: talos.resource.definitions.runtime.SecurityStateSpec.fips_state:type_name -> talos.resource.definitions.enums.RuntimeFIPSState
-	52, // 17: talos.resource.definitions.runtime.SecurityStateSpec.lockdown_state:type_name -> talos.resource.definitions.enums.RuntimeLockdownState
-	53, // 18: talos.resource.definitions.runtime.UnattendedInstallStatusSpec.phase:type_name -> talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
-	54, // 19: talos.resource.definitions.runtime.WatchdogTimerConfigSpec.timeout:type_name -> google.protobuf.Duration
-	54, // 20: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.timeout:type_name -> google.protobuf.Duration
-	54, // 21: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.feed_interval:type_name -> google.protobuf.Duration
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	38, // 12: talos.resource.definitions.runtime.MachineStatusStatus.unmet_conditions:type_name -> talos.resource.definitions.runtime.UnmetCondition
+	50, // 13: talos.resource.definitions.runtime.MaintenanceServiceConfigSpec.reachable_addresses:type_name -> common.NetIP
+	45, // 14: talos.resource.definitions.runtime.PlatformMetadataSpec.tags:type_name -> talos.resource.definitions.runtime.PlatformMetadataSpec.TagsEntry
+	51, // 15: talos.resource.definitions.runtime.SecurityStateSpec.se_linux_state:type_name -> talos.resource.definitions.enums.RuntimeSELinuxState
+	52, // 16: talos.resource.definitions.runtime.SecurityStateSpec.fips_state:type_name -> talos.resource.definitions.enums.RuntimeFIPSState
+	53, // 17: talos.resource.definitions.runtime.SecurityStateSpec.lockdown_state:type_name -> talos.resource.definitions.enums.RuntimeLockdownState
+	50, // 18: talos.resource.definitions.runtime.TrustdServiceConfigSpec.listen_addresses:type_name -> common.NetIP
+	54, // 19: talos.resource.definitions.runtime.UnattendedInstallStatusSpec.phase:type_name -> talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
+	55, // 20: talos.resource.definitions.runtime.WatchdogTimerConfigSpec.timeout:type_name -> google.protobuf.Duration
+	55, // 21: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.timeout:type_name -> google.protobuf.Duration
+	55, // 22: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.feed_interval:type_name -> google.protobuf.Duration
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_runtime_runtime_proto_init() }
@@ -2905,7 +2959,7 @@ func file_resource_definitions_runtime_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resource_definitions_runtime_runtime_proto_rawDesc), len(file_resource_definitions_runtime_runtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   45,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
