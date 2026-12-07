@@ -707,6 +707,41 @@ func (k8sSuite *K8sSuite) WaitForDaemonSetReady(ctx context.Context, timeout tim
 	})
 }
 
+// WaitForDeploymentRolledOut waits for the Deployment to finish rolling out, mirroring
+// `kubectl rollout status deployment`: unlike WaitForDeploymentAvailable, it doesn't report
+// success while the pods of the previous ReplicaSet are still serving.
+func (k8sSuite *K8sSuite) WaitForDeploymentRolledOut(ctx context.Context, timeout time.Duration, namespace, deplName string) error {
+	var logged string
+
+	return retry.Constant(timeout, retry.WithUnits(2*time.Second)).Retry(func() error {
+		deployment, err := k8sSuite.Clientset.AppsV1().Deployments(namespace).Get(ctx, deplName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+
+		s := deployment.Status
+
+		desired := int32(1)
+		if deployment.Spec.Replicas != nil {
+			desired = *deployment.Spec.Replicas
+		}
+
+		status := fmt.Sprintf("generation %d/%d, updated %d/%d, total %d, available %d/%d",
+			s.ObservedGeneration, deployment.Generation, s.UpdatedReplicas, desired, s.Replicas, s.AvailableReplicas, desired)
+		if logged != status {
+			k8sSuite.T().Logf("waiting for deployment %q: %s", deplName, status)
+			logged = status
+		}
+
+		if s.ObservedGeneration < deployment.Generation || s.UpdatedReplicas < desired ||
+			s.Replicas > s.UpdatedReplicas || s.AvailableReplicas < s.UpdatedReplicas {
+			return retry.ExpectedError(fmt.Errorf("deployment %q not rolled out: %d/%d updated, %d available", deplName, s.UpdatedReplicas, desired, s.AvailableReplicas))
+		}
+
+		return nil
+	})
+}
+
 // LogPodLogsByLabel logs the logs of the pod with the given namespace and label.
 func (k8sSuite *K8sSuite) LogPodLogsByLabel(ctx context.Context, namespace, label, value string) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)

@@ -216,42 +216,48 @@ func (suite *RotateCASuite) TestKubernetes() {
 
 	suite.AssertClusterHealthy(rotationCtx)
 
-	suite.rollKubeProxy(suite.newRotationContext())
+	suite.rollInClusterClients(suite.newRotationContext())
 }
 
-// rollKubeProxy restarts kube-proxy once the Kubernetes CA rotation is over.
+// rollInClusterClients restarts kube-proxy and CoreDNS once the Kubernetes CA rotation is over.
 //
-// kube-proxy talks to the API server with the in-cluster kubeconfig which trusts the service account
-// CA bundle, and client-go only re-reads that CA from disk every 5 minutes, so a kube-proxy which
+// Both talk to the API server with the in-cluster kubeconfig which trusts the service account
+// CA bundle, and client-go only re-reads that CA from disk every 5 minutes, so a pod which
 // happened to pick up the intermediate CA keeps failing to watch Services and EndpointSlices long
-// after the rotation is done: it silently stops programming rules for Services created in the
-// meantime.
-func (suite *RotateCASuite) rollKubeProxy(ctx context.Context) {
-	const (
-		namespace     = "kube-system"
-		daemonSetName = "kube-proxy"
-		labelSelector = "k8s-app=kube-proxy"
-	)
+// after the rotation is done: kube-proxy silently stops programming rules, and CoreDNS keeps answering
+// NXDOMAIN for Services created in the meantime.
+func (suite *RotateCASuite) rollInClusterClients(ctx context.Context) {
+	const namespace = "kube-system"
+
+	restartPatch := fmt.Appendf(nil, `{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":%q}}}}}`, time.Now().Format(time.RFC3339Nano))
 
 	daemonSets := suite.Clientset.AppsV1().DaemonSets(namespace)
 
-	_, err := daemonSets.Get(ctx, daemonSetName, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		suite.T().Logf("skipping kube-proxy restart: daemonset %s/%s is not found", namespace, daemonSetName)
+	_, err := daemonSets.Patch(ctx, "kube-proxy", types.StrategicMergePatchType, restartPatch, metav1.PatchOptions{})
 
-		return
+	if apierrors.IsNotFound(err) {
+		suite.T().Logf("skipping kube-proxy restart: daemonset %s/kube-proxy is not found", namespace)
+	} else {
+		suite.Require().NoError(err)
+
+		suite.T().Logf("restarting kube-proxy")
+
+		suite.Require().NoError(suite.WaitForDaemonSetReady(ctx, 3*time.Minute, namespace, "k8s-app=kube-proxy"))
 	}
 
-	suite.Require().NoError(err)
+	deployments := suite.Clientset.AppsV1().Deployments(namespace)
 
-	suite.T().Logf("restarting kube-proxy")
+	_, err = deployments.Patch(ctx, "coredns", types.StrategicMergePatchType, restartPatch, metav1.PatchOptions{})
 
-	patch := fmt.Appendf(nil, `{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":%q}}}}}`, time.Now().Format(time.RFC3339Nano))
+	if apierrors.IsNotFound(err) {
+		suite.T().Logf("skipping CoreDNS restart: deployment %s/coredns is not found", namespace)
+	} else {
+		suite.Require().NoError(err)
 
-	_, err = daemonSets.Patch(ctx, daemonSetName, types.StrategicMergePatchType, patch, metav1.PatchOptions{})
-	suite.Require().NoError(err)
+		suite.T().Logf("restarting CoreDNS")
 
-	suite.Require().NoError(suite.WaitForDaemonSetReady(ctx, 3*time.Minute, namespace, labelSelector))
+		suite.Require().NoError(suite.WaitForDeploymentRolledOut(ctx, 3*time.Minute, namespace, "coredns"))
+	}
 }
 
 func (suite *RotateCASuite) restartAPIServices(ctx context.Context, c *client.Client) {
