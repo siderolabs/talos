@@ -11,13 +11,13 @@ import (
 	"io"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/crane"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/siderolabs/talos/pkg/images"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
@@ -27,40 +27,37 @@ type imageHandler func(ctx context.Context, img v1.Image) error
 const FetchTimeout = 20 * time.Minute
 
 type fetchManager struct {
-	imageRegistry name.Registry
-	puller        *remote.Puller
+	puller *remote.Puller
 }
 
 func newManager() (*fetchManager, error) {
-	imageRegistry, err := name.NewRegistry(images.Registry)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create image registry: %w", err)
-	}
-
 	puller, err := remote.NewPuller(
 		remote.WithPlatform(v1.Platform{
 			Architecture: constants.ArchAmd64,
 			OS:           "linux",
 		}),
+		remote.WithAuthFromKeychain(authn.DefaultKeychain),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create puller: %w", err)
 	}
 
 	return &fetchManager{
-		imageRegistry: imageRegistry,
-		puller:        puller,
+		puller: puller,
 	}, nil
 }
 
-func (m *fetchManager) fetchImageByTag(ctx context.Context, imageName, tag string, imageHandler imageHandler) error {
+func (m *fetchManager) fetchImageByTag(ctx context.Context, repository, tag string, imageHandler imageHandler) error {
 	// set a timeout for fetching, but don't bind it to any context, as we want fetch operation to finish
 	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
 	defer cancel()
 
 	// light check first - if the image exists, and resolve the digest
 	// it's important to do further checks by digest exactly
-	repoRef := m.imageRegistry.Repo(imageName).Tag(tag)
+	repoRef, err := name.NewTag(repository + ":" + tag)
+	if err != nil {
+		return fmt.Errorf("failed to parse image reference: %w", err)
+	}
 
 	descriptor, err := m.puller.Head(ctx, repoRef)
 	if err != nil {
