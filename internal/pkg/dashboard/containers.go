@@ -173,6 +173,11 @@ func (widget *ContainersGrid) initYAML() {
 	widget.yamlView.SetDynamicColors(true)
 }
 
+// setLogsFrozen implements the logFreezer interface.
+func (widget *ContainersGrid) setLogsFrozen(frozen bool) {
+	widget.logViewer.SetFrozen(frozen)
+}
+
 // onScreenSelect implements the screenSelectListener interface.
 func (widget *ContainersGrid) onScreenSelect(active bool) {
 	widget.active = active

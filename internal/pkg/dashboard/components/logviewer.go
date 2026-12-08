@@ -29,6 +29,7 @@ type LogViewer struct {
 	filterText   string
 
 	follow bool
+	frozen bool
 }
 
 // logEntry holds a single raw log line, kept so the view can be re-filtered.
@@ -142,6 +143,19 @@ func (widget *LogViewer) SetFollow(follow bool) {
 	widget.logs.ScrollTo(widget.logs.GetScrollOffset())
 }
 
+// SetFrozen stops the view from changing while frozen; lines are still buffered and shown on unfreeze.
+func (widget *LogViewer) SetFrozen(frozen bool) {
+	if widget.frozen == frozen {
+		return
+	}
+
+	widget.frozen = frozen
+
+	if !frozen {
+		widget.renderLogs()
+	}
+}
+
 // ScrollToBeginning jumps to the oldest line, which stops following: a view that tracks the end
 // would jump straight back down on the next line.
 func (widget *LogViewer) ScrollToBeginning() {
@@ -206,13 +220,18 @@ func (widget *LogViewer) WriteLog(logLine, logError string) {
 	}
 
 	// drop the noData placeholder before the first line is appended
-	if len(widget.entries) == 0 {
+	if len(widget.entries) == 0 && !widget.frozen {
 		widget.logs.Clear()
 	}
 
 	widget.entries = append(widget.entries, entry)
 	if len(widget.entries) > maxLogLines {
 		widget.entries = widget.entries[len(widget.entries)-maxLogLines:]
+	}
+
+	// any write makes the TextView move its rows, which breaks terminal text selection
+	if widget.frozen {
+		return
 	}
 
 	if formatted, ok := formatLogEntry(entry, widget.filterText); ok {

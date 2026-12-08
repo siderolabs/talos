@@ -145,6 +145,11 @@ func (widget *VMsGrid) initYAML() {
 	widget.yamlView.SetDynamicColors(true)
 }
 
+// setLogsFrozen implements the logFreezer interface.
+func (widget *VMsGrid) setLogsFrozen(frozen bool) {
+	widget.logViewer.SetFrozen(frozen)
+}
+
 // onScreenSelect implements the screenSelectListener interface.
 func (widget *VMsGrid) onScreenSelect(active bool) {
 	widget.active = active

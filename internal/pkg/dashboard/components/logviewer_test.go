@@ -357,3 +357,24 @@ func TestLogViewerContainsFocus(t *testing.T) {
 	widget.activateSearch()
 	assert.True(t, widget.ContainsFocus())
 }
+
+func TestSetFrozenBuffersLines(t *testing.T) {
+	app := tview.NewApplication()
+	defer app.Stop()
+
+	viewer := NewLogViewer(app)
+	viewer.WriteLog("first", "")
+
+	viewer.SetFrozen(true)
+
+	before := viewer.logs.GetText(true)
+
+	viewer.WriteLog("second", "")
+	viewer.WriteLog("", "third")
+
+	assert.Equal(t, before, viewer.logs.GetText(true))
+
+	viewer.SetFrozen(false)
+
+	assert.Equal(t, "first\nsecond\nthird\n", viewer.logs.GetText(true))
+}

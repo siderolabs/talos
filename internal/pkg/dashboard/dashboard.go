@@ -122,6 +122,11 @@ type screenSelectListener interface {
 	onScreenSelect(active bool)
 }
 
+// logFreezer is a screen whose log panes can be frozen while the dashboard is paused.
+type logFreezer interface {
+	setLogsFrozen(frozen bool)
+}
+
 // Dashboard implements the summary dashboard.
 type Dashboard struct {
 	cli      *client.Client
@@ -355,6 +360,12 @@ func (d *Dashboard) initShortcuts() {
 				d.paused = !d.paused
 				d.indicators.SetPaused(d.paused)
 				d.topBar.ResizeItem(d.indicators, d.indicators.Width(), 0)
+
+				for _, config := range d.screenConfigs {
+					if freezer, ok := config.primitive.(logFreezer); ok {
+						freezer.setLogsFrozen(d.paused)
+					}
+				}
 			},
 		},
 		components.Shortcut{

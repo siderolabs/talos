@@ -25,6 +25,7 @@ type SummaryGrid struct {
 	active     bool
 	node       string
 	logViewers map[string]*components.LogViewer
+	logsFrozen bool
 
 	talosInfo         *components.TalosInfo
 	kubernetesInfo    *components.KubernetesInfo
@@ -203,11 +204,21 @@ func (widget *SummaryGrid) logViewer(node string) *components.LogViewer {
 	logViewer, ok := widget.logViewers[node]
 	if !ok {
 		logViewer = components.NewLogViewer(widget.app)
+		logViewer.SetFrozen(widget.logsFrozen)
 
 		widget.logViewers[node] = logViewer
 	}
 
 	return logViewer
+}
+
+// setLogsFrozen implements the logFreezer interface.
+func (widget *SummaryGrid) setLogsFrozen(frozen bool) {
+	widget.logsFrozen = frozen
+
+	for _, logViewer := range widget.logViewers {
+		logViewer.SetFrozen(frozen)
+	}
 }
 
 // keyBindings implements keyBindingsProvider.
