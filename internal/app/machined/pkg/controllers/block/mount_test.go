@@ -428,8 +428,11 @@ func (suite *MountSuite) TestTmpfsRequiresSize() {
 				asrt.True(volumeStatus.Metadata().Finalizers().Has("block.MountController"))
 			})
 
+			// capture the state: the condition might still run after the test returns, racing with the next test's setup
+			ctx, st := suite.Ctx(), suite.State()
+
 			suite.Assert().Never(func() bool {
-				_, err := suite.State().Get(suite.Ctx(), block.NewMountStatus(block.NamespaceName, test.id).Metadata())
+				_, err := st.Get(ctx, block.NewMountStatus(block.NamespaceName, test.id).Metadata())
 
 				return err == nil
 			}, time.Second, 50*time.Millisecond)
@@ -674,15 +677,18 @@ func (suite *MountSuite) TestTmpfsParametersNotReconfigured() {
 		return nil
 	})
 
+	// capture the state: the condition might still run after the test returns, racing with the next test's setup
+	ctx, st := suite.Ctx(), suite.State()
+
 	// neither resized, nor remounted
 	suite.Assert().Never(func() bool {
-		var st unix.Statfs_t
+		var statfs unix.Statfs_t
 
-		if err := unix.Statfs(targetPath, &st); err != nil || int64(st.Blocks)*st.Bsize != 1<<20 {
+		if err := unix.Statfs(targetPath, &statfs); err != nil || int64(statfs.Blocks)*statfs.Bsize != 1<<20 {
 			return true
 		}
 
-		current, err := suite.State().Get(suite.Ctx(), mountStatus.Metadata())
+		current, err := st.Get(ctx, mountStatus.Metadata())
 
 		return err != nil || !current.Metadata().Created().Equal(mountStatus.Metadata().Created())
 	}, time.Second, 50*time.Millisecond)

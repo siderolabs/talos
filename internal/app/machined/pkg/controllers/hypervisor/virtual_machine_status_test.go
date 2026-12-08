@@ -800,8 +800,11 @@ func (s *VirtualMachineStatusSuite) stateSince(name, powerState string, stage hy
 // assertStateSinceHolds checks that the named status keeps the time it entered its state across
 // reconciles which do not change its power state or stage.
 func (s *VirtualMachineStatusSuite) assertStateSinceHolds(name string, since time.Time) {
+	// capture the state: the condition might still run after the test returns, racing with the next test's setup
+	ctx, st := s.Ctx(), s.State()
+
 	s.Require().Never(func() bool {
-		status, err := safe.StateGetByID[*hypervisor.VirtualMachineStatus](s.Ctx(), s.State(), name)
+		status, err := safe.StateGetByID[*hypervisor.VirtualMachineStatus](ctx, st, name)
 
 		return err != nil || !status.TypedSpec().StateSince.Equal(since)
 	}, 200*time.Millisecond, 10*time.Millisecond)

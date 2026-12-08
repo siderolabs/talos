@@ -1083,7 +1083,10 @@ func (suite *RuntimeSuite) TestStopsDependentsFirstOnBarrierTeardown() {
 	suite.assertStopping(frontend)
 	suite.assertStopping(other)
 
-	suite.Never(func() bool { return suite.runner.isStopping(backend) }, time.Second, 50*time.Millisecond)
+	// capture the runner: the condition might still run after the test returns, racing with the next test's setup
+	runner := suite.runner
+
+	suite.Never(func() bool { return runner.isStopping(backend) }, time.Second, 50*time.Millisecond)
 
 	release()
 

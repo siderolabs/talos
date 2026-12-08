@@ -255,8 +255,11 @@ func (suite *VolumeManagerSuite) TestReadyTmpfsVolumeFreezesMountSpec() {
 	}
 	suite.Update(volumeConfig)
 
+	// capture the state: the condition might still run after the test returns, racing with the next test's setup
+	st := suite.State()
+
 	suite.Assert().Never(func() bool {
-		status, err := safe.StateGetByID[*block.VolumeStatus](ctx, suite.State(), "tmpfs")
+		status, err := safe.StateGetByID[*block.VolumeStatus](ctx, st, "tmpfs")
 
 		return err != nil ||
 			status.TypedSpec().Phase != block.VolumePhaseReady ||
