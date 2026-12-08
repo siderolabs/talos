@@ -6,11 +6,15 @@
 package components
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestFormatLogEntry covers the two responsibilities of formatLogEntry: deciding
@@ -377,4 +381,224 @@ func TestSetFrozenBuffersLines(t *testing.T) {
 	viewer.SetFrozen(false)
 
 	assert.Equal(t, "first\nsecond\nthird\n", viewer.logs.GetText(true))
+}
+
+// drawnViewer returns a log viewer laid out on a simulation screen of 40x12 cells: the label line
+// and 11 rows of logs, 38 columns wide.
+func drawnViewer(t *testing.T) (*LogViewer, tcell.SimulationScreen) {
+	t.Helper()
+
+	screen := tcell.NewSimulationScreen("")
+	require.NoError(t, screen.Init())
+	t.Cleanup(screen.Fini)
+
+	screen.SetSize(40, 12)
+
+	viewer := NewLogViewer(tview.NewApplication())
+	viewer.SetRect(0, 0, 40, 12)
+	viewer.Draw(screen)
+
+	return viewer, screen
+}
+
+// visibleLogs returns the text of the log rows on the screen.
+func visibleLogs(viewer *LogViewer, screen tcell.SimulationScreen) []string {
+	viewer.Draw(screen)
+
+	x, y, width, height := viewer.logs.GetInnerRect()
+	rows := make([]string, 0, height)
+
+	for row := y; row < y+height; row++ {
+		var sb strings.Builder
+
+		for col := x; col < x+width; col++ {
+			str, _, _ := screen.Get(col, row)
+			sb.WriteString(str)
+		}
+
+		rows = append(rows, strings.TrimSpace(sb.String()))
+	}
+
+	return rows
+}
+
+func pressKey(viewer *LogViewer, key tcell.Key, r rune) {
+	viewer.logs.InputHandler()(tcell.NewEventKey(key, r, tcell.ModNone), func(tview.Primitive) {})
+}
+
+func scrollWheel(viewer *LogViewer, action tview.MouseAction) {
+	x, y, _, _ := viewer.logs.GetInnerRect()
+
+	viewer.logs.MouseHandler()(action, tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone), func(tview.Primitive) {})
+}
+
+func TestLogViewerKeepsViewOverMaxLines(t *testing.T) {
+	viewer, screen := drawnViewer(t)
+
+	// each entry wraps into two rows, so the TextView purges by wrapped lines
+	line := func(i int) string { return fmt.Sprintf("line %04d %s", i, strings.Repeat("x", 30)) }
+
+	for i := range maxLogLines/2 - 20 {
+		viewer.WriteLog(line(i), "")
+	}
+
+	visibleLogs(viewer, screen)
+	viewer.SetFollow(false)
+	pressKey(viewer, tcell.KeyUp, 0)
+
+	before := visibleLogs(viewer, screen)
+	require.Contains(t, strings.Join(before, "\n"), "line ")
+
+	// the buffer holds 500 entries: the visible ones are purged after about 490 more
+	for i := maxLogLines/2 - 20; i < maxLogLines-50; i++ {
+		viewer.WriteLog(line(i), "")
+
+		require.Equal(t, before, visibleLogs(viewer, screen), "after line %d", i)
+	}
+
+	assert.False(t, viewer.Follow())
+
+	// once the visible lines are purged, the view stays at the top
+	for i := maxLogLines - 50; i < maxLogLines; i++ {
+		viewer.WriteLog(line(i), "")
+		visibleLogs(viewer, screen)
+	}
+
+	row, _ := viewer.logs.GetScrollOffset()
+	assert.Equal(t, 0, row)
+	assert.False(t, viewer.Follow())
+}
+
+func TestLogViewerEndKeepsFollowOff(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		end  func(*LogViewer)
+	}{
+		{name: "End", end: func(viewer *LogViewer) { pressKey(viewer, tcell.KeyEnd, 0) }},
+		{name: "G", end: func(viewer *LogViewer) { pressKey(viewer, tcell.KeyRune, 'G') }},
+		{name: "ScrollToEnd", end: (*LogViewer).ScrollToEnd},
+		{
+			name: "wheel",
+			end: func(viewer *LogViewer) {
+				for range 100 {
+					scrollWheel(viewer, tview.MouseScrollDown)
+				}
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			viewer, screen := drawnViewer(t)
+
+			for i := range 50 {
+				viewer.WriteLog(fmt.Sprintf("line %d", i), "")
+			}
+
+			viewer.ScrollToBeginning()
+			assert.Equal(t, "line 0", visibleLogs(viewer, screen)[0])
+
+			test.end(viewer)
+
+			// the last row is the empty line after the trailing newline
+			rows := visibleLogs(viewer, screen)
+			assert.Equal(t, []string{"line 49", ""}, rows[len(rows)-2:])
+			assert.False(t, viewer.Follow())
+
+			viewer.WriteLog("line 50", "")
+
+			assert.Equal(t, append(rows[:len(rows)-1], "line 50"), visibleLogs(viewer, screen))
+			assert.False(t, viewer.Follow())
+		})
+	}
+}
+
+func TestLogViewerScrollUpStopsFollowing(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		up   func(*LogViewer)
+	}{
+		{name: "Up", up: func(viewer *LogViewer) { pressKey(viewer, tcell.KeyUp, 0) }},
+		{name: "k", up: func(viewer *LogViewer) { pressKey(viewer, tcell.KeyRune, 'k') }},
+		{name: "wheel", up: func(viewer *LogViewer) { scrollWheel(viewer, tview.MouseScrollUp) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			viewer, screen := drawnViewer(t)
+
+			// beyond maxLogLines, where a followed view's offset is reset by the purge
+			for i := range maxLogLines + 50 {
+				viewer.WriteLog(fmt.Sprintf("line %d", i), "")
+			}
+
+			rows := visibleLogs(viewer, screen)
+			require.True(t, viewer.Follow())
+
+			test.up(viewer)
+
+			assert.False(t, viewer.Follow())
+
+			scrolled := visibleLogs(viewer, screen)
+			assert.Equal(t, rows[:len(rows)-1], scrolled[1:])
+
+			viewer.WriteLog("new line", "")
+
+			assert.Equal(t, scrolled, visibleLogs(viewer, screen))
+		})
+	}
+}
+
+func TestLogViewerScrollDownWhileFollowing(t *testing.T) {
+	viewer, screen := drawnViewer(t)
+
+	for i := range 50 {
+		viewer.WriteLog(fmt.Sprintf("line %d", i), "")
+	}
+
+	visibleLogs(viewer, screen)
+
+	pressKey(viewer, tcell.KeyCtrlD, 0)
+	pressKey(viewer, tcell.KeyEnd, 0)
+	scrollWheel(viewer, tview.MouseScrollDown)
+
+	assert.True(t, viewer.Follow())
+
+	viewer.WriteLog("line 50", "")
+
+	rows := visibleLogs(viewer, screen)
+	assert.Equal(t, "line 50", rows[len(rows)-2])
+}
+
+// wrappingLine returns a 40 column log line, two rows in a 40 column viewer.
+func wrappingLine(i int) string {
+	return fmt.Sprintf("line %04d %s", i, strings.Repeat("x", 30))
+}
+
+func TestLogViewerUnfreezeKeepsView(t *testing.T) {
+	viewer, screen := drawnViewer(t)
+
+	// more rows than the TextView keeps, so it has purged entries still buffered
+	for i := range 600 {
+		viewer.WriteLog(wrappingLine(i), "")
+	}
+
+	visibleLogs(viewer, screen)
+	viewer.SetFollow(false)
+
+	for range 5 {
+		pressKey(viewer, tcell.KeyUp, 0)
+	}
+
+	before := visibleLogs(viewer, screen)
+	require.Contains(t, strings.Join(before, "\n"), "line 05")
+
+	viewer.SetFrozen(true)
+
+	for i := 600; i < 610; i++ {
+		viewer.WriteLog(wrappingLine(i), "")
+	}
+
+	assert.Equal(t, before, visibleLogs(viewer, screen))
+
+	viewer.SetFrozen(false)
+
+	assert.Equal(t, before, visibleLogs(viewer, screen))
+	assert.Contains(t, viewer.logs.GetText(true), wrappingLine(609))
 }

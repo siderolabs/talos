@@ -15,11 +15,14 @@ const (
 	helpHintWidth = 9
 
 	// pausedIndicator renders as [PAUSED]: the [[ is an escaped [.
-	pausedIndicator      = "[[yellow]PAUSED[-]]"
-	pausedIndicatorWidth = 8
+	pausedIndicator = "[[yellow]PAUSED[-]]"
+
+	followOnIndicator  = "[follow: on]"
+	followOffIndicator = "[[yellow]follow: off[-]]"
 )
 
-// Indicators is the right end of the top bar, showing the PAUSED state and the help hint.
+// Indicators is the right end of the top bar, showing the PAUSED state, the log follow state and
+// the help hint.
 // It has a fixed width apart from the Header, so a narrow terminal cuts the header text instead.
 type Indicators struct {
 	tview.TextView
@@ -28,6 +31,9 @@ type Indicators struct {
 	HelpClick func()
 
 	paused bool
+
+	// followText is the follow indicator, empty when hidden.
+	followText string
 }
 
 // NewIndicators initializes Indicators.
@@ -66,20 +72,42 @@ func (widget *Indicators) SetPaused(paused bool) {
 	widget.render()
 }
 
+// SetFollow refreshes the indicators with the new log follow state, shown only if visible.
+// It reports whether anything changed.
+func (widget *Indicators) SetFollow(follow, visible bool) bool {
+	var text string
+
+	switch {
+	case !visible:
+	case follow:
+		text = followOnIndicator
+	default:
+		text = followOffIndicator
+	}
+
+	if widget.followText == text {
+		return false
+	}
+
+	widget.followText = text
+
+	widget.render()
+
+	return true
+}
+
 // Width returns the number of columns the indicators need, including a leading space separating
 // them from the header text.
 func (widget *Indicators) Width() int {
-	width := 1 + helpHintWidth
-
-	if widget.paused {
-		width += pausedIndicatorWidth + 1
-	}
-
-	return width
+	return tview.TaggedStringWidth(widget.GetText(false)) + 1
 }
 
 func (widget *Indicators) render() {
 	text := helpHint
+
+	if widget.followText != "" {
+		text = widget.followText + " " + text
+	}
 
 	if widget.paused {
 		text = pausedIndicator + " " + text

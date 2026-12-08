@@ -127,6 +127,11 @@ type logFreezer interface {
 	setLogsFrozen(frozen bool)
 }
 
+// logFollower is a screen which can show a log pane that follows new lines or not.
+type logFollower interface {
+	logFollowState() (follow, visible bool)
+}
+
 // Dashboard implements the summary dashboard.
 type Dashboard struct {
 	cli      *client.Client
@@ -251,6 +256,14 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 	})
 
 	dashboard.mainGrid.AddItem(dashboard.footer, 2, 0, 1, 1, 0, 0, false)
+
+	// The follow state changes in many places (keys, clicks, node and screen switches) and the
+	// app's captures run before the screens handle the event, so check it before each draw.
+	dashboard.app.SetBeforeDrawFunc(func(tcell.Screen) bool {
+		dashboard.refreshFollowIndicator()
+
+		return false
+	})
 
 	dashboard.apiDataListeners = []APIDataListener{
 		header,
@@ -640,6 +653,21 @@ func (d *Dashboard) selectScreen(screen Screen) {
 	}
 
 	d.footer.SelectScreen(string(screen))
+}
+
+// refreshFollowIndicator shows the follow state of the selected screen's log pane, if visible.
+func (d *Dashboard) refreshFollowIndicator() {
+	var follow, visible bool
+
+	if d.selectedScreenConfig != nil {
+		if follower, ok := d.selectedScreenConfig.primitive.(logFollower); ok {
+			follow, visible = follower.logFollowState()
+		}
+	}
+
+	if d.indicators.SetFollow(follow, visible) {
+		d.topBar.ResizeItem(d.indicators, d.indicators.Width(), 0)
+	}
 }
 
 // getSortedNodeAliases returns the unique node aliases sorted by their IP address.

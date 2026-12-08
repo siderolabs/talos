@@ -178,6 +178,11 @@ func (widget *ContainersGrid) setLogsFrozen(frozen bool) {
 	widget.logViewer.SetFrozen(frozen)
 }
 
+// logFollowState implements the logFollower interface.
+func (widget *ContainersGrid) logFollowState() (follow, visible bool) {
+	return widget.logViewer.Follow(), widget.level == 1
+}
+
 // onScreenSelect implements the screenSelectListener interface.
 func (widget *ContainersGrid) onScreenSelect(active bool) {
 	widget.active = active
@@ -358,15 +363,7 @@ func (widget *ContainersGrid) initShortcuts() {
 			When:        atLevel(1),
 			Run:         widget.toggleDetailFocus,
 		},
-		{
-			Keys:        []components.Key{components.RuneKey(' ')},
-			Description: "pause or resume log following",
-			When:        atLevel(1),
-			Run: func() {
-				widget.logViewer.SetFollow(!widget.logViewer.Follow())
-				widget.renderLogLabel()
-			},
-		},
+		components.FollowShortcut(func() *components.LogViewer { return widget.logViewer }, atLevel(1), widget.renderLogLabel),
 		{
 			Keys:        []components.Key{components.RuneKey('y')},
 			Description: "view the container's resources as YAML",

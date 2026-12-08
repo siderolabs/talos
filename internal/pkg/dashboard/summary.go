@@ -5,6 +5,7 @@
 package dashboard
 
 import (
+	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
 	"github.com/siderolabs/talos/internal/pkg/dashboard/apidata"
@@ -34,6 +35,8 @@ type SummaryGrid struct {
 
 	diagnostics        *components.Diagnostics
 	diagnosticsVisible bool
+
+	shortcuts components.Shortcuts
 }
 
 const summaryTopFixedRows = 7
@@ -53,6 +56,12 @@ func NewSummaryGrid(app *tview.Application) *SummaryGrid {
 
 	// the Kubernetes column is hidden until the Kubernetes version is detected
 	widget.refreshLayout()
+
+	widget.shortcuts = components.Shortcuts{
+		components.FollowShortcut(func() *components.LogViewer { return widget.logViewer(widget.node) }, nil, nil),
+	}
+
+	widget.SetInputCapture(widget.handleKey)
 
 	widget.apiDataListeners = []APIDataListener{
 		widget.kubernetesInfo,
@@ -221,9 +230,23 @@ func (widget *SummaryGrid) setLogsFrozen(frozen bool) {
 	}
 }
 
+// handleKey runs the screen shortcuts, except while the log filter input has the focus.
+func (widget *SummaryGrid) handleKey(event *tcell.EventKey) *tcell.EventKey {
+	if _, isInput := widget.app.GetFocus().(*tview.InputField); isInput {
+		return event
+	}
+
+	return widget.shortcuts.Capture(event)
+}
+
 // keyBindings implements keyBindingsProvider.
 func (widget *SummaryGrid) keyBindings() []components.KeyBinding {
-	return widget.logViewer(widget.node).Shortcuts().Bindings()
+	return append(widget.shortcuts.Bindings(), widget.logViewer(widget.node).Shortcuts().Bindings()...)
+}
+
+// logFollowState implements the logFollower interface.
+func (widget *SummaryGrid) logFollowState() (follow, visible bool) {
+	return widget.logViewer(widget.node).Follow(), true
 }
 
 // OnScreenSelect implements the screenSelectListener interface.

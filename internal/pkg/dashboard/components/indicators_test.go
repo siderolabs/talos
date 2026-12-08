@@ -25,14 +25,32 @@ func TestIndicators(t *testing.T) {
 	assert.Equal(t, "[PAUSED] [?: Help]", widget.GetText(true))
 	assert.Equal(t, len(" [PAUSED] [?: Help]"), widget.Width())
 
+	assert.True(t, widget.SetFollow(true, true))
+	assert.False(t, widget.SetFollow(true, true))
+
+	assert.Equal(t, "[PAUSED] [follow: on] [?: Help]", widget.GetText(true))
+	assert.Equal(t, len(" [PAUSED] [follow: on] [?: Help]"), widget.Width())
+
 	widget.SetPaused(false)
 
+	assert.Equal(t, "[follow: on] [?: Help]", widget.GetText(true))
+	assert.Equal(t, len(" [follow: on] [?: Help]"), widget.Width())
+
+	assert.True(t, widget.SetFollow(false, true))
+
+	assert.Equal(t, "[follow: off] [?: Help]", widget.GetText(true))
+	assert.Equal(t, len(" [follow: off] [?: Help]"), widget.Width())
+
+	assert.True(t, widget.SetFollow(false, false))
+
 	assert.Equal(t, "[?: Help]", widget.GetText(true))
+	assert.Equal(t, len(" [?: Help]"), widget.Width())
 }
 
 func TestIndicatorsHelpClick(t *testing.T) {
 	widget := components.NewIndicators()
 	widget.SetPaused(true)
+	widget.SetFollow(false, true)
 	widget.SetRect(100, 0, widget.Width(), 1)
 
 	clicks := 0
@@ -42,8 +60,9 @@ func TestIndicatorsHelpClick(t *testing.T) {
 		widget.MouseHandler()(tview.MouseLeftClick, tcell.NewEventMouse(x, 0, tcell.Button1, tcell.ModNone), func(tview.Primitive) {})
 	}
 
-	// [PAUSED] is not clickable.
+	// [PAUSED] and [follow: off] are not clickable.
 	click(102)
+	click(100 + widget.Width() - 11)
 	assert.Equal(t, 0, clicks)
 
 	// The last 9 columns are the help hint.

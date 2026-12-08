@@ -35,6 +35,17 @@ func (k Key) Matches(event *tcell.EventKey) bool {
 	return event.Key() == k.code
 }
 
+// MatchesAny reports whether the event is a press of any of the keys.
+func MatchesAny(event *tcell.EventKey, keys ...Key) bool {
+	for _, key := range keys {
+		if key.Matches(event) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // String renders the key the way the help popup shows it: runes as is, special keys in
 // angle brackets, e.g. <Esc>, <Space> or <C-z>.
 func (k Key) String() string {
@@ -81,17 +92,13 @@ type Shortcuts []Shortcut
 // Handle runs the first enabled shortcut matching the event and reports whether it did.
 func (s Shortcuts) Handle(event *tcell.EventKey) bool {
 	for _, shortcut := range s {
-		if shortcut.Run == nil || !shortcut.enabled() {
+		if shortcut.Run == nil || !shortcut.enabled() || !MatchesAny(event, shortcut.Keys...) {
 			continue
 		}
 
-		for _, key := range shortcut.Keys {
-			if key.Matches(event) {
-				shortcut.Run()
+		shortcut.Run()
 
-				return true
-			}
-		}
+		return true
 	}
 
 	return false
