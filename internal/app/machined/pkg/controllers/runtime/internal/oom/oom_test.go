@@ -154,6 +154,13 @@ func TestRankCgroupsWorkloadRoots(t *testing.T) {
 	writeMemory(t, filepath.Join(root, "kubepods/besteffort/pod1"), 1024, "max")
 	writeMemory(t, filepath.Join(root, "taloscontainers/ctr1"), 2048, "max")
 	writeMemory(t, filepath.Join(root, "virtualmachines.partition/vm1"), 3072, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/shared.partition"), 8192, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/shared.partition/vm2"), 4096, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/database.partition"), 8192, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/database.partition/vm3"), 2048, "max")
+	writeMemory(t, filepath.Join(root, "virtualmachines.partition/empty.partition"), 8192, "max")
+	writeMemory(t, filepath.Join(root, "taloscontainers/ctr2.partition"), 512, "max")
+	writeMemory(t, filepath.Join(root, "taloscontainers/ctr2.partition/child"), 256, "max")
 
 	parsedExpr, err := cel.ParseDoubleExpression(expr1, celenv.OOMCgroupScoring())
 	require.NoError(t, err)
@@ -175,9 +182,12 @@ func TestRankCgroupsWorkloadRoots(t *testing.T) {
 	}
 
 	assert.Equal(t, map[string]ranked{
-		"kubepods/besteffort/pod1":      {runtime.QoSCgroupClassBesteffort, 1024},
-		"taloscontainers/ctr1":          {runtime.QoSCgroupClassBesteffort, 2048},
-		"virtualmachines.partition/vm1": {runtime.QoSCgroupClassBurstable, 1536},
+		"kubepods/besteffort/pod1":                         {runtime.QoSCgroupClassBesteffort, 1024},
+		"taloscontainers/ctr1":                             {runtime.QoSCgroupClassBesteffort, 2048},
+		"taloscontainers/ctr2.partition":                   {runtime.QoSCgroupClassBesteffort, 512},
+		"virtualmachines.partition/vm1":                    {runtime.QoSCgroupClassBurstable, 1536},
+		"virtualmachines.partition/shared.partition/vm2":   {runtime.QoSCgroupClassBurstable, 2048},
+		"virtualmachines.partition/database.partition/vm3": {runtime.QoSCgroupClassBurstable, 1024},
 	}, result)
 }
 

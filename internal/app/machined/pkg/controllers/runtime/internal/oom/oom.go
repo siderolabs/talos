@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"cel.dev/cel-go/common/types"
 	"go.uber.org/zap"
@@ -122,14 +123,52 @@ func RankCgroups(logger *zap.Logger, root string, scoringExpr cel.Expression) ma
 				continue
 			}
 
-			cgroup, cgroupRank, ok := rankCgroupLeaf(logger, filepath.Join(root, cg.dir, leaf.Name()), cg.class, scoringExpr)
-			if ok && cgroupRank > 0 {
-				ranking[cgroup] = cgroupRank
+			for _, leafDir := range candidateDirs(logger, root, cg.dir, leaf.Name()) {
+				cgroup, cgroupRank, ok := rankCgroupLeaf(logger, leafDir, cg.class, scoringExpr)
+				if ok && cgroupRank > 0 {
+					ranking[cgroup] = cgroupRank
+				}
 			}
 		}
 	}
 
 	return ranking
+}
+
+// candidateDirs returns the child itself, or, when the child is a CPU partition pool under the
+// virtual machine root, each guest cgroup inside that pool.
+func candidateDirs(logger *zap.Logger, root, dir, name string) []string {
+	path := filepath.Join(root, dir, name)
+
+	if dir != constants.CgroupVirtualMachines || !strings.HasSuffix(name, ".partition") {
+		return []string{path}
+	}
+
+	return poolMembers(logger, path)
+}
+
+// poolMembers lists the child cgroups of a CPU partition pool.
+func poolMembers(logger *zap.Logger, pool string) []string {
+	entries, err := os.ReadDir(pool)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+
+		logger.Error("cannot list cgroup members", zap.String("dir", pool), zap.Error(err))
+
+		return nil
+	}
+
+	var members []string
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			members = append(members, filepath.Join(pool, entry.Name()))
+		}
+	}
+
+	return members
 }
 
 // rankCgroupLeaf reads the memory properties of a single cgroup and scores it.
