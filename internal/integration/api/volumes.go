@@ -525,16 +525,22 @@ func (suite *VolumesSuite) TestUserVolumesPartition() {
 	}))
 
 	// verify that volume labels are set properly
-	expectedLabels := xslices.ToSet(userVolumeIDs)
+	//
+	// discovery runs independently of the volumes becoming ready, so the partitions might not be discovered yet
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		expectedLabels := xslices.ToSet(userVolumeIDs)
 
-	dvs, err := safe.StateListAll[*block.DiscoveredVolume](ctx, suite.Client.State())
-	suite.Require().NoError(err)
+		dvs, err := safe.StateListAll[*block.DiscoveredVolume](ctx, suite.Client.State())
+		if !assert.NoError(collect, err) {
+			return
+		}
 
-	for dv := range dvs.All() {
-		delete(expectedLabels, dv.TypedSpec().PartitionLabel)
-	}
+		for dv := range dvs.All() {
+			delete(expectedLabels, dv.TypedSpec().PartitionLabel)
+		}
 
-	suite.Require().Empty(expectedLabels, "expected labels %v to be set on discovered volumes", expectedLabels)
+		assert.Empty(collect, expectedLabels, "expected labels %v to be set on discovered volumes", expectedLabels)
+	}, time.Minute, time.Second)
 
 	// test disableAccessTime mount option
 	configDocs[0].(*blockcfg.UserVolumeConfigV1Alpha1).MountSpec.MountDisableAccessTime = new(true)
@@ -2134,16 +2140,22 @@ func (suite *VolumesSuite) TestDeviceMapperPartitions() {
 	}))
 
 	// verify that volume labels are set properly
-	expectedLabels := xslices.ToSet(userVolumeIDs)
+	//
+	// discovery runs independently of the volumes becoming ready, so the partitions might not be discovered yet
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		expectedLabels := xslices.ToSet(userVolumeIDs)
 
-	dvs, err := safe.StateListAll[*block.DiscoveredVolume](ctx, suite.Client.State())
-	suite.Require().NoError(err)
+		dvs, err := safe.StateListAll[*block.DiscoveredVolume](ctx, suite.Client.State())
+		if !assert.NoError(collect, err) {
+			return
+		}
 
-	for dv := range dvs.All() {
-		delete(expectedLabels, dv.TypedSpec().PartitionLabel)
-	}
+		for dv := range dvs.All() {
+			delete(expectedLabels, dv.TypedSpec().PartitionLabel)
+		}
 
-	suite.Require().Empty(expectedLabels, "expected labels %v to be set on discovered volumes", expectedLabels)
+		assert.Empty(collect, expectedLabels, "expected labels %v to be set on discovered volumes", expectedLabels)
+	}, time.Minute, time.Second)
 
 	// now, remove one of the volumes, wipe the partition and re-create the volume
 	vs, err = safe.ReaderGetByID[*block.VolumeStatus](ctx, suite.Client.State(), userVolumeIDs[0])

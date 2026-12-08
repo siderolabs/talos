@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -198,7 +199,7 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 				// a transient condition which is expected to clear on its own, so scan the
 				// device again shortly
 				nextRescan[id] = struct{}{}
-			case xerrors.TagIs[errProbeFailure](err):
+			case xerrors.TagIs[errProbeFailure](err), xerrors.TagIs[errDeviceGone](err):
 				failedIDs[id] = struct{}{}
 			default:
 				return nil, fmt.Errorf("failed to process device %s: %w", id, err)
@@ -247,6 +248,8 @@ type (
 	// errPartitionPending is a device whose partition table names a partition the kernel has not
 	// published a device for yet.
 	errPartitionPending struct{}
+	// errDeviceGone is a device which disappeared before it could be probed.
+	errDeviceGone struct{}
 )
 
 //nolint:gocyclo
@@ -256,6 +259,15 @@ func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.R
 
 	bd, err := blockdev.NewFromPath(devPath)
 	if err != nil {
+		// the device might be gone between the event and the probe, e.g. a partition which is removed and
+		// re-created by a partition table update: the probe is skipped, as there is nothing to probe, and the
+		// device comes back with an event of its own (or as a partition of its disk, which is probed again)
+		if isDeviceGone(err) {
+			logger.Debug("device is gone, skipping probe", zap.Error(err))
+
+			return xerrors.NewTaggedf[errDeviceGone]("blockdevice %s is gone: %w", devPath, err)
+		}
+
 		return fmt.Errorf("failed to open blockdevice %s: %w", devPath, err)
 	}
 
@@ -401,6 +413,11 @@ func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.R
 	}
 
 	return nil
+}
+
+// isDeviceGone checks whether the error from opening a device means that the device is not there anymore.
+func isDeviceGone(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENXIO) || errors.Is(err, unix.ENODEV)
 }
 
 // writeNestedVolume publishes a partition of the disk as a discovered volume.

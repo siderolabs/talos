@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
+	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/google/uuid"
 	blkdev "github.com/siderolabs/go-blockdevice/v2/block"
 	"github.com/siderolabs/go-blockdevice/v2/partitioning/gpt"
@@ -101,6 +102,29 @@ func (suite *DiscoverySuite) TestPartitionProbedAlone() {
 		asrt.Equal("vfat", dv.TypedSpec().Name)
 		asrt.Equal(expectedOffset, dv.TypedSpec().Offset)
 	})
+}
+
+// TestDeviceGone checks that a device which disappears before it is probed is dropped, rather than
+// failing the controller.
+//
+// This is what happens to a partition which is removed and re-created by a partition table update:
+// the device node is gone by the time the event for the device is processed.
+func (suite *DiscoverySuite) TestDeviceGone() {
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{}))
+
+	// no device node exists for this device
+	const goneID = "talos-test-gone"
+
+	staleVolume := block.NewDiscoveredVolume(block.NamespaceName, goneID)
+	staleVolume.TypedSpec().DevPath = filepath.Join("/dev", goneID)
+
+	suite.Create(staleVolume, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	suite.Create(newDiskDevice(goneID, 1))
+
+	// the volume previously discovered for the device is dropped, which the controller only gets to if it
+	// carries on with the device gone
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), goneID)
 }
 
 func newPartitionDevice(id, parent string, generation int) *block.Device {
