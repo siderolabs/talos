@@ -128,12 +128,13 @@ func (ctrl *NfTablesChainConfigController) buildIngressChain(cfg *config.Machine
 
 		// preamble
 		spec.Rules = []network.NfTablesRule{
-			// trusted interfaces: loopback, siderolink and kubespan
+			// trusted interfaces: loopback, siderolink (both plain Wireguard and Wireguard-over-gRPC tunnel) and kubespan
 			{
 				MatchIIfName: &network.NfTablesIfNameMatch{
 					InterfaceNames: []string{
 						"lo",
 						constants.SideroLinkName,
+						constants.SideroLinkTunnelName,
 						constants.KubeSpanLinkName,
 					},
 					Operator: nethelpers.OperatorEqual,
@@ -330,12 +331,13 @@ func (ctrl *NfTablesChainConfigController) buildPreroutingChain(cfg *config.Mach
 
 		// preamble
 		spec.Rules = []network.NfTablesRule{
-			// trusted interfaces: loopback, siderolink and kubespan
+			// trusted interfaces: loopback, siderolink (both plain Wireguard and Wireguard-over-gRPC tunnel) and kubespan
 			{
 				MatchIIfName: &network.NfTablesIfNameMatch{
 					InterfaceNames: []string{
 						"lo",
 						constants.SideroLinkName,
+						constants.SideroLinkTunnelName,
 						constants.KubeSpanLinkName,
 					},
 					Operator: nethelpers.OperatorEqual,

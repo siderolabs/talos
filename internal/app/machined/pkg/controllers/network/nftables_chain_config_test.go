@@ -102,6 +102,7 @@ func (suite *NfTablesChainConfigTestSuite) TestDefaultAccept() {
 						InterfaceNames: []string{
 							"lo",
 							constants.SideroLinkName,
+							constants.SideroLinkTunnelName,
 							constants.KubeSpanLinkName,
 						},
 						Operator: nethelpers.OperatorEqual,
@@ -194,6 +195,7 @@ func (suite *NfTablesChainConfigTestSuite) TestDefaultAccept() {
 						InterfaceNames: []string{
 							"lo",
 							constants.SideroLinkName,
+							constants.SideroLinkTunnelName,
 							constants.KubeSpanLinkName,
 						},
 						Operator: nethelpers.OperatorEqual,
@@ -293,6 +295,7 @@ func (suite *NfTablesChainConfigTestSuite) TestDefaultBlock() {
 						InterfaceNames: []string{
 							"lo",
 							constants.SideroLinkName,
+							constants.SideroLinkTunnelName,
 							constants.KubeSpanLinkName,
 						},
 						Operator: nethelpers.OperatorEqual,
@@ -418,6 +421,7 @@ func (suite *NfTablesChainConfigTestSuite) TestDefaultBlock() {
 						InterfaceNames: []string{
 							"lo",
 							constants.SideroLinkName,
+							constants.SideroLinkTunnelName,
 							constants.KubeSpanLinkName,
 						},
 						Operator: nethelpers.OperatorEqual,
