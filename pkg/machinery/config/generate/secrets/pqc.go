@@ -76,20 +76,23 @@ func IsPQC(crt *stdx509.Certificate) bool {
 	return crt.PublicKeyAlgorithm == stdx509.MLDSA
 }
 
-// RotationKeyTypeOptions returns the options which generate a replacement for the given CA (e.g. on CA rotation).
+// RotationKeyTypeOptions returns the options which generate a replacement for the given Talos CA (e.g. on CA rotation).
 //
-// If pqc is nil, the key type of the CA is kept exactly, see KeyTypeOptions.
+// If pqc is nil, the key type of the CA is kept exactly (see KeyTypeOptions), except for an Ed25519 CA:
+// it is replaced with the current default classic Talos CA (ECDSA P-384, see TalosCAKeyTypeOptions).
 // Otherwise pqc steers the replacement CA to a post-quantum one (true), or away from it (false):
-// a CA which already matches keeps its exact key type (e.g. the ML-DSA parameter set, or the RSA key size),
-// a classic CA is replaced with an ML-DSA one (see PQCSignatureAlgorithm), and an ML-DSA CA with an Ed25519 one.
+// a CA which already matches keeps its exact key type (e.g. the ML-DSA parameter set, or the RSA key size, Ed25519 is still replaced),
+// a classic CA is replaced with an ML-DSA one (see PQCSignatureAlgorithm), and an ML-DSA CA with the default classic one.
 func RotationKeyTypeOptions(crt *stdx509.Certificate, pqc *bool) ([]x509.Option, error) {
 	switch {
-	case pqc == nil || *pqc == IsPQC(crt):
-		return KeyTypeOptions(crt)
-	case *pqc:
+	case pqc != nil && *pqc && !IsPQC(crt):
+		// classic -> post-quantum
 		return []x509.Option{x509.SignatureAlgorithm(PQCSignatureAlgorithm())}, nil
+	case pqc != nil && !*pqc && IsPQC(crt), crt.PublicKeyAlgorithm == stdx509.Ed25519:
+		// post-quantum -> classic, or Ed25519 -> the default classic
+		return TalosCAKeyTypeOptions(config.TalosVersionCurrent), nil
 	default:
-		return []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)}, nil
+		return KeyTypeOptions(crt)
 	}
 }
 

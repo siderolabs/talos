@@ -119,11 +119,22 @@ func TestNewBundleECDSACurve(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, bundle.Validate(test.versionContract))
 
-			for name, pemCA := range map[string]*x509.PEMEncodedCertificateAndKey{
+			pemCAs := map[string]*x509.PEMEncodedCertificateAndKey{
 				"etcd":          bundle.Certs.Etcd,
 				"k8s":           bundle.Certs.K8s,
 				"k8saggregator": bundle.Certs.K8sAggregator,
-			} {
+			}
+
+			if test.versionContract.ECDSATalosCA() {
+				pemCAs["os"] = bundle.Certs.OS
+			} else {
+				osCA, err := bundle.Certs.OS.GetCert()
+				require.NoError(t, err)
+
+				assert.Equal(t, stdx509.Ed25519, osCA.PublicKeyAlgorithm, "os")
+			}
+
+			for name, pemCA := range pemCAs {
 				ca, err := x509.NewCertificateAuthorityFromCertificateAndKey(pemCA)
 				require.NoError(t, err, name)
 
@@ -190,7 +201,7 @@ func TestNewBundleFromConfig(t *testing.T) {
 	osCA, err := x509.NewCertificateAuthorityFromCertificateAndKey(bundle.Certs.OS)
 	require.NoError(t, err)
 
-	assert.Equal(t, stdx509.Ed25519, osCA.Crt.PublicKeyAlgorithm, "expected Ed25519 signature algorithm")
+	assert.Equal(t, stdx509.ECDSA, osCA.Crt.PublicKeyAlgorithm, "expected ECDSA public key algorithm")
 
 	input, err := generate.NewInput("test", "https://localhost:6443", constants.DefaultKubernetesVersion, generate.WithSecretsBundle(bundle))
 	require.NoError(t, err)

@@ -52,13 +52,14 @@ type Options struct {
 
 	// NewTalosCA is the new CA for Talos API.
 	//
-	// If not set, a new CA is generated with the same key type as the current Talos CA, unless PQC is set.
+	// If not set, a new CA is generated with the same key type as the current Talos CA, unless PQC is set
+	// (an Ed25519 CA is replaced with an ECDSA P-384 one, see secrets.RotationKeyTypeOptions).
 	NewTalosCA *x509.PEMEncodedCertificateAndKey
 	// PQC steers the key type of the generated Talos CA (it is not used if NewTalosCA is set).
 	//
-	// If nil, the key type of the current Talos CA is kept exactly.
+	// If nil, the key type of the current Talos CA is kept exactly (except for Ed25519, which is replaced with ECDSA P-384).
 	// If true, the new CA is post-quantum (ML-DSA), if false, it is not: a current CA which already matches keeps its exact key type,
-	// otherwise the new CA is ML-DSA (see secrets.PQCSignatureAlgorithm) or Ed25519 respectively.
+	// otherwise the new CA is ML-DSA (see secrets.PQCSignatureAlgorithm) or ECDSA P-384 respectively.
 	//
 	// A post-quantum Talos CA requires Talos 1.15+ on every node, which is verified before any changes are made.
 	PQC *bool
@@ -231,7 +232,7 @@ func (r *rotator) generateNewCA() error {
 		return fmt.Errorf("error determining key type of existing Talos CA: %w", err)
 	}
 
-	newCA, err := secrets.NewTalosCA(time.Now(), keyTypeOpts...)
+	newCA, err := secrets.NewTalosCA(time.Now(), config.TalosVersionCurrent, keyTypeOpts...)
 	if err != nil {
 		return fmt.Errorf("error generating new Talos CA: %w", err)
 	}

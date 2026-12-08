@@ -21,6 +21,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/trustd/internal/reg"
 	"github.com/siderolabs/talos/pkg/machinery/api/security"
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	gensecrets "github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/role"
@@ -33,7 +34,12 @@ func TestCertificate(t *testing.T) {
 		keyAlgo stdx509.PublicKeyAlgorithm
 	}{
 		{
+			name:    "default",
+			keyAlgo: stdx509.ECDSA,
+		},
+		{
 			name:    "Ed25519",
+			caOpts:  []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)},
 			keyAlgo: stdx509.Ed25519,
 		},
 		{
@@ -54,7 +60,7 @@ func testCertificate(t *testing.T, caOpts []x509.Option, keyAlgo stdx509.PublicK
 
 	resources := state.WrapCore(inmem.NewState())
 
-	ca, err := gensecrets.NewTalosCA(time.Now(), caOpts...)
+	ca, err := gensecrets.NewTalosCA(time.Now(), config.TalosVersionCurrent, caOpts...)
 	require.NoError(t, err)
 
 	osRoot := secrets.NewOSRoot(secrets.OSRootID)

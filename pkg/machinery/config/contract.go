@@ -330,7 +330,7 @@ func (contract *VersionContract) PQCSupported() bool {
 	return contract.Greater(TalosVersion1_14)
 }
 
-// ECDSACurve returns the curve used for the ECDSA certificate authorities (Kubernetes, Kubernetes aggregator, and etcd).
+// ECDSACurve returns the curve used for the ECDSA certificate authorities (Kubernetes, Kubernetes aggregator, etcd, and Talos API, see ECDSATalosCA).
 //
 // Talos 1.15+ uses P-384, older versions use P-256.
 // The certificates issued from the CA follow the CA curve.
@@ -340,6 +340,13 @@ func (contract *VersionContract) ECDSACurve() elliptic.Curve {
 	}
 
 	return elliptic.P256()
+}
+
+// ECDSATalosCA returns true if the Talos API certificate authority should be generated as an ECDSA one (see ECDSACurve).
+//
+// Talos 1.15+ uses ECDSA, older versions use Ed25519.
+func (contract *VersionContract) ECDSATalosCA() bool {
+	return contract.Greater(TalosVersion1_14)
 }
 
 // WorkloadResourceConfigEnabledByDefault returns true if version of Talos should generate a WorkloadResourceConfig

@@ -124,7 +124,7 @@ func (suite *RotateCASuite) TestTalos() {
 	suite.Assert().Equal(newPQC, secrets.IsPQC(newCA), "rotation should change the Talos CA key type")
 
 	if !newPQC {
-		suite.Assert().Equal(stdx509.Ed25519, newCA.PublicKeyAlgorithm)
+		suite.Assert().Equal(stdx509.ECDSA, newCA.PublicKeyAlgorithm)
 	}
 
 	suite.Assert().NotEqual(currentCA.Raw, newCA.Raw)

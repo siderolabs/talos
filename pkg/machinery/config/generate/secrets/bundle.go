@@ -394,7 +394,7 @@ func (bundle *Bundle) populate(versionContract *config.VersionContract, o option
 			caOpts = append(caOpts, x509.SignatureAlgorithm(PQCSignatureAlgorithm()))
 		}
 
-		talosCA, err := NewTalosCA(bundle.Clock.Now(), caOpts...)
+		talosCA, err := NewTalosCA(bundle.Clock.Now(), versionContract, caOpts...)
 		if err != nil {
 			return err
 		}

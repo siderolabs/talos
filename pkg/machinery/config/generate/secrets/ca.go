@@ -60,16 +60,30 @@ func NewAggregatorCA(currentTime time.Time, contract *config.VersionContract) (c
 
 // NewTalosCA generates a CA for the Talos PKI.
 //
-// The CA is Ed25519 by default, extra options are applied on top of the defaults
+// The key type of the CA is selected by the version contract (see TalosCAKeyTypeOptions),
+// extra options are applied on top of the defaults, so they might override it
 // (e.g. x509.MLDSA(true) generates a post-quantum ML-DSA CA).
-func NewTalosCA(currentTime time.Time, extraOpts ...x509.Option) (ca *x509.CertificateAuthority, err error) {
+func NewTalosCA(currentTime time.Time, contract *config.VersionContract, extraOpts ...x509.Option) (ca *x509.CertificateAuthority, err error) {
 	opts := slices.Concat([]x509.Option{
 		x509.Organization("talos"),
 		x509.NotAfter(currentTime.Add(CAValidityTime)),
 		x509.NotBefore(currentTime),
-	}, extraOpts)
+	}, TalosCAKeyTypeOptions(contract), extraOpts)
 
 	return x509.NewSelfSignedCertificateAuthority(opts...)
+}
+
+// TalosCAKeyTypeOptions returns the options which select the default key type of the Talos CA for the version contract.
+//
+// Talos 1.15+ uses ECDSA on the curve selected by the version contract (P-384, see config.VersionContract.ECDSACurve),
+// older versions use Ed25519.
+// The certificates issued from the CA (apid, trustd, and talosconfig client certificates) follow the CA key type.
+func TalosCAKeyTypeOptions(contract *config.VersionContract) []x509.Option {
+	if contract.ECDSATalosCA() {
+		return []x509.Option{x509.ECDSACurve(contract.ECDSACurve())}
+	}
+
+	return []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)}
 }
 
 // KeyTypeOptions returns the options which generate a CA with the same key type as the given certificate.

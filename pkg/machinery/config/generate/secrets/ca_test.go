@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/role"
 )
@@ -26,7 +27,7 @@ func TestNewAdminCertificateAndKey(t *testing.T) {
 
 	now := time.Now()
 
-	ca, err := secrets.NewTalosCA(now)
+	ca, err := secrets.NewTalosCA(now, config.TalosVersionCurrent)
 	require.NoError(t, err)
 
 	talosCA := &x509.PEMEncodedCertificateAndKey{
@@ -73,6 +74,87 @@ func TestNewAdminCertificateAndKey(t *testing.T) {
 	})
 }
 
+func TestNewTalosCA(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name            string
+		versionContract *config.VersionContract
+		caOpts          []x509.Option
+
+		expectedPublicKeyAlgorithm stdx509.PublicKeyAlgorithm
+		expectedSignatureAlgorithm stdx509.SignatureAlgorithm
+	}{
+		{
+			name:            "v1.14",
+			versionContract: config.TalosVersion1_14,
+
+			expectedPublicKeyAlgorithm: stdx509.Ed25519,
+			expectedSignatureAlgorithm: stdx509.PureEd25519,
+		},
+		{
+			name:            "v1.15",
+			versionContract: config.TalosVersion1_15,
+
+			expectedPublicKeyAlgorithm: stdx509.ECDSA,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:            "current",
+			versionContract: config.TalosVersionCurrent,
+
+			expectedPublicKeyAlgorithm: stdx509.ECDSA,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:            "current with ML-DSA",
+			versionContract: config.TalosVersionCurrent,
+			caOpts:          []x509.Option{x509.SignatureAlgorithm(stdx509.MLDSA65)},
+
+			expectedPublicKeyAlgorithm: stdx509.MLDSA,
+			expectedSignatureAlgorithm: stdx509.MLDSA65,
+		},
+		{
+			name:            "current with Ed25519",
+			versionContract: config.TalosVersionCurrent,
+			caOpts:          []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)},
+
+			expectedPublicKeyAlgorithm: stdx509.Ed25519,
+			expectedSignatureAlgorithm: stdx509.PureEd25519,
+		},
+		{
+			name:            "current with ECDSA P-256",
+			versionContract: config.TalosVersionCurrent,
+			caOpts:          []x509.Option{x509.ECDSA(true)},
+
+			expectedPublicKeyAlgorithm: stdx509.ECDSA,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA256,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ca, err := secrets.NewTalosCA(time.Now(), test.versionContract, test.caOpts...)
+			require.NoError(t, err)
+
+			assert.Equal(t, test.expectedPublicKeyAlgorithm, ca.Crt.PublicKeyAlgorithm)
+			assert.Equal(t, test.expectedSignatureAlgorithm, ca.Crt.SignatureAlgorithm)
+			assert.Equal(t, []string{"talos"}, ca.Crt.Subject.Organization)
+
+			// the admin certificate follows the CA key type
+			adminCert, err := secrets.NewAdminCertificateAndKey(time.Now(), x509.NewCertificateAndKeyFromCertificateAuthority(ca), role.MakeSet(role.Admin), time.Hour)
+			require.NoError(t, err)
+
+			crt, err := adminCert.GetCert()
+			require.NoError(t, err)
+
+			assert.Equal(t, test.expectedPublicKeyAlgorithm, crt.PublicKeyAlgorithm)
+			assert.Equal(t, test.expectedSignatureAlgorithm, crt.SignatureAlgorithm)
+			assert.NoError(t, crt.CheckSignatureFrom(ca.Crt))
+		})
+	}
+}
+
 func TestKeyTypeOptions(t *testing.T) {
 	t.Parallel()
 
@@ -84,6 +166,7 @@ func TestKeyTypeOptions(t *testing.T) {
 	}{
 		{
 			name:                       "Ed25519",
+			caOpts:                     []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)},
 			expectedSignatureAlgorithm: stdx509.PureEd25519,
 		},
 		{
@@ -125,13 +208,13 @@ func TestKeyTypeOptions(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			currentCA, err := secrets.NewTalosCA(time.Now(), test.caOpts...)
+			currentCA, err := secrets.NewTalosCA(time.Now(), config.TalosVersionCurrent, test.caOpts...)
 			require.NoError(t, err)
 
 			opts, err := secrets.KeyTypeOptions(currentCA.Crt)
 			require.NoError(t, err)
 
-			newCA, err := secrets.NewTalosCA(time.Now(), opts...)
+			newCA, err := secrets.NewTalosCA(time.Now(), config.TalosVersionCurrent, opts...)
 			require.NoError(t, err)
 
 			assert.Equal(t, currentCA.Crt.PublicKeyAlgorithm, newCA.Crt.PublicKeyAlgorithm)
@@ -152,6 +235,8 @@ func TestKeyTypeOptions(t *testing.T) {
 func TestRotationKeyTypeOptions(t *testing.T) {
 	t.Parallel()
 
+	ed25519 := []x509.Option{x509.SignatureAlgorithm(stdx509.PureEd25519)}
+	p256 := []x509.Option{x509.ECDSA(true)}
 	rsa2048 := []x509.Option{x509.RSA(true), x509.Bits(2048)}
 	mldsa87 := []x509.Option{x509.SignatureAlgorithm(stdx509.MLDSA87)}
 
@@ -163,16 +248,38 @@ func TestRotationKeyTypeOptions(t *testing.T) {
 		expectedSignatureAlgorithm stdx509.SignatureAlgorithm
 	}{
 		{
-			name:                       "Ed25519 kept",
-			expectedSignatureAlgorithm: stdx509.PureEd25519,
+			name:                       "ECDSA P-384 kept",
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
 		},
 		{
-			name:                       "Ed25519 kept with PQC disabled",
+			name:                       "ECDSA P-384 kept with PQC disabled",
 			pqc:                        new(false),
-			expectedSignatureAlgorithm: stdx509.PureEd25519,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:                       "ECDSA P-384 to ML-DSA",
+			pqc:                        new(true),
+			expectedSignatureAlgorithm: secrets.PQCSignatureAlgorithm(),
+		},
+		{
+			name:                       "ECDSA P-256 kept",
+			caOpts:                     p256,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA256,
+		},
+		{
+			name:                       "Ed25519 to ECDSA P-384",
+			caOpts:                     ed25519,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
+		},
+		{
+			name:                       "Ed25519 to ECDSA P-384 with PQC disabled",
+			caOpts:                     ed25519,
+			pqc:                        new(false),
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
 		},
 		{
 			name:                       "Ed25519 to ML-DSA",
+			caOpts:                     ed25519,
 			pqc:                        new(true),
 			expectedSignatureAlgorithm: secrets.PQCSignatureAlgorithm(),
 		},
@@ -200,22 +307,23 @@ func TestRotationKeyTypeOptions(t *testing.T) {
 			expectedSignatureAlgorithm: stdx509.MLDSA87,
 		},
 		{
-			name:                       "ML-DSA to Ed25519",
+			name:                       "ML-DSA to ECDSA P-384",
 			caOpts:                     mldsa87,
 			pqc:                        new(false),
-			expectedSignatureAlgorithm: stdx509.PureEd25519,
+			expectedSignatureAlgorithm: stdx509.ECDSAWithSHA384,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			currentCA, err := secrets.NewTalosCA(time.Now(), test.caOpts...)
+			currentCA, err := secrets.NewTalosCA(time.Now(), config.TalosVersionCurrent, test.caOpts...)
 			require.NoError(t, err)
 
 			opts, err := secrets.RotationKeyTypeOptions(currentCA.Crt, test.pqc)
 			require.NoError(t, err)
 
-			newCA, err := secrets.NewTalosCA(time.Now(), opts...)
+			// the version contract only provides the default key type, which the rotation options override
+			newCA, err := secrets.NewTalosCA(time.Now(), config.TalosVersion1_14, opts...)
 			require.NoError(t, err)
 
 			assert.Equal(t, test.expectedSignatureAlgorithm, newCA.Crt.SignatureAlgorithm)

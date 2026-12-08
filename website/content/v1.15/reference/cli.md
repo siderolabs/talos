@@ -3582,9 +3582,10 @@ Rotate cluster CAs (Talos API, Kubernetes API and etcd).
 The command can rotate Talos and Kubernetes root CAs (for the API), and the etcd CA.
 By default Talos and Kubernetes CAs are rotated, but you can choose which CAs to rotate.
 The command starts by generating new CAs, and gracefully applying it to the cluster.
-The new Talos CA keeps the key type of the current one (e.g. a post-quantum ML-DSA CA stays ML-DSA).
+The new Talos CA keeps the key type of the current one (e.g. a post-quantum ML-DSA CA stays ML-DSA),
+except for an Ed25519 Talos CA, which is replaced with an ECDSA P-384 one.
 Use --with-pqc to rotate the Talos CA to a post-quantum ML-DSA one (requires Talos 1.15+ on every node),
-or --with-pqc=false to rotate a post-quantum Talos CA back to an Ed25519 one.
+or --with-pqc=false to rotate a post-quantum Talos CA back to an ECDSA P-384 one.
 
 For Kubernetes, the command only rotates the API server issuing CA, and other Kubernetes
 PKI can be rotated by applying machine config changes to the controlplane nodes.
@@ -3618,7 +3619,7 @@ talosctl rotate-ca [flags]
       --talosconfig string            the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
       --with-docs[=true|false]        patch all machine configs adding the documentation for each field (default true)
       --with-examples[=true|false]    patch all machine configs with the commented examples (default true)
-      --with-pqc[=true|false]         rotate the Talos API CA to a post-quantum (ML-DSA) one, or with --with-pqc=false rotate a post-quantum CA back to Ed25519 (by default the key type of the current CA is kept)
+      --with-pqc[=true|false]         rotate the Talos API CA to a post-quantum (ML-DSA) one, or with --with-pqc=false rotate a post-quantum CA back to ECDSA P-384 (by default the key type is kept, Ed25519 is replaced with P-384)
       --worker-nodes strings          specify IPs of worker nodes
 ```
 
