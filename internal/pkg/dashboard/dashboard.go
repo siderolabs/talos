@@ -198,7 +198,6 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 		AddPage(pageMain, dashboard.mainGrid, true, true).
 		AddPage(pageHelp, dashboard.helpOverlay, true, false)
 
-	dashboard.app.EnableMouse(true)
 	dashboard.app.SetRoot(dashboard.pages, true).SetFocus(dashboard.pages)
 
 	header := components.NewHeader()
@@ -308,6 +307,21 @@ func buildDashboard(ctx context.Context, cli *client.Client, opts ...Option) (*D
 	}
 
 	dashboard.logDataSource = logdata.NewSource(cli, nodes)
+
+	// SetScreen initializes the terminal right away, so it goes last to not leave it set up on error.
+	inner, err := tcell.NewScreen()
+	if err != nil {
+		return nil, err
+	}
+
+	screen := newDiffScreen(inner)
+
+	if dashboard.app.SetScreen(screen); screen.initErr != nil {
+		return nil, screen.initErr
+	}
+
+	// tview's Run skips mouse setup for a preset screen, so enable it after SetScreen.
+	dashboard.app.EnableMouse(true)
 
 	return dashboard, nil
 }
@@ -437,9 +451,7 @@ func Run(ctx context.Context, cli *client.Client, opts ...Option) (runErr error)
 		return err
 	}
 
-	dashboard.selectNodeByIndex(0)
-
-	// handle panic & stop dashboard gracefully on exit
+	// handle panic & stop dashboard gracefully on exit; the terminal is already set up
 	defer func() {
 		if r := recover(); r != nil {
 			runErr = fmt.Errorf("dashboard panic: %v", r)
@@ -447,6 +459,8 @@ func Run(ctx context.Context, cli *client.Client, opts ...Option) (runErr error)
 
 		dashboard.app.Stop()
 	}()
+
+	dashboard.selectNodeByIndex(0)
 
 	dashboard.selectScreen(ScreenSummary)
 
