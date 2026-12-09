@@ -62,17 +62,50 @@ type PullResult struct {
 // backoff. Unlike the runtime controller's goroutine this is bounded work rather than process
 // supervision.
 type ImageController struct {
-	// State provides access to the COSI state, needed to resolve registry configuration.
-	State state.State
+	// state provides access to the COSI state, needed to resolve registry configuration.
+	state state.State
 
-	// PullerProvider is overridable for testing.
-	PullerProvider func() (Puller, error)
+	pullerProvider func() (Puller, error)
 
-	// pullTimeout and retryInterval set the retry policy; overridable for testing.
 	pullTimeout, retryInterval time.Duration
 
 	// pulls tracks the in-flight pulls, keyed by container ID.
 	pulls map[string]*pullState
+}
+
+// ImageControllerOption customizes an ImageController.
+type ImageControllerOption func(*ImageController)
+
+// WithPullerProvider overrides how the controller obtains a Puller; used for testing.
+func WithPullerProvider(provider func() (Puller, error)) ImageControllerOption {
+	return func(ctrl *ImageController) {
+		ctrl.pullerProvider = provider
+	}
+}
+
+// WithRetryPolicy overrides the pull timeout and the retry interval; used for testing.
+func WithRetryPolicy(pullTimeout, retryInterval time.Duration) ImageControllerOption {
+	return func(ctrl *ImageController) {
+		ctrl.pullTimeout = pullTimeout
+		ctrl.retryInterval = retryInterval
+	}
+}
+
+// NewImageController creates an ImageController.
+func NewImageController(st state.State, opts ...ImageControllerOption) *ImageController {
+	ctrl := &ImageController{
+		state:         st,
+		pullTimeout:   image.PullTimeout,
+		retryInterval: image.PullRetryInterval,
+	}
+
+	ctrl.pullerProvider = ctrl.defaultPullerProvider
+
+	for _, opt := range opts {
+		opt(ctrl)
+	}
+
+	return ctrl
 }
 
 // Name implements controller.Controller interface.
@@ -301,18 +334,6 @@ func (state *pullState) stop() {
 //
 //nolint:gocyclo,cyclop
 func (ctrl *ImageController) Run(ctx context.Context, runtime controller.Runtime, logger *zap.Logger) error {
-	if ctrl.PullerProvider == nil {
-		ctrl.PullerProvider = ctrl.defaultPullerProvider
-	}
-
-	if ctrl.pullTimeout == 0 {
-		ctrl.pullTimeout = image.PullTimeout
-	}
-
-	if ctrl.retryInterval == 0 {
-		ctrl.retryInterval = image.PullRetryInterval
-	}
-
 	ctrl.pulls = map[string]*pullState{}
 
 	notifyCh := make(chan struct{}, 1)
@@ -351,7 +372,7 @@ func (ctrl *ImageController) Run(ctx context.Context, runtime controller.Runtime
 		}
 
 		if criUp && puller == nil {
-			if puller, err = ctrl.PullerProvider(); err != nil {
+			if puller, err = ctrl.pullerProvider(); err != nil {
 				logger.Error("failed to create image puller", zap.Error(err))
 
 				return fmt.Errorf("failed to create image puller: %w", err)
@@ -587,8 +608,8 @@ func (ctrl *ImageController) defaultPullerProvider() (Puller, error) {
 
 	return &containerdPuller{
 		client:          client,
-		state:           ctrl.State,
-		registryBuilder: cri.RegistryBuilder(ctrl.State),
+		state:           ctrl.state,
+		registryBuilder: cri.RegistryBuilder(ctrl.state),
 	}, nil
 }
 

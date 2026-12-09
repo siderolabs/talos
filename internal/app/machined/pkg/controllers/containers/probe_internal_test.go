@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers_test
+package containers
 
 import (
 	"context"
@@ -30,7 +30,6 @@ import (
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
 	"github.com/siderolabs/talos/internal/pkg/testport"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
@@ -62,7 +61,7 @@ func runProbe(t *testing.T, healthCheck containers.ContainerHealthCheckSpec) err
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	return containersctrl.NewProbeWithDialer(healthCheck, hostDialer)(ctx)
+	return NewProbeWithDialer(healthCheck, hostDialer)(ctx)
 }
 
 func TestProbeTCP(t *testing.T) {
@@ -213,7 +212,7 @@ func TestProbeLoopThreshold(t *testing.T) {
 		return err
 	}
 
-	containersctrl.RunProbeLoop(ctx, containers.ContainerHealthCheckSpec{
+	runProbeLoop(ctx, containers.ContainerHealthCheckSpec{
 		Interval:         time.Millisecond,
 		Timeout:          time.Second,
 		FailureThreshold: 2,
@@ -261,7 +260,7 @@ func TestProbeLoopIntervalAfterCheck(t *testing.T) {
 		return checkCtx.Err()
 	}
 
-	containersctrl.RunProbeLoop(ctx, containers.ContainerHealthCheckSpec{
+	runProbeLoop(ctx, containers.ContainerHealthCheckSpec{
 		Interval:         interval,
 		Timeout:          interval,
 		FailureThreshold: 1,
@@ -302,7 +301,7 @@ func TestNewProbeHostNetwork(t *testing.T) {
 
 	t.Cleanup(func() { listener.Close() }) //nolint:errcheck
 
-	probe := containersctrl.NewProbe(containersctrl.ProbeTarget{
+	probe := NewProbe(ProbeTarget{
 		// Not known, and not needed: the PID only identifies the network namespace of a non-host
 		// container.
 		PID:         0,
@@ -324,7 +323,7 @@ func TestNewProbeHostNetwork(t *testing.T) {
 func TestNewProbeMissingNetNS(t *testing.T) {
 	t.Parallel()
 
-	probe := containersctrl.NewProbe(containersctrl.ProbeTarget{
+	probe := NewProbe(ProbeTarget{
 		// Above the kernel's PID limit, so never a live process.
 		PID: math.MaxUint32,
 		HealthCheck: containers.ContainerHealthCheckSpec{
@@ -340,7 +339,7 @@ func TestNewProbeMissingNetNS(t *testing.T) {
 func TestNewProbeUnknownPID(t *testing.T) {
 	t.Parallel()
 
-	probe := containersctrl.NewProbe(containersctrl.ProbeTarget{
+	probe := NewProbe(ProbeTarget{
 		HealthCheck: containers.ContainerHealthCheckSpec{
 			Kind: string(config.ContainerHealthCheckKindTCP),
 			Port: 80,
@@ -536,12 +535,12 @@ func TestNewProbeNetNS(t *testing.T) {
 
 			// Opened directly rather than through NewProbe: a thread ID cannot be pinned with a
 			// pidfd, which TestOpenTaskNetNS covers with a process of its own.
-			netNS, err := ns.GetNS(containersctrl.NetNSPath(tid))
+			netNS, err := ns.GetNS(netNSPath(tid))
 			require.NoError(t, err)
 
 			t.Cleanup(func() { assert.NoError(t, netNS.Close()) })
 
-			probe := containersctrl.NewProbeWithDialer(test.healthCheck, containersctrl.NetNSDialer(netNS))
+			probe := NewProbeWithDialer(test.healthCheck, netNSDialer(netNS))
 
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -560,7 +559,7 @@ func TestNewProbeNetNS(t *testing.T) {
 func TestNetNSPath(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "/proc/42/ns/net", containersctrl.NetNSPath(42))
+	assert.Equal(t, "/proc/42/ns/net", netNSPath(42))
 }
 
 // TestOpenTaskNetNS covers opening the network namespace of a task only while its PID still names a
@@ -583,18 +582,18 @@ func TestOpenTaskNetNS(t *testing.T) {
 		t.Skip("the cgroup of the test is only checked on the unified hierarchy")
 	}
 
-	netNS, err := containersctrl.OpenTaskNetNS(pid, ownCgroup)
+	netNS, err := openTaskNetNS(pid, ownCgroup)
 	require.NoError(t, err)
 	assert.NoError(t, netNS.Close())
 
-	_, err = containersctrl.OpenTaskNetNS(pid, "/taloscontainers/web")
+	_, err = openTaskNetNS(pid, "/taloscontainers/web")
 	assert.ErrorContains(t, err, fmt.Sprintf("PID %d is not the container task", pid))
 
 	require.NoError(t, cmd.Process.Kill())
 	assert.Error(t, cmd.Wait())
 
 	// Gone, or, should the PID have been reused already, another process outside the cgroup.
-	_, err = containersctrl.OpenTaskNetNS(pid, ownCgroup)
+	_, err = openTaskNetNS(pid, ownCgroup)
 	assert.Error(t, err)
 }
 
@@ -629,10 +628,10 @@ func TestTaskNetNSDialerOpensPerCheck(t *testing.T) {
 	}
 
 	// Built from the dialer NewProbe uses: the test process is in no container's cgroup.
-	probe := containersctrl.NewProbeWithDialer(containers.ContainerHealthCheckSpec{
+	probe := NewProbeWithDialer(containers.ContainerHealthCheckSpec{
 		Kind: string(config.ContainerHealthCheckKindTCP),
 		Port: listenerPort(t, listener.Addr().String()),
-	}, containersctrl.TaskNetNSDialer(pid, ownCgroup))
+	}, taskNetNSDialer(pid, ownCgroup))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -649,5 +648,5 @@ func TestTaskNetNSDialerOpensPerCheck(t *testing.T) {
 func TestTaskCgroupPath(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "/taloscontainers/web", containersctrl.TaskCgroupPath("web"))
+	assert.Equal(t, "/taloscontainers/web", taskCgroupPath("web"))
 }

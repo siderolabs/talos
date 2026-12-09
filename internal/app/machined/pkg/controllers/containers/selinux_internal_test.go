@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers_test
+package containers
 
 import (
 	"fmt"
@@ -12,19 +12,26 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
 	configcfg "github.com/siderolabs/talos/pkg/machinery/config/config"
 	containercfg "github.com/siderolabs/talos/pkg/machinery/config/types/container"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
+
+func newSELinuxDoc(name, image string) *containercfg.ContainerConfigV1Alpha1 {
+	doc := containercfg.NewContainerConfigV1Alpha1()
+	doc.MetaName = name
+	doc.ContainerImage = image
+
+	return doc
+}
 
 func TestSELinuxPair(t *testing.T) {
 	t.Parallel()
 
 	seen := map[[2]uint64]struct{}{}
 
-	for index := range uint64(containersctrl.SELinuxPairCount) {
-		low, high := containersctrl.SELinuxPair(index)
+	for index := range uint64(selinuxPairCount) {
+		low, high := selinuxPair(index)
 
 		require.Less(t, low, high)
 		require.Less(t, high, uint64(constants.SELinuxReservedCategoryStart-constants.SELinuxCRICategoryRange))
@@ -32,7 +39,7 @@ func TestSELinuxPair(t *testing.T) {
 		seen[[2]uint64{low, high}] = struct{}{}
 	}
 
-	assert.Len(t, seen, containersctrl.SELinuxPairCount)
+	assert.Len(t, seen, selinuxPairCount)
 }
 
 func TestAllocateSELinuxLevels(t *testing.T) {
@@ -42,14 +49,14 @@ func TestAllocateSELinuxLevels(t *testing.T) {
 	containerConfigs := make([]configcfg.ContainerConfig, 0, 1000)
 
 	for i := range 1000 {
-		containerConfigs = append(containerConfigs, newDoc(fmt.Sprintf("container-%d", i), "nginx"))
+		containerConfigs = append(containerConfigs, newSELinuxDoc(fmt.Sprintf("container-%d", i), "nginx"))
 	}
 
-	privileged := newDoc("privileged", "nginx")
+	privileged := newSELinuxDoc("privileged", "nginx")
 	privileged.SecurityConfig = &containercfg.ContainerSecurity{SecurityProfile: "privileged"}
 	containerConfigs = append(containerConfigs, privileged)
 
-	levels := containersctrl.AllocateSELinuxLevels(containerConfigs)
+	levels := allocateSELinuxLevels(containerConfigs)
 	require.Len(t, levels, 1000)
 	assert.NotContains(t, levels, "privileged")
 
@@ -73,9 +80,9 @@ func TestAllocateSELinuxLevels(t *testing.T) {
 	reversed := slices.Clone(containerConfigs)
 	slices.Reverse(reversed)
 
-	assert.Equal(t, levels, containersctrl.AllocateSELinuxLevels(reversed))
+	assert.Equal(t, levels, allocateSELinuxLevels(reversed))
 
 	// nor on the other containers, unless they collide
-	alone := containersctrl.AllocateSELinuxLevels(containerConfigs[:1])
+	alone := allocateSELinuxLevels(containerConfigs[:1])
 	assert.Equal(t, levels["container-0"], alone["container-0"])
 }
