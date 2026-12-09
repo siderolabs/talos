@@ -87,6 +87,17 @@ func (p *Provisioner) DestroyNetwork(state *provision.State) error {
 	return StopProcessByPidfile(state.GetRelativePath(vmnetKeepalivePidFile))
 }
 
+// VmnetRange returns the vmnet-shared start and end addresses for a network.
+//
+// vmnet requires every endpoint attached to the same shared network (the keepalive and every machine) to
+// pass identical start-address, end-address and subnet-mask values; an endpoint with a different range fails
+// with "cannot create vmnet interface: general failure". Both the keepalive and the machines must derive the
+// range from this function. The range starts at the gateway and ends at the last usable host of the subnet,
+// i.e., the broadcast address minus one.
+func VmnetRange(gateway netip.Addr, cidr netip.Prefix) (start, end netip.Addr) {
+	return gateway, netipx.RangeOfPrefix(cidr).To().Prev()
+}
+
 // startVmnetKeepalive launches a minimal, paused qemu VM whose only job is to open one vmnet endpoint
 // on the network's subnet, which creates the bridge and holds it open.
 //
@@ -96,10 +107,11 @@ func (p *Provisioner) DestroyNetwork(state *provision.State) error {
 // would busy-loop at over 100% CPU. The resume/stop round trip disarms it while the interface (and so the
 // bridge) stays open.
 func startVmnetKeepalive(state *provision.State, gateway netip.Addr, cidr netip.Prefix) (*exec.Cmd, error) {
-	// The end address is the last usable host of the subnet, i.e., the broadcast address minus one.
+	startAddr, endAddr := VmnetRange(gateway, cidr)
+
 	netdev := fmt.Sprintf(
 		"vmnet-shared,id=n0,start-address=%s,end-address=%s,subnet-mask=%s",
-		gateway, netipx.RangeOfPrefix(cidr).To().Prev(), net.IP(net.CIDRMask(cidr.Bits(), 32)),
+		startAddr, endAddr, net.IP(net.CIDRMask(cidr.Bits(), 32)),
 	)
 
 	qemuBinary, machineType, err := hostQemu()
