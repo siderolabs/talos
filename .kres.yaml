@@ -438,7 +438,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
@@ -1587,7 +1587,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
@@ -1662,7 +1662,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: unshallow-extensions
           nonMakeStep: true
@@ -1893,7 +1893,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
@@ -1972,7 +1972,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
@@ -2545,7 +2545,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
@@ -2616,7 +2616,7 @@ spec:
         - name: checkout extensions
           checkoutStep:
             repository: siderolabs/extensions
-            ref: main
+            ref: release-1.15
             path: _out/extensions
         - name: set variables
           nonMakeStep: true
