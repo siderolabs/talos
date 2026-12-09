@@ -1261,7 +1261,7 @@ const (
 	ModprobePath = "/sbin/modprobe"
 
 	// GoVersion is the version of Go compiler this release was built with.
-	GoVersion = "go1.27.4"
+	GoVersion = "go1.27.5"
 
 	// KubernetesTalosAPIServiceName is the name of the Kubernetes service to access Talos API.
 	KubernetesTalosAPIServiceName = "talos"
