@@ -35,6 +35,8 @@ ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Mounts[].O
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Mounts[].Source
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Mounts[].VolumeID
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Mounts[].VolumeName
+ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Network.Interfaces[].Link
+ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Network.Interfaces[].Name
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Security.CapabilitiesAdd[]
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Security.CapabilitiesDrop[]
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Security.SELinuxLevel
@@ -56,6 +58,8 @@ ContainerSpecs.containers.talos.dev ContainerSpecSpec.Mounts[].Kind
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Mounts[].Options[]
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Mounts[].Source
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Mounts[].VolumeName
+ContainerSpecs.containers.talos.dev ContainerSpecSpec.Network.Interfaces[].Link
+ContainerSpecs.containers.talos.dev ContainerSpecSpec.Network.Interfaces[].Name
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Security.CapabilitiesAdd[]
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Security.CapabilitiesDrop[]
 ContainerSpecs.containers.talos.dev ContainerSpecSpec.Security.SELinuxLevel
