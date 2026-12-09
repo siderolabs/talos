@@ -159,12 +159,12 @@ func TestImageSuite(t *testing.T) {
 		puller:  puller,
 		Timeout: 15 * time.Second,
 		AfterSetup: func(suite *ctest.DefaultSuite) {
-			ctrl := &containersctrl.ImageController{
-				PullerProvider: func() (containersctrl.Puller, error) { return puller, nil },
-			}
-
 			// Retry every few milliseconds, giving up after about a second.
-			ctrl.SetPullRetryPolicy(2*time.Second, 10*time.Millisecond)
+			ctrl := containersctrl.NewImageController(
+				nil,
+				containersctrl.WithPullerProvider(func() (containersctrl.Puller, error) { return puller, nil }),
+				containersctrl.WithRetryPolicy(2*time.Second, 10*time.Millisecond),
+			)
 
 			suite.Require().NoError(suite.Runtime().RegisterController(ctrl))
 		},
