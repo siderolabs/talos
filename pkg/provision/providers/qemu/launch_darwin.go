@@ -12,6 +12,7 @@ import (
 	"os/exec"
 
 	"github.com/siderolabs/talos/pkg/provision"
+	"github.com/siderolabs/talos/pkg/provision/providers/vm"
 )
 
 type networkConfig struct {
@@ -21,10 +22,9 @@ type networkConfig struct {
 }
 
 func getLaunchNetworkConfig(state *provision.State, clusterReq provision.ClusterRequest, nodeReq provision.NodeRequest) networkConfig {
-	// This ip will be assigned to the bridge
-	// The following ips will be assigned to the vms
-	startAddr := clusterReq.Nodes[0].IPs[0].Prev()
-	endAddr := clusterReq.Nodes[len(clusterReq.Nodes)-1].IPs[0].Next()
+	// The range must match the vmnet keepalive's exactly, as vmnet rejects endpoints on the same shared
+	// network with differing ranges. Node IPs are assigned by the cluster dhcpd, not by this range.
+	startAddr, endAddr := vm.VmnetRange(clusterReq.Network.GatewayAddrs[0], clusterReq.Network.CIDRs[0])
 
 	return networkConfig{
 		networkConfigBase: getLaunchNetworkConfigBase(state, clusterReq, nodeReq),
