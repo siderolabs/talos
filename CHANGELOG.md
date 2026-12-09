@@ -1,3 +1,97 @@
+## [Talos 1.14.8](https://github.com/siderolabs/talos/releases/tag/v1.14.8) (2026-12-09)
+
+Welcome to the v1.14.8 release of Talos!
+
+
+
+Please try out the release binaries and report any issues at
+https://github.com/siderolabs/talos/issues.
+
+### Unattended Install
+
+The installer now refuses to install to a disk which is in use (e.g. a partition of the disk is mounted, or the disk is a member of an active RAID array).
+
+
+### Component Updates
+
+Linux: 6.18.67
+containerd: 2.3.8
+runc: 1.5.3
+
+Talos is built with Go 1.26.12.
+
+
+### Contributors
+
+* Andrey Smirnov
+* Mateusz Urbanek
+* Noel Georgi
+* Ben
+* Jordan DESNOËS
+* Kendall Tauser
+* Noel
+
+### Changes
+<details><summary>23 commits</summary>
+<p>
+
+* [`e43a2ebe8`](https://github.com/siderolabs/talos/commit/e43a2ebe8d38f3729df7a3a8f29d39da8edb5921) chore: fix the branch name for extensions-libvirt
+* [`fb44b211f`](https://github.com/siderolabs/talos/commit/fb44b211f2a78bee90b591789940ba5a0f07f387) feat: updates via pkgs/tools
+* [`752179804`](https://github.com/siderolabs/talos/commit/7521798046f3f80f0a0a87a46b1fe3052fe5b795) fix: trust SideroLink tunnel interface in ingress firewall
+* [`9db0e2252`](https://github.com/siderolabs/talos/commit/9db0e225216f5b5fd6a8c81d8e22784baf1b33e7) fix: match LVM PVs by device identity, not path
+* [`eb82b7c5c`](https://github.com/siderolabs/talos/commit/eb82b7c5cd6fd45722001f67018c8044c6ef707e) fix: don't rerun a failed unattended install over an in-use disk
+* [`0ed290988`](https://github.com/siderolabs/talos/commit/0ed29098853ecf939d7f8239b5ef1b62b623884e) fix: bound the filesystem sync in SafeUnmount
+* [`a509f8b78`](https://github.com/siderolabs/talos/commit/a509f8b78d8df43c0b2fb763e2cd659fb8aa698e) fix: bind maintenance API to the SideroLink interface
+* [`da91dec49`](https://github.com/siderolabs/talos/commit/da91dec49241eff5c0b066a19ade1088a91771a3) fix: only wait for TPM-encrypted volumes before locking the PCR
+* [`efa17622b`](https://github.com/siderolabs/talos/commit/efa17622b1dda4b3034724646d3f0421cecf3fc1) fix: confine Kubernetes container log opens to /var/log/pods
+* [`de811a549`](https://github.com/siderolabs/talos/commit/de811a54971c72f9b052cf7fb8bf133f5311b0e9) test: drop the inner ".." case from the RESOLVE_BENEATH test
+* [`74244ec31`](https://github.com/siderolabs/talos/commit/74244ec310799b81ce08b34af2d933918cdb58ca) fix: write extension service config files to a detached tmpfs
+* [`f369c3992`](https://github.com/siderolabs/talos/commit/f369c3992041098890449b751aed5b7b957b2772) fix: keep xfs.UnixRoot path resolution inside the root
+* [`0ff0bef1f`](https://github.com/siderolabs/talos/commit/0ff0bef1fae0c945c33a60ee97b6c60d04593380) fix: prevent panics in the Talos ServiceAccount controller
+* [`ce1458072`](https://github.com/siderolabs/talos/commit/ce1458072e0821a5c2124f5ac12cf0d0734fc7e0) fix: don't skip PCR extension on transient TPM errors
+* [`b7778db01`](https://github.com/siderolabs/talos/commit/b7778db01dae3d940e99640cf600b9f7ad2c50b0) fix: kill leftover workloads before the volume teardown
+* [`33c95253a`](https://github.com/siderolabs/talos/commit/33c95253ac1591db04d520ae9f011bb92f21db25) fix: don't revert the upgrade on a failure of the boot that installed it
+* [`0ddc341ea`](https://github.com/siderolabs/talos/commit/0ddc341ea205e91868cdb992695129f1db11f296) fix: harden the image verification matching rules
+* [`73d3b6fb4`](https://github.com/siderolabs/talos/commit/73d3b6fb43f37e740a1b5eed46ad04bb02ac0b45) fix: don't panic machined on bogus cpufreq sysfs reads
+* [`530d5fe6c`](https://github.com/siderolabs/talos/commit/530d5fe6c5d68856da65dc5359aa9b7e05978e13) test: wait for MD arrays to finish rebuilding
+* [`4a1790278`](https://github.com/siderolabs/talos/commit/4a17902785796f2ada36a3e9e71b57a8288d13b7) fix: deliver mdadm monitor events written to stderr
+* [`e8fb491bf`](https://github.com/siderolabs/talos/commit/e8fb491bf2d916fff80392352c183694301a2e7f) fix: allow user etc files under iscsi and nvme
+* [`f04e8f657`](https://github.com/siderolabs/talos/commit/f04e8f657b860c91f69c5cc7008654d1fc64a46f) fix: enable write-intent bitmap on created md arrays
+* [`742dfaffd`](https://github.com/siderolabs/talos/commit/742dfaffdb6695aeb63fb143e2c8aa8877374980) chore: bump dis-vulncheck
+</p>
+</details>
+
+### Changes from siderolabs/pkgs
+<details><summary>4 commits</summary>
+<p>
+
+* [`192ef25`](https://github.com/siderolabs/pkgs/commit/192ef2589327f90619c521e8e6683786c444a1eb) feat: bump dependencies
+* [`126c132`](https://github.com/siderolabs/pkgs/commit/126c132a28f63df401750b6a8fdc3031597db651) feat: enable acpi ffh address space handler on arm64
+* [`ed4d5c3`](https://github.com/siderolabs/pkgs/commit/ed4d5c3462579840f445136567ffdd520d0bcbea) feat: update Linux firmware to 20261124
+* [`5a84a35`](https://github.com/siderolabs/pkgs/commit/5a84a35fee5f6feca4084380d212dc0309f6c793) feat: update Linux to 6.18.66
+</p>
+</details>
+
+### Changes from siderolabs/tools
+<details><summary>1 commit</summary>
+<p>
+
+* [`8e313ce`](https://github.com/siderolabs/tools/commit/8e313ce8b8d9da70369b7e290d09d5ab8562e4b6) feat: update for security issues
+</p>
+</details>
+
+### Dependency Changes
+
+* **github.com/containerd/containerd/v2**  v2.3.7 -> v2.3.8
+* **github.com/siderolabs/pkgs**           v1.14.0-66-ga1a4897 -> v1.14.0-70-g192ef25
+* **github.com/siderolabs/tools**          v1.14.0-12-g5959f76 -> v1.14.0-13-g8e313ce
+* **go.etcd.io/etcd/api/v3**               v3.7.3 -> v3.7.4
+* **go.etcd.io/etcd/client/pkg/v3**        v3.7.3 -> v3.7.4
+* **go.etcd.io/etcd/client/v3**            v3.7.3 -> v3.7.4
+* **go.etcd.io/etcd/etcdutl/v3**           v3.7.3 -> v3.7.4
+
+Previous release can be found at [v1.14.7](https://github.com/siderolabs/talos/releases/tag/v1.14.7)
+
 ## [Talos 1.14.7](https://github.com/siderolabs/talos/releases/tag/v1.14.7) (2026-11-24)
 
 Welcome to the v1.14.7 release of Talos!
