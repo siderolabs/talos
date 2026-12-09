@@ -26,9 +26,9 @@ ARTIFACTS := _out
 EMBED_TARGET ?= embed
 
 TOOLS_PREFIX ?= ghcr.io/siderolabs/tools
-TOOLS ?= v1.14.0-12-g5959f76
+TOOLS ?= v1.14.0-13-g8e313ce
 PKGS_PREFIX ?= ghcr.io/siderolabs
-PKGS ?= v1.14.0-66-ga1a4897
+PKGS ?= v1.14.0-70-g192ef25
 GENERATE_VEX_PREFIX ?= ghcr.io/siderolabs/generate-vex
 GENERATE_VEX ?= latest
 

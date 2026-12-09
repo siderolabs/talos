@@ -436,6 +436,8 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 				}
 
 				delete(volumeStatuses, volumeStatus.Metadata().ID())
+
+				continue
 			}
 
 			// publish the status right away instead of at the end of the pass: provisioning the volumes

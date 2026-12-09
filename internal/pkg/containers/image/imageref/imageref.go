@@ -189,11 +189,19 @@ func foldDockerHubDomain(domain string) string {
 	}
 }
 
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+
+	return s, "", false
+}
+
 // splitPort splits a registry domain into the host and the port.
 //
 // The host of an IPv6 registry is left in its brackets.
 func splitPort(domain string) (host, port string, ok bool) {
-	host, port, ok = strings.CutLast(domain, ":")
+	host, port, ok = cutLast(domain, ":")
 
 	// with no port, the last colon of an IPv6 address is inside of the brackets
 	if !ok || port == "" || strings.ContainsFunc(port, func(r rune) bool { return r < '0' || r > '9' }) {
