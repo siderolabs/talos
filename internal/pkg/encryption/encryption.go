@@ -386,6 +386,17 @@ func (h *Handler) readToken(ctx context.Context, path string, id int) (token.Tok
 			Type:     token.Type,
 			UserData: kmsData,
 		}, nil
+	case keys.TokenTypeKeyVolume:
+		var keyVolumeData keys.KeyVolumeToken
+
+		if err = json.Unmarshal(token.UserData, &keyVolumeData); err != nil {
+			return nil, err
+		}
+
+		return &luks.Token[*keys.KeyVolumeToken]{
+			Type:     token.Type,
+			UserData: &keyVolumeData,
+		}, nil
 	case keys.TokenTypeTPM:
 		tpmData := &keys.TPMToken{}
 

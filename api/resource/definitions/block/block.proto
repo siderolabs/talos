@@ -128,6 +128,8 @@ message EncryptionKey {
   repeated int64 tpmpc_rs = 7;
   // Only for Type == "tpm":
   repeated int64 tpm_pub_key_pc_rs = 8;
+  // Only for Type == "keyVolume":
+  string key_volume_device = 9;
 }
 
 // EncryptionSpec is the spec for volume encryption.

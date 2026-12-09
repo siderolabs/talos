@@ -54,6 +54,11 @@ func NewHandler(cfg block.EncryptionKey, options ...KeyOption) (Handler, error) 
 		if err != nil {
 			return nil, err
 		}
+	case block.EncryptionKeyVolume:
+		handler, err = newKeyVolumeHandler(key, cfg.KeyVolumeDevice, opts.VolumeID)
+		if err != nil {
+			return nil, err
+		}
 	case block.EncryptionKeyTPM:
 		if opts.TPMLocker == nil {
 			return nil, fmt.Errorf("failed to create TPM key handler at slot %d: no TPM lock function", cfg.Slot)

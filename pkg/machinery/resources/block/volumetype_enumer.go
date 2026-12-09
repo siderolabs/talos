@@ -783,11 +783,11 @@ func (i *NFSTransport) UnmarshalText(text []byte) error {
 	return err
 }
 
-const _EncryptionKeyTypeName = "staticnodeIDkmstpm"
+const _EncryptionKeyTypeName = "staticnodeIDkmstpmkeyVolume"
 
-var _EncryptionKeyTypeIndex = [...]uint8{0, 6, 12, 15, 18}
+var _EncryptionKeyTypeIndex = [...]uint8{0, 6, 12, 15, 18, 27}
 
-const _EncryptionKeyTypeLowerName = "staticnodeidkmstpm"
+const _EncryptionKeyTypeLowerName = "staticnodeidkmstpmkeyvolume"
 
 func (i EncryptionKeyType) String() string {
 	if i < 0 || i >= EncryptionKeyType(len(_EncryptionKeyTypeIndex)-1) {
@@ -804,15 +804,17 @@ func _EncryptionKeyTypeNoOp() {
 	_ = x[EncryptionKeyNodeID-(1)]
 	_ = x[EncryptionKeyKMS-(2)]
 	_ = x[EncryptionKeyTPM-(3)]
+	_ = x[EncryptionKeyVolume-(4)]
 }
 
-var _EncryptionKeyTypeValues = []EncryptionKeyType{EncryptionKeyStatic, EncryptionKeyNodeID, EncryptionKeyKMS, EncryptionKeyTPM}
+var _EncryptionKeyTypeValues = []EncryptionKeyType{EncryptionKeyStatic, EncryptionKeyNodeID, EncryptionKeyKMS, EncryptionKeyTPM, EncryptionKeyVolume}
 
 var _EncryptionKeyTypeNameToValueMap = map[string]EncryptionKeyType{
 	_EncryptionKeyTypeName[0:6]:   EncryptionKeyStatic,
 	_EncryptionKeyTypeName[6:12]:  EncryptionKeyNodeID,
 	_EncryptionKeyTypeName[12:15]: EncryptionKeyKMS,
 	_EncryptionKeyTypeName[15:18]: EncryptionKeyTPM,
+	_EncryptionKeyTypeName[18:27]: EncryptionKeyVolume,
 }
 
 var _EncryptionKeyTypeLowerNameToValueMap = map[string]EncryptionKeyType{
@@ -820,6 +822,7 @@ var _EncryptionKeyTypeLowerNameToValueMap = map[string]EncryptionKeyType{
 	_EncryptionKeyTypeLowerName[6:12]:  EncryptionKeyNodeID,
 	_EncryptionKeyTypeLowerName[12:15]: EncryptionKeyKMS,
 	_EncryptionKeyTypeLowerName[15:18]: EncryptionKeyTPM,
+	_EncryptionKeyTypeLowerName[18:27]: EncryptionKeyVolume,
 }
 
 var _EncryptionKeyTypeNames = []string{
@@ -827,6 +830,7 @@ var _EncryptionKeyTypeNames = []string{
 	_EncryptionKeyTypeName[6:12],
 	_EncryptionKeyTypeName[12:15],
 	_EncryptionKeyTypeName[15:18],
+	_EncryptionKeyTypeName[18:27],
 }
 
 // EncryptionKeyTypeString retrieves an enum value from the enum constants string name.

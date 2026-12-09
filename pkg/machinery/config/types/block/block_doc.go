@@ -169,6 +169,13 @@ func (EncryptionKey) Doc() *encoder.Doc {
 				Comments:    [3]string{"" /* encoder.HeadComment */, "KMS managed encryption key." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
+				Name:        "keyVolume",
+				Type:        "EncryptionKeyVolume",
+				Note:        "",
+				Description: "Derive the key from a separate local block device. Supported only for STATE and EPHEMERAL.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Derive the key from a separate local block device. Supported only for STATE and EPHEMERAL." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
 				Name:        "tpm",
 				Type:        "EncryptionKeyTPM",
 				Note:        "",
@@ -236,6 +243,31 @@ func (EncryptionKeyKMS) Doc() *encoder.Doc {
 	}
 
 	doc.AddExample("", exampleKMSKey())
+
+	return doc
+}
+
+func (EncryptionKeyVolume) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "EncryptionKeyVolume",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "EncryptionKeyVolume references a separately initialized key volume." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "EncryptionKeyVolume references a separately initialized key volume.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "EncryptionKey",
+				FieldName: "keyVolume",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "device",
+				Type:        "string",
+				Note:        "",
+				Description: "Stable path to the dedicated key device under /dev/disk/by-id/. The device must contain an initialized key volume record and must be available before the encrypted volume is mounted.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Stable path to the dedicated key device under /dev/disk/by-id/. The device must contain an initialized key volume record and must be available before the encrypted volume is mounted." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
 
 	return doc
 }
@@ -1547,6 +1579,7 @@ func GetFileDoc() *encoder.FileDoc {
 			EncryptionKey{}.Doc(),
 			EncryptionKeyStatic{}.Doc(),
 			EncryptionKeyKMS{}.Doc(),
+			EncryptionKeyVolume{}.Doc(),
 			EncryptionKeyTPM{}.Doc(),
 			EncryptionKeyTPMOptions{}.Doc(),
 			EncryptionKeyNodeID{}.Doc(),

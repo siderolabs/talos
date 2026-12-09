@@ -118,6 +118,9 @@ type EncryptionKey struct {
 	//     KMS managed encryption key.
 	KeyKMS *EncryptionKeyKMS `yaml:"kms,omitempty"`
 	//   description: >
+	//     Derive the key from a separate local block device. Supported only for STATE and EPHEMERAL.
+	KeyVolumeSpec *EncryptionKeyVolume `yaml:"keyVolume,omitempty" json:",omitempty"`
+	//   description: >
 	//     Enable TPM based disk encryption.
 	KeyTPM *EncryptionKeyTPM `yaml:"tpm,omitempty"`
 	//   description: >
@@ -157,6 +160,14 @@ type EncryptionKeyKMS struct {
 	KMSEndpoint string `yaml:"endpoint"`
 }
 
+// EncryptionKeyVolume references a separately initialized key volume.
+type EncryptionKeyVolume struct {
+	//   description: >
+	//     Stable path to the dedicated key device under /dev/disk/by-id/. The device must contain an
+	//     initialized key volume record and must be available before the encrypted volume is mounted.
+	DevicePath string `yaml:"device"`
+}
+
 // EncryptionKeyTPM represents a key that is generated and then sealed/unsealed by the TPM.
 type EncryptionKeyTPM struct {
 	//   description: >
@@ -188,9 +199,11 @@ func exampleKMSKey() *EncryptionKeyKMS {
 }
 
 // Validate implements config.Validator interface.
-//
-//nolint:gocyclo
 func (s EncryptionSpec) Validate() ([]string, error) {
+	return s.validate(false)
+}
+
+func (s EncryptionSpec) validate(allowKeyVolume bool) ([]string, error) {
 	if s.IsZero() {
 		return nil, nil
 	}
@@ -218,20 +231,53 @@ func (s EncryptionSpec) Validate() ([]string, error) {
 
 		slotsInUse[key.KeySlot] = struct{}{}
 
-		if key.KeyStatic == nil && key.KeyNodeID == nil && key.KeyKMS == nil && key.KeyTPM == nil {
-			errs = errors.Join(errs, fmt.Errorf("at least one encryption key type must be specified for slot %d", key.KeySlot))
-		}
-
-		if key.KeyTPM != nil && key.KeyTPM.TPMOptions != nil {
-			for _, pcr := range key.KeyTPM.TPMOptions.PCRs {
-				if pcr < 0 || pcr > 23 {
-					errs = errors.Join(errs, fmt.Errorf("TPM PCR %d is out of range (0-23)", pcr))
-				}
-			}
+		if err := key.validate(allowKeyVolume); err != nil {
+			errs = errors.Join(errs, err)
 		}
 	}
 
 	return nil, errs
+}
+
+func (key EncryptionKey) validate(allowKeyVolume bool) error {
+	var errs error
+
+	hasOtherKey := key.KeyStatic != nil || key.KeyNodeID != nil || key.KeyKMS != nil || key.KeyTPM != nil
+	if !hasOtherKey && key.KeyVolumeSpec == nil {
+		errs = errors.Join(errs, fmt.Errorf("at least one encryption key type must be specified for slot %d", key.KeySlot))
+	}
+
+	if key.KeyVolumeSpec != nil {
+		if !allowKeyVolume {
+			errs = errors.Join(errs, errors.New("keyVolume is supported only on STATE and EPHEMERAL VolumeConfig documents"))
+		}
+
+		if hasOtherKey {
+			errs = errors.Join(errs, fmt.Errorf("keyVolume cannot be combined with another key type in slot %d", key.KeySlot))
+		}
+
+		if err := block.ValidateKeyVolumeDevice(key.KeyVolumeSpec.DevicePath); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("invalid keyVolume in slot %d: %w", key.KeySlot, err))
+		}
+	}
+
+	return errors.Join(errs, key.KeyTPM.validateOptions())
+}
+
+func (tpm *EncryptionKeyTPM) validateOptions() error {
+	if tpm == nil || tpm.TPMOptions == nil {
+		return nil
+	}
+
+	var errs error
+
+	for _, pcr := range tpm.TPMOptions.PCRs {
+		if pcr < 0 || pcr > 23 {
+			errs = errors.Join(errs, fmt.Errorf("TPM PCR %d is out of range (0-23)", pcr))
+		}
+	}
+
+	return errs
 }
 
 // Provider implements the config.Provider interface.
@@ -304,6 +350,20 @@ func (k EncryptionKey) KMS() config.EncryptionKeyKMS {
 	}
 
 	return k.KeyKMS
+}
+
+// KeyVolume implements the config.EncryptionKey interface.
+func (k EncryptionKey) KeyVolume() config.EncryptionKeyVolume {
+	if k.KeyVolumeSpec == nil {
+		return nil
+	}
+
+	return k.KeyVolumeSpec
+}
+
+// Device implements the config.EncryptionKeyVolume interface.
+func (e *EncryptionKeyVolume) Device() string {
+	return e.DevicePath
 }
 
 // TPM implements the config.Provider interface.
