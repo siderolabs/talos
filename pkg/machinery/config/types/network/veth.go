@@ -10,13 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"strings"
-	"unicode"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/internal/registry"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
 
 // VethKind is a Veth config document kind.
@@ -176,21 +175,12 @@ func (s *VethConfigV1Alpha1) Validate(validation.RuntimeMode, ...validation.Opti
 }
 
 func validateVethLinkName(field, name string) error {
-	switch {
-	case name == "":
+	if name == "" {
 		return fmt.Errorf("%s must be specified", field)
-	case len(name) > 15:
-		return fmt.Errorf("%s must not exceed 15 bytes", field)
-	case name == "." || name == "..":
-		return fmt.Errorf("%s must not be %q", field, name)
-	case strings.ContainsAny(name, "/:"):
-		return fmt.Errorf("%s must not contain '/' or ':'", field)
 	}
 
-	for _, r := range name {
-		if !unicode.IsPrint(r) || unicode.IsSpace(r) {
-			return fmt.Errorf("%s must not contain whitespace or non-printable characters", field)
-		}
+	if err := nethelpers.ValidateLinkName(name); err != nil {
+		return fmt.Errorf("%s %w", field, err)
 	}
 
 	return nil

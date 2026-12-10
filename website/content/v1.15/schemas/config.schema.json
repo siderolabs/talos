@@ -1471,6 +1471,20 @@
       ],
       "description": "StaticEndpointsConfig is a config document to provide a static list of control plane endpoints.\\nTalos discovers control plane endpoints dynamically from the discovery service, the Kubernetes API server endpoints, and the cluster control plane endpoint.\\nThe control plane endpoints are used by worker nodes to reach trustd, and by control plane nodes to join etcd.\\nThis document provides a static list of control plane node addresses and hostnames which is merged with the dynamically discovered endpoints.\\nIt is useful when the discovery service is not available, or in clusters without Kubernetes.\\n\\nThe list is not trusted: every connection is authenticated with TLS, and unreachable endpoints are skipped.\\nEndpoints don't include a port, as the port is defined by the service being accessed.\\n"
     },
+    "container.ContainerAddressing": {
+      "properties": {
+        "static": {
+          "$ref": "#/$defs/container.ContainerStaticAddressing",
+          "title": "static",
+          "description": "Static addresses and routes.\n",
+          "markdownDescription": "Static addresses and routes.",
+          "x-intellij-html-description": "\u003cp\u003eStatic addresses and routes.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ContainerAddressing configures the addressing of a container interface."
+    },
     "container.ContainerCapabilities": {
       "properties": {
         "add": {
@@ -1891,14 +1905,52 @@
         "mode": {
           "type": "string",
           "title": "mode",
-          "description": "Network mode.\n\nnone gives the container its own empty network namespace with no host access.\nhost shares the host network namespace, so the container sees every interface and\ncan bind any port.\n",
-          "markdownDescription": "Network mode.\n\n`none` gives the container its own empty network namespace with no host access.\n`host` shares the host network namespace, so the container sees every interface and\ncan bind any port.",
-          "x-intellij-html-description": "\u003cp\u003eNetwork mode.\u003c/p\u003e\n\n\u003cp\u003e\u003ccode\u003enone\u003c/code\u003e gives the container its own empty network namespace with no host access.\n\u003ccode\u003ehost\u003c/code\u003e shares the host network namespace, so the container sees every interface and\ncan bind any port.\u003c/p\u003e\n"
+          "description": "Network mode.\n\nnone gives the container its own empty network namespace with no host access.\nhost shares the host network namespace, so the container sees every interface and\ncan bind any port.\nbridge gives the container its own network namespace, with interfaces connected to\nhost bridges.\n",
+          "markdownDescription": "Network mode.\n\n`none` gives the container its own empty network namespace with no host access.\n`host` shares the host network namespace, so the container sees every interface and\ncan bind any port.\n`bridge` gives the container its own network namespace, with `interfaces` connected to\nhost bridges.",
+          "x-intellij-html-description": "\u003cp\u003eNetwork mode.\u003c/p\u003e\n\n\u003cp\u003e\u003ccode\u003enone\u003c/code\u003e gives the container its own empty network namespace with no host access.\n\u003ccode\u003ehost\u003c/code\u003e shares the host network namespace, so the container sees every interface and\ncan bind any port.\n\u003ccode\u003ebridge\u003c/code\u003e gives the container its own network namespace, with \u003ccode\u003einterfaces\u003c/code\u003e connected to\nhost bridges.\u003c/p\u003e\n"
+        },
+        "interfaces": {
+          "items": {
+            "$ref": "#/$defs/container.ContainerNetworkInterface"
+          },
+          "type": "array",
+          "title": "interfaces",
+          "description": "Interfaces of the container’s network namespace, required with the bridge mode.\n\nEach interface is a veth pair: one end is inside the container, the other is a port\nof the host bridge link.\n",
+          "markdownDescription": "Interfaces of the container's network namespace, required with the `bridge` mode.\n\nEach interface is a veth pair: one end is inside the container, the other is a port\nof the host bridge `link`.",
+          "x-intellij-html-description": "\u003cp\u003eInterfaces of the container\u0026rsquo;s network namespace, required with the \u003ccode\u003ebridge\u003c/code\u003e mode.\u003c/p\u003e\n\n\u003cp\u003eEach interface is a veth pair: one end is inside the container, the other is a port\nof the host bridge \u003ccode\u003elink\u003c/code\u003e.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "ContainerNetwork configures the container's network namespace."
+    },
+    "container.ContainerNetworkInterface": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "name",
+          "description": "Name of the interface inside the container.\n\nMust not be one the kernel creates in every network namespace: lo, or a tunnel fallback\ndevice such as sit0, tunl0 or gre0.\n",
+          "markdownDescription": "Name of the interface inside the container.\n\nMust not be one the kernel creates in every network namespace: `lo`, or a tunnel fallback\ndevice such as `sit0`, `tunl0` or `gre0`.",
+          "x-intellij-html-description": "\u003cp\u003eName of the interface inside the container.\u003c/p\u003e\n\n\u003cp\u003eMust not be one the kernel creates in every network namespace: \u003ccode\u003elo\u003c/code\u003e, or a tunnel fallback\ndevice such as \u003ccode\u003esit0\u003c/code\u003e, \u003ccode\u003etunl0\u003c/code\u003e or \u003ccode\u003egre0\u003c/code\u003e.\u003c/p\u003e\n"
+        },
+        "link": {
+          "type": "string",
+          "title": "link",
+          "description": "Name of the host bridge to connect the interface to.\n",
+          "markdownDescription": "Name of the host bridge to connect the interface to.",
+          "x-intellij-html-description": "\u003cp\u003eName of the host bridge to connect the interface to.\u003c/p\u003e\n"
+        },
+        "addressing": {
+          "$ref": "#/$defs/container.ContainerAddressing",
+          "title": "addressing",
+          "description": "Addressing of the interface.\n",
+          "markdownDescription": "Addressing of the interface.",
+          "x-intellij-html-description": "\u003cp\u003eAddressing of the interface.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ContainerNetworkInterface is a container interface connected to a host bridge."
     },
     "container.ContainerResourceLimits": {
       "properties": {
@@ -1978,6 +2030,29 @@
       "additionalProperties": false,
       "type": "object",
       "description": "ContainerRestart configures how the container is restarted after it exits."
+    },
+    "container.ContainerRoute": {
+      "properties": {
+        "destination": {
+          "type": "string",
+          "pattern": "^[0-9a-f.:]+/\\d{1,3}$",
+          "title": "destination",
+          "description": "Destination prefix; the default route for the gateway’s address family if empty.\n",
+          "markdownDescription": "Destination prefix; the default route for the gateway's address family if empty.",
+          "x-intellij-html-description": "\u003cp\u003eDestination prefix; the default route for the gateway\u0026rsquo;s address family if empty.\u003c/p\u003e\n"
+        },
+        "gateway": {
+          "type": "string",
+          "pattern": "^[0-9a-f.:]+$",
+          "title": "gateway",
+          "description": "Gateway address; an on-link route if empty.\n\nMust be on-link: covered by an address of the interface or by an earlier route without a\ngateway, unless it is an IPv6 link-local address.\n",
+          "markdownDescription": "Gateway address; an on-link route if empty.\n\nMust be on-link: covered by an address of the interface or by an earlier route without a\ngateway, unless it is an IPv6 link-local address.",
+          "x-intellij-html-description": "\u003cp\u003eGateway address; an on-link route if empty.\u003c/p\u003e\n\n\u003cp\u003eMust be on-link: covered by an address of the interface or by an earlier route without a\ngateway, unless it is an IPv6 link-local address.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ContainerRoute is a route via a container interface."
     },
     "container.ContainerRunAs": {
       "properties": {
@@ -2077,6 +2152,34 @@
       "additionalProperties": false,
       "type": "object",
       "description": "ContainerSecurity configures the container's security posture."
+    },
+    "container.ContainerStaticAddressing": {
+      "properties": {
+        "addresses": {
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f.:]+/\\d{1,3}$"
+          },
+          "type": "array",
+          "title": "addresses",
+          "description": "Addresses with their prefix length.\n",
+          "markdownDescription": "Addresses with their prefix length.",
+          "x-intellij-html-description": "\u003cp\u003eAddresses with their prefix length.\u003c/p\u003e\n"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/container.ContainerRoute"
+          },
+          "type": "array",
+          "title": "routes",
+          "description": "Routes via the interface, added in order.\n\nNo two routes of the container may share a destination, nor share one with the prefix route\nthe kernel adds for an IPv4 address of an earlier or the same interface.\n",
+          "markdownDescription": "Routes via the interface, added in order.\n\nNo two routes of the container may share a destination, nor share one with the prefix route\nthe kernel adds for an IPv4 address of an earlier or the same interface.",
+          "x-intellij-html-description": "\u003cp\u003eRoutes via the interface, added in order.\u003c/p\u003e\n\n\u003cp\u003eNo two routes of the container may share a destination, nor share one with the prefix route\nthe kernel adds for an IPv4 address of an earlier or the same interface.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ContainerStaticAddressing configures static addresses and routes."
     },
     "container.ContainerTCPHealthCheck": {
       "properties": {

@@ -5,6 +5,7 @@
 package config
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/siderolabs/gen/optional"
@@ -166,12 +167,48 @@ const (
 	ContainerNetworkModeNone ContainerNetworkMode = "none"
 	// ContainerNetworkModeHost shares the host network namespace.
 	ContainerNetworkModeHost ContainerNetworkMode = "host"
+	// ContainerNetworkModeBridge gives the container its own network namespace, with interfaces
+	// connected to host bridges.
+	ContainerNetworkModeBridge ContainerNetworkMode = "bridge"
 )
 
 // ContainerNetworkConfig defines the container network settings.
 type ContainerNetworkConfig interface {
 	// Mode is the network namespace mode; defaults to none.
 	Mode() ContainerNetworkMode
+	// Interfaces of the container's network namespace in bridge mode.
+	Interfaces() []ContainerNetworkInterfaceConfig
+}
+
+// ContainerNetworkInterfaceConfig defines a container network interface.
+type ContainerNetworkInterfaceConfig interface {
+	// Name of the interface inside the container.
+	Name() string
+	// Link is the host bridge the interface is connected to.
+	Link() string
+	// Addressing of the interface; never nil.
+	Addressing() ContainerAddressingConfig
+}
+
+// ContainerAddressingConfig defines how a container interface is addressed.
+//
+// Exactly one method is present.
+type ContainerAddressingConfig interface {
+	Static() optional.Optional[ContainerStaticAddressingConfig]
+}
+
+// ContainerStaticAddressingConfig defines static addresses and routes.
+type ContainerStaticAddressingConfig interface {
+	Addresses() []netip.Prefix
+	Routes() []ContainerRouteConfig
+}
+
+// ContainerRouteConfig defines a single route.
+type ContainerRouteConfig interface {
+	// Destination of the route; the zero prefix means the default route.
+	Destination() netip.Prefix
+	// Gateway of the route; the zero address means an on-link route.
+	Gateway() netip.Addr
 }
 
 // ContainerResourcesConfig defines container resource limits.

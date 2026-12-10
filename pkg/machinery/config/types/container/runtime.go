@@ -25,48 +25,6 @@ import (
 // These mirror the conditions the network subsystem already reports.
 var validNetworkConditions = []string{"addresses", "connectivity", "hostname", "etcfiles"}
 
-// ContainerNetwork configures the container's network namespace.
-type ContainerNetwork struct {
-	//   description: |
-	//     Network mode.
-	//
-	//     `none` gives the container its own empty network namespace with no host access.
-	//     `host` shares the host network namespace, so the container sees every interface and
-	//     can bind any port.
-	//   values:
-	//     - none
-	//     - host
-	//   schema:
-	//     type: string
-	NetworkMode config.ContainerNetworkMode `yaml:"mode,omitempty"`
-}
-
-// Check interfaces.
-var (
-	_ config.ContainerNetworkConfig   = &ContainerNetwork{}
-	_ config.ContainerResourcesConfig = &ContainerResources{}
-	_ config.ContainerDependsOnConfig = &ContainerDependsOn{}
-)
-
-// Mode implements config.ContainerNetworkConfig interface.
-func (n *ContainerNetwork) Mode() config.ContainerNetworkMode {
-	if n.NetworkMode == "" {
-		return config.ContainerNetworkModeNone
-	}
-
-	return n.NetworkMode
-}
-
-// Validate checks the network settings.
-func (n *ContainerNetwork) Validate() error {
-	switch n.Mode() {
-	case config.ContainerNetworkModeNone, config.ContainerNetworkModeHost:
-		return nil
-	default:
-		return fmt.Errorf("unsupported network mode %q, expected none or host", n.NetworkMode)
-	}
-}
-
 // ContainerResources configures cgroup v2 resource limits.
 type ContainerResources struct {
 	//   description: |
