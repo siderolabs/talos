@@ -7,12 +7,14 @@
 package container
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/siderolabs/go-pointer"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 func (ContainerConfigV1Alpha1) Doc() *encoder.Doc {
@@ -672,15 +674,159 @@ func (ContainerNetwork) Doc() *encoder.Doc {
 				Name:        "mode",
 				Type:        "ContainerNetworkMode",
 				Note:        "",
-				Description: "Network mode.\n\n`none` gives the container its own empty network namespace with no host access.\n`host` shares the host network namespace, so the container sees every interface and\ncan bind any port.",
+				Description: "Network mode.\n\n`none` gives the container its own empty network namespace with no host access.\n`host` shares the host network namespace, so the container sees every interface and\ncan bind any port.\n`bridge` gives the container its own network namespace, with `interfaces` connected to\nhost bridges.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Network mode." /* encoder.LineComment */, "" /* encoder.FootComment */},
 				Values: []string{
 					"none",
 					"host",
+					"bridge",
 				},
+			},
+			{
+				Name:        "interfaces",
+				Type:        "[]ContainerNetworkInterface",
+				Note:        "",
+				Description: "Interfaces of the container's network namespace, required with the `bridge` mode.\n\nEach interface is a veth pair: one end is inside the container, the other is a port\nof the host bridge `link`.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Interfaces of the container's network namespace, required with the `bridge` mode." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 		},
 	}
+
+	return doc
+}
+
+func (ContainerNetworkInterface) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "ContainerNetworkInterface",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "ContainerNetworkInterface is a container interface connected to a host bridge." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "ContainerNetworkInterface is a container interface connected to a host bridge.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "ContainerNetwork",
+				FieldName: "interfaces",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "name",
+				Type:        "string",
+				Note:        "",
+				Description: "Name of the interface inside the container.\n\nMust not be one the kernel creates in every network namespace: `lo`, or a tunnel fallback\ndevice such as `sit0`, `tunl0` or `gre0`.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Name of the interface inside the container." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "link",
+				Type:        "string",
+				Note:        "",
+				Description: "Name of the host bridge to connect the interface to.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Name of the host bridge to connect the interface to." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "addressing",
+				Type:        "ContainerAddressing",
+				Note:        "",
+				Description: "Addressing of the interface.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Addressing of the interface." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.Fields[0].AddExample("", "eth0")
+	doc.Fields[1].AddExample("", "br0")
+
+	return doc
+}
+
+func (ContainerAddressing) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "ContainerAddressing",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "ContainerAddressing configures the addressing of a container interface." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "ContainerAddressing configures the addressing of a container interface.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "ContainerNetworkInterface",
+				FieldName: "addressing",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "static",
+				Type:        "ContainerStaticAddressing",
+				Note:        "",
+				Description: "Static addresses and routes.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Static addresses and routes." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	return doc
+}
+
+func (ContainerStaticAddressing) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "ContainerStaticAddressing",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "ContainerStaticAddressing configures static addresses and routes." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "ContainerStaticAddressing configures static addresses and routes.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "ContainerAddressing",
+				FieldName: "static",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "addresses",
+				Type:        "[]Prefix",
+				Note:        "",
+				Description: "Addresses with their prefix length.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Addresses with their prefix length." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "routes",
+				Type:        "[]ContainerRoute",
+				Note:        "",
+				Description: "Routes via the interface, added in order.\n\nNo two routes of the container may share a destination, nor share one with the prefix route\nthe kernel adds for an IPv4 address of an earlier or the same interface.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Routes via the interface, added in order." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.Fields[0].AddExample("", []meta.Prefix{{Prefix: netip.MustParsePrefix("10.5.0.10/24")}})
+
+	return doc
+}
+
+func (ContainerRoute) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "ContainerRoute",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "ContainerRoute is a route via a container interface." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "ContainerRoute is a route via a container interface.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "ContainerStaticAddressing",
+				FieldName: "routes",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "destination",
+				Type:        "Prefix",
+				Note:        "",
+				Description: "Destination prefix; the default route for the gateway's address family if empty.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Destination prefix; the default route for the gateway's address family if empty." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "gateway",
+				Type:        "Addr",
+				Note:        "",
+				Description: "Gateway address; an on-link route if empty.\n\nMust be on-link: covered by an address of the interface or by an earlier route without a\ngateway, unless it is an IPv6 link-local address.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Gateway address; an on-link route if empty." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.Fields[0].AddExample("", meta.Prefix{Prefix: netip.MustParsePrefix("10.0.0.0/8")})
+	doc.Fields[1].AddExample("", meta.Addr{Addr: netip.MustParseAddr("10.5.0.1")})
 
 	return doc
 }
@@ -1004,6 +1150,10 @@ func GetFileDoc() *encoder.FileDoc {
 			ContainerRestart{}.Doc(),
 			ContainerRunAs{}.Doc(),
 			ContainerNetwork{}.Doc(),
+			ContainerNetworkInterface{}.Doc(),
+			ContainerAddressing{}.Doc(),
+			ContainerStaticAddressing{}.Doc(),
+			ContainerRoute{}.Doc(),
 			ContainerResources{}.Doc(),
 			ContainerResourceLimits{}.Doc(),
 			ContainerDependsOn{}.Doc(),

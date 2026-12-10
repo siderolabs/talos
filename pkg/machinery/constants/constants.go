@@ -1689,3 +1689,10 @@ const (
 	// execution began.
 	ExitInstall = 7
 )
+
+// NetNSInterfaceNames are created by the kernel in every new network namespace: lo always, the rest
+// for each tunnel module loaded. These fallback devices cannot be renamed away or deleted, so no
+// other interface can be given their names.
+var NetNSInterfaceNames = []string{
+	"lo", "tunl0", "sit0", "ip6tnl0", "erspan0", "gre0", "gretap0", "ip_vti0", "ip6_vti0", "ip6gre0",
+}

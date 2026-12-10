@@ -351,7 +351,87 @@ ContainerNetwork configures the container's network namespace.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
-|`mode` |ContainerNetworkMode |Network mode.<br><br>`none` gives the container its own empty network namespace with no host access.<br>`host` shares the host network namespace, so the container sees every interface and<br>can bind any port.  |`none`<br />`host`<br /> |
+|`mode` |ContainerNetworkMode |Network mode.<br><br>`none` gives the container its own empty network namespace with no host access.<br>`host` shares the host network namespace, so the container sees every interface and<br>can bind any port.<br>`bridge` gives the container its own network namespace, with `interfaces` connected to<br>host bridges.  |`none`<br />`host`<br />`bridge`<br /> |
+|`interfaces` |<a href="#ContainerConfig.network.interfaces.">[]ContainerNetworkInterface</a> |Interfaces of the container's network namespace, required with the `bridge` mode.<br><br>Each interface is a veth pair: one end is inside the container, the other is a port<br>of the host bridge `link`.  | |
+
+
+
+
+### interfaces[] {#ContainerConfig.network.interfaces.}
+
+ContainerNetworkInterface is a container interface connected to a host bridge.
+
+
+
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|`name` |string |Name of the interface inside the container.<br><br>Must not be one the kernel creates in every network namespace: `lo`, or a tunnel fallback<br>device such as `sit0`, `tunl0` or `gre0`. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+name: eth0
+{{< /highlight >}}</details> | |
+|`link` |string |Name of the host bridge to connect the interface to. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+link: br0
+{{< /highlight >}}</details> | |
+|`addressing` |<a href="#ContainerConfig.network.interfaces..addressing">ContainerAddressing</a> |Addressing of the interface.  | |
+
+
+
+
+#### addressing {#ContainerConfig.network.interfaces..addressing}
+
+ContainerAddressing configures the addressing of a container interface.
+
+
+
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|`static` |<a href="#ContainerConfig.network.interfaces..addressing.static">ContainerStaticAddressing</a> |Static addresses and routes.  | |
+
+
+
+
+##### static {#ContainerConfig.network.interfaces..addressing.static}
+
+ContainerStaticAddressing configures static addresses and routes.
+
+
+
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|`addresses` |[]Prefix |Addresses with their prefix length. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+addresses:
+    - 10.5.0.10/24
+{{< /highlight >}}</details> | |
+|`routes` |<a href="#ContainerConfig.network.interfaces..addressing.static.routes.">[]ContainerRoute</a> |Routes via the interface, added in order.<br><br>No two routes of the container may share a destination, nor share one with the prefix route<br>the kernel adds for an IPv4 address of an earlier or the same interface.  | |
+
+
+
+
+###### routes[] {#ContainerConfig.network.interfaces..addressing.static.routes.}
+
+ContainerRoute is a route via a container interface.
+
+
+
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|`destination` |Prefix |Destination prefix; the default route for the gateway's address family if empty. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+destination: 10.0.0.0/8
+{{< /highlight >}}</details> | |
+|`gateway` |Addr |Gateway address; an on-link route if empty.<br><br>Must be on-link: covered by an address of the interface or by an earlier route without a<br>gateway, unless it is an IPv6 link-local address. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+gateway: 10.5.0.1
+{{< /highlight >}}</details> | |
+
+
+
+
+
+
+
+
 
 
 

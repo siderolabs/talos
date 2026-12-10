@@ -8,6 +8,8 @@ package container
 
 import (
 	"time"
+
+	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 )
 
 // DeepCopy generates a deep copy of *ContainerConfigV1Alpha1.
@@ -112,6 +114,24 @@ func (o *ContainerConfigV1Alpha1) DeepCopy() *ContainerConfigV1Alpha1 {
 	if o.NetworkConfig != nil {
 		cp.NetworkConfig = new(ContainerNetwork)
 		*cp.NetworkConfig = *o.NetworkConfig
+		if o.NetworkConfig.InterfacesConfig != nil {
+			cp.NetworkConfig.InterfacesConfig = make([]ContainerNetworkInterface, len(o.NetworkConfig.InterfacesConfig))
+			copy(cp.NetworkConfig.InterfacesConfig, o.NetworkConfig.InterfacesConfig)
+			for i4 := range o.NetworkConfig.InterfacesConfig {
+				if o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig != nil {
+					cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig = new(ContainerStaticAddressing)
+					*cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig = *o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig
+					if o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.AddressesConfig != nil {
+						cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.AddressesConfig = make([]meta.Prefix, len(o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.AddressesConfig))
+						copy(cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.AddressesConfig, o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.AddressesConfig)
+					}
+					if o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.RoutesConfig != nil {
+						cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.RoutesConfig = make([]ContainerRoute, len(o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.RoutesConfig))
+						copy(cp.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.RoutesConfig, o.NetworkConfig.InterfacesConfig[i4].AddressingConfig.StaticConfig.RoutesConfig)
+					}
+				}
+			}
+		}
 	}
 	if o.ResourcesConfig != nil {
 		cp.ResourcesConfig = new(ContainerResources)
