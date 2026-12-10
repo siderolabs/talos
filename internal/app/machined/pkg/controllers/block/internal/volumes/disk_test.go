@@ -41,7 +41,8 @@ func TestCheckDiskForProvisioning(t *testing.T) {
 			},
 
 			expected: volumes.CheckDiskResult{
-				DiskSize: 1 << 20,
+				DiskSize:       1 << 20,
+				RejectedReason: volumes.NotEnoughSpace,
 			},
 		},
 		{
@@ -84,7 +85,8 @@ func TestCheckDiskForProvisioning(t *testing.T) {
 			},
 
 			expected: volumes.CheckDiskResult{
-				CanProvision: false,
+				CanProvision:   false,
+				RejectedReason: volumes.WrongFormat,
 			},
 		},
 		{
@@ -120,7 +122,14 @@ func TestCheckDiskForProvisioning(t *testing.T) {
 			volumeCfg := block.NewVolumeConfig(block.NamespaceName, "TEST")
 			*volumeCfg.TypedSpec() = test.volumeConfig
 
-			assert.Equal(t, test.expected, volumes.CheckDiskForProvisioning(logger, diskPath, volumeCfg))
+			result := volumes.CheckDiskForProvisioning(logger, diskPath, volumeCfg)
+			assert.Equal(t, test.expected.CanProvision, result.CanProvision)
+			assert.Equal(t, test.expected.DiskSize, result.DiskSize)
+			assert.Equal(t, test.expected.HasGPT, result.HasGPT)
+
+			if !test.expected.CanProvision {
+				assert.Equal(t, test.expected.RejectedReason, result.RejectedReason)
+			}
 		})
 	}
 }

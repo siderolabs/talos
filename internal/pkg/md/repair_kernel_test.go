@@ -23,11 +23,11 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/md"
 )
 
-// attachLoop returns the loop device and its backing file.
-func attachLoop(t *testing.T, size int64) (device, image string) {
+// attachLoopIn returns the loop device and its backing file. It ties the backing file and detach to scope, which may outlive t.
+func attachLoop(t, scope *testing.T, size int64) (device, image string) {
 	t.Helper()
 
-	image = filepath.Join(t.TempDir(), "member.raw")
+	image = filepath.Join(scope.TempDir(), "member.raw")
 	require.NoError(t, os.WriteFile(image, nil, 0o644))
 	require.NoError(t, os.Truncate(image, size))
 
@@ -49,9 +49,9 @@ func attachLoop(t *testing.T, size int64) (device, image string) {
 
 	require.NoError(t, err)
 
-	t.Cleanup(func() {
+	scope.Cleanup(func() {
 		if err := loDev.Detach(); err != nil && !errors.Is(err, unix.ENXIO) {
-			assert.NoError(t, err)
+			assert.NoError(scope, err)
 		}
 	})
 
@@ -106,8 +106,8 @@ func kernelArray(t *testing.T) (m *md.MD, device, image0, image1 string) {
 		t.Skip("skipping test; mdadm is not available")
 	}
 
-	member0, image0 := attachLoop(t, 64*mib)
-	member1, image1 := attachLoop(t, 64*mib)
+	member0, image0 := attachLoop(t, t, 64*mib)
+	member1, image1 := attachLoop(t, t, 64*mib)
 
 	m, err = md.New(md.WithMdadmPath(mdadm))
 	require.NoError(t, err)
@@ -143,6 +143,14 @@ func TestRepairRangeKernel(t *testing.T) {
 	data := bytes.Repeat([]byte{0xaa}, 8*mib)
 	writeAt(t, device, 0, data)
 
+	// Wait for the initial full-array resync before changing either member behind MD's back.
+	mdDir := filepath.Join("/sys/block", filepath.Base(device), "md")
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, "none", readAttr(c, mdDir, "resync_start"))
+		assert.Equal(c, "idle", readAttr(c, mdDir, "sync_action"))
+	}, time.Minute, 100*time.Millisecond)
+
 	// with metadata 1.0 the array data starts at sector 0 of the members, so write to the second member
 	// behind the back of MD (via the backing file of the loop device, as writes to a block device claimed by
 	// MD might be refused): once inside the range, and once outside of it
@@ -156,29 +164,37 @@ func TestRepairRangeKernel(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotZero(t, mismatches)
 
-	// the range is identical on both members, with the data from the first one
-	assert.Equal(t, data[:rangeLength], readAt(t, image0, rangeOffset, rangeLength))
-	assert.Equal(t, data[:rangeLength], readAt(t, image1, rangeOffset, rangeLength))
+	checkCleanup := func() {
+		t.Helper()
 
-	// the divergence outside of the range is left alone
-	assert.Equal(t, diverged, readAt(t, image1, 4*mib, len(diverged)))
+		assert.Equal(t, "max", readAttr(t, mdDir, "sync_max"))
+		assert.Contains(t, readAttr(t, mdDir, "sync_speed_min"), "(system)")
 
-	mdDir := filepath.Join("/sys/block", filepath.Base(device), "md")
+		// Stopping the paused repair can start a bitmap resync. The kernel owns sync_min
+		// while it runs; wait for it to finish before checking either member.
+		if action := readAttr(t, mdDir, "sync_action"); action == "resync" {
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				assert.Equal(c, "none", readAttr(c, mdDir, "resync_start"))
+				assert.Equal(c, "idle", readAttr(c, mdDir, "sync_action"))
+			}, time.Minute, 100*time.Millisecond)
+		} else {
+			require.Equal(t, "idle", action)
+			assert.Equal(t, "0", readAttr(t, mdDir, "sync_min"))
+		}
 
-	for attr, expected := range map[string]string{
-		"sync_action": "idle",
-		"sync_min":    "0",
-		"sync_max":    "max",
-	} {
-		assert.Equal(t, expected, readAttr(t, mdDir, attr), attr)
+		assert.Equal(t, data[:rangeLength], readAt(t, image0, rangeOffset, rangeLength))
+		assert.Equal(t, data[:rangeLength], readAt(t, image1, rangeOffset, rangeLength))
+		assert.Equal(t, data[:len(diverged)], readAt(t, image0, 4*mib, len(diverged)))
+		assert.Equal(t, diverged, readAt(t, image1, 4*mib, len(diverged)))
 	}
 
-	assert.Contains(t, readAttr(t, mdDir, "sync_speed_min"), "(system)")
+	checkCleanup()
 
 	// nothing to repair anymore
 	mismatches, err = m.RepairRange(t.Context(), device, rangeOffset, rangeLength)
 	require.NoError(t, err)
 	assert.Zero(t, mismatches)
+	checkCleanup()
 }
 
 // TestRepairRangeKernelResync requests a range repair on an array which reads as idle, but has a resync

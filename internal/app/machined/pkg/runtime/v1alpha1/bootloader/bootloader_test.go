@@ -94,7 +94,7 @@ const mib = 1024 * 1024
 func TestCleanup(t *testing.T) {
 	checkRequirements(t)
 
-	disk := prepareRawImage(t, 2*1024*mib)
+	disk := prepareRawImage(t, 4*1024*mib)
 
 	dev, err := block.NewFromPath(disk, block.OpenForWrite())
 	assert.NoError(t, err)

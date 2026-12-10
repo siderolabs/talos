@@ -1351,6 +1351,38 @@ RUN --security=insecure --mount=type=cache,id=testspace,target=/tmp --mount=type
     -ldflags "${GO_LDFLAGS}" \
     -p ${UNITTEST_PARALLELISM} ${TESTPKGS}
 
+# The kernel-unit-tests target builds an image with the unit tests which need a real kernel (and so are
+# skipped under buildkit), to be run on a Talos node via `talosctl debug` (see hack/test/e2e-qemu.sh).
+
+FROM base AS kernel-unit-tests-build
+ARG TARGETARCH
+ARG GO_LDFLAGS
+ARG TESTPKGS
+ARG UNITTEST_PARALLELISM
+RUN --mount=type=cache,target=/.cache,id=talos/.cache <<EOF
+set -euo pipefail
+
+export GOOS=linux GOARCH=${TARGETARCH}
+
+go build -ldflags "${GO_LDFLAGS}" -o /out/usr/bin/test2json cmd/test2json
+go build -ldflags "${GO_LDFLAGS}" -o /out/runner ./internal/integration/kernelunit
+
+# Go builds each package in its own work directory. Its executor only copies files.
+go test -count=1 -p "${UNITTEST_PARALLELISM}" -ldflags "${GO_LDFLAGS}" \
+    -exec "sh /src/internal/integration/kernelunit/hack/collect.sh /src /out/src" ${TESTPKGS}
+EOF
+
+FROM tools-${TARGETARCH} AS kernel-unit-test-tools
+
+FROM scratch AS kernel-unit-tests
+# the Talos rootfs provides the tools the tests look up (mdadm, mkfs.*, dmsetup, ...)
+COPY --link --from=rootfs / /
+COPY --link --from=kernel-unit-tests-build /out/ /
+COPY --link --from=kernel-unit-test-tools /usr/bin/busybox /usr/bin/sh
+COPY --link --from=kernel-unit-test-tools /usr/bin/busybox /usr/bin/cat
+ENV PATH=/usr/bin:/usr/sbin:/bin:/sbin
+ENTRYPOINT ["/runner"]
+
 # The integration-test targets builds integration test binary.
 
 FROM base AS integration-test-linux-amd64-build
