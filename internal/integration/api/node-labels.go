@@ -16,6 +16,7 @@ import (
 	"github.com/siderolabs/talos/internal/integration/base"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
@@ -74,7 +75,22 @@ func (suite *NodeLabelsSuite) testUpdate(node string, isControlplane bool) {
 	k8sNode, err := suite.GetK8sNodeByInternalIP(suite.ctx, node)
 	suite.Require().NoError(err)
 
-	suite.T().Logf("updating labels on node %q (%q)", node, k8sNode.Name)
+	// labels set in the machine config by the cluster setup (e.g. for CSI tests) are kept as is,
+	// and test labels are applied on top of them
+	originalLabels := kubeNodeConfigLabels(nodeConfig)
+
+	withOriginal := func(labels map[string]string) map[string]string {
+		result := maps.Clone(originalLabels)
+		if result == nil {
+			result = make(map[string]string, len(labels))
+		}
+
+		maps.Copy(result, labels)
+
+		return result
+	}
+
+	suite.T().Logf("updating labels on node %q (%q), original labels %v", node, k8sNode.Name, originalLabels)
 
 	watchCh := suite.SetupNodeInformer(suite.ctx, k8sNode.Name)
 
@@ -83,10 +99,10 @@ func (suite *NodeLabelsSuite) testUpdate(node string, isControlplane bool) {
 	stdLabelValue := k8sNode.Labels[stdLabelName]
 
 	// set two new labels
-	suite.setNodeLabels(node, map[string]string{
+	suite.setNodeLabels(node, withOriginal(map[string]string{
 		"talos.dev/test1": "value1",
 		"talos.dev/test2": "value2",
-	})
+	}))
 
 	suite.waitUntil(watchCh, map[string]string{
 		"talos.dev/test1": "value1",
@@ -94,9 +110,9 @@ func (suite *NodeLabelsSuite) testUpdate(node string, isControlplane bool) {
 	})
 
 	// remove one label owned by Talos
-	suite.setNodeLabels(node, map[string]string{
+	suite.setNodeLabels(node, withOriginal(map[string]string{
 		"talos.dev/test1": "foo",
-	})
+	}))
 
 	suite.waitUntil(watchCh, map[string]string{
 		"talos.dev/test1": "foo",
@@ -105,10 +121,10 @@ func (suite *NodeLabelsSuite) testUpdate(node string, isControlplane bool) {
 
 	// on control plane node, try to override a label not owned by Talos
 	if isControlplane {
-		suite.setNodeLabels(node, map[string]string{
+		suite.setNodeLabels(node, withOriginal(map[string]string{
 			"talos.dev/test1": "foo2",
 			stdLabelName:      "bar",
-		})
+		}))
 
 		suite.waitUntil(watchCh, map[string]string{
 			"talos.dev/test1": "foo2",
@@ -116,13 +132,33 @@ func (suite *NodeLabelsSuite) testUpdate(node string, isControlplane bool) {
 		})
 	}
 
-	// remove all Talos Labels
-	suite.setNodeLabels(node, nil)
+	// remove all test labels, restoring the original ones
+	suite.setNodeLabels(node, originalLabels)
 
-	suite.waitUntil(watchCh, map[string]string{
+	expectedLabels := map[string]string{
 		"talos.dev/test1": "",
 		"talos.dev/test2": "",
-	})
+	}
+
+	// waitUntil treats empty values as "label is absent", so only check original labels with values
+	for k, v := range originalLabels {
+		if v != "" {
+			expectedLabels[k] = v
+		}
+	}
+
+	suite.waitUntil(watchCh, expectedLabels)
+}
+
+// kubeNodeConfigLabels returns a copy of the labels set in the KubeNodeConfig document.
+func kubeNodeConfigLabels(cfg config.Provider) map[string]string {
+	for _, doc := range cfg.Documents() {
+		if nodeConfig, ok := doc.(*k8s.KubeNodeConfigV1Alpha1); ok {
+			return maps.Clone(nodeConfig.LabelsConfig)
+		}
+	}
+
+	return nil
 }
 
 //nolint:gocyclo
