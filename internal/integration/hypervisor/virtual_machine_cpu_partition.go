@@ -36,9 +36,15 @@ const (
 	cpuPartitionPlainSlice = "memory"
 )
 
+// CPUPartitionSlicesSuite checks where virtual machines run under a CPU partition policy with slices.
+type CPUPartitionSlicesSuite struct{ LibvirtSuite }
+
+// SuiteName implements base.NamedSuite.
+func (suite *CPUPartitionSlicesSuite) SuiteName() string { return "hypervisor.CPUPartitionSlicesSuite" }
+
 // TestCPUPartitionSlices applies a CPU partition policy with an exclusive virtual machine slice,
 // reboots to make it the policy of the boot, and checks where virtual machines actually run.
-func (suite *LibvirtSuite) TestCPUPartitionSlices() {
+func (suite *CPUPartitionSlicesSuite) TestCPUPartitionSlices() {
 	if testing.Short() {
 		suite.T().Skip("skipping reboots in short mode")
 	}
@@ -146,7 +152,7 @@ func cpuPartitionVirtualMachinesDocument(host, vmRoot, exclusive, plain cpuset.C
 }
 
 // cpuPartitionGuest starts a diskless guest in the slice, removed again on cleanup.
-func (suite *LibvirtSuite) cpuPartitionGuest(node, name, slice string) *hypervisorcfg.VirtualMachineConfigV1Alpha1 {
+func (suite *CPUPartitionSlicesSuite) cpuPartitionGuest(node, name, slice string) *hypervisorcfg.VirtualMachineConfigV1Alpha1 {
 	doc := hypervisorcfg.NewVirtualMachineConfigV1Alpha1()
 	doc.MetaName = name
 	doc.PowerStateConfig = hypervisorhelpers.PowerStateRunning
@@ -169,7 +175,7 @@ func (suite *LibvirtSuite) cpuPartitionGuest(node, name, slice string) *hypervis
 }
 
 // assertGuestInPartition waits until the guest's QEMU process runs below the partition and returns its PID.
-func (suite *LibvirtSuite) assertGuestInPartition(nodeCtx context.Context, name, partition string) int32 {
+func (suite *CPUPartitionSlicesSuite) assertGuestInPartition(nodeCtx context.Context, name, partition string) int32 {
 	suite.T().Helper()
 
 	var pid int32
@@ -198,4 +204,8 @@ func (suite *LibvirtSuite) assertGuestInPartition(nodeCtx context.Context, name,
 	}, 2*time.Minute, time.Second, "guest %q should run in %s", name, partition)
 
 	return pid
+}
+
+func init() {
+	allSuites = append(allSuites, new(CPUPartitionSlicesSuite))
 }
