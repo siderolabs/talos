@@ -91,6 +91,7 @@ func All() []meta.ResourceWithRD {
 		&containers.ContainerSpec{},
 		&containers.ContainerImageStatus{},
 		&containers.ContainerMountStatus{},
+		&containers.ContainerNetworkStatus{},
 		&containers.ContainerDependencyStatus{},
 		&containers.ContainerInstanceSpec{},
 		&containers.ContainerInstanceStatus{},

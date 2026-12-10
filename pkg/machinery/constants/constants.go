@@ -575,6 +575,9 @@ const (
 	// history reads as a single continuous log.
 	TalosContainersLogPrefix = TalosContainersContainerdNamespace + "-"
 
+	// TalosContainersNetNSPath is the directory of pinned network namespaces of bridge mode containers.
+	TalosContainersNetNSPath = "/run/" + TalosContainersContainerdNamespace + "/netns"
+
 	// ContainerDefaultStopTimeout is the default time between SIGTERM and SIGKILL when a container is stopped.
 	ContainerDefaultStopTimeout = 10 * time.Second
 

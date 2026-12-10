@@ -5,6 +5,7 @@ package talos.resource.definitions.containers;
 option go_package = "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/containers";
 option java_package = "dev.talos.api.resource.definitions.containers";
 
+import "common/common.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "resource/definitions/enums/enums.proto";
@@ -174,10 +175,32 @@ message ContainerMountStatusSpec {
   repeated ResolvedDeviceSpec devices = 4;
 }
 
+// ContainerNetworkInterfaceSpec is a container interface connected to a host bridge.
+message ContainerNetworkInterfaceSpec {
+  string name = 1;
+  string link = 2;
+  repeated common.NetIPPrefix addresses = 3;
+  repeated ContainerRouteSpec routes = 4;
+}
+
 // ContainerNetworkSpec is the resolved network configuration.
 message ContainerNetworkSpec {
   // HostNetwork shares the host network namespace instead of creating an empty one.
   bool host_network = 1;
+  // Interfaces are connected to host bridges, in the container's own network namespace.
+  repeated ContainerNetworkInterfaceSpec interfaces = 2;
+}
+
+// ContainerNetworkStatusSpec is the spec for ContainerNetworkStatus.
+message ContainerNetworkStatusSpec {
+  // Ready is true once every host link the container's interfaces connect to is ready.
+  bool ready = 1;
+  // Links are the host links that were checked, in interface order.
+  //
+  // Readers compare them against the spec's interfaces to tell whether the status is stale.
+  repeated string links = 2;
+  // WaitingFor lists the links that are not ready yet, e.g. "link: br0".
+  repeated string waiting_for = 3;
 }
 
 // ContainerResourcesSpec is the resolved cgroup configuration, in bytes and millicores.
@@ -197,6 +220,15 @@ message ContainerRestartSpec {
   optional uint32 max_retries = 2;
   google.protobuf.Duration delay = 3;
   google.protobuf.Duration max_delay = 4;
+}
+
+// ContainerRouteSpec is a route via a container interface.
+//
+// If destination is unset, the route is a default route.
+// If gateway is unset, the route is on-link (no next hop).
+message ContainerRouteSpec {
+  common.NetIPPrefix destination = 1;
+  common.NetIP gateway = 2;
 }
 
 // ContainerRunAsSpec is the resolved uid/gid override.

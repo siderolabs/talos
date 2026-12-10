@@ -16,6 +16,7 @@ import (
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 
+	common "github.com/siderolabs/talos/pkg/machinery/api/common"
 	enums "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/enums"
 )
 
@@ -1054,18 +1055,89 @@ func (x *ContainerMountStatusSpec) GetDevices() []*ResolvedDeviceSpec {
 	return nil
 }
 
+// ContainerNetworkInterfaceSpec is a container interface connected to a host bridge.
+type ContainerNetworkInterfaceSpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Link          string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"`
+	Addresses     []*common.NetIPPrefix  `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	Routes        []*ContainerRouteSpec  `protobuf:"bytes,4,rep,name=routes,proto3" json:"routes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerNetworkInterfaceSpec) Reset() {
+	*x = ContainerNetworkInterfaceSpec{}
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerNetworkInterfaceSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerNetworkInterfaceSpec) ProtoMessage() {}
+
+func (x *ContainerNetworkInterfaceSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerNetworkInterfaceSpec.ProtoReflect.Descriptor instead.
+func (*ContainerNetworkInterfaceSpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ContainerNetworkInterfaceSpec) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ContainerNetworkInterfaceSpec) GetLink() string {
+	if x != nil {
+		return x.Link
+	}
+	return ""
+}
+
+func (x *ContainerNetworkInterfaceSpec) GetAddresses() []*common.NetIPPrefix {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *ContainerNetworkInterfaceSpec) GetRoutes() []*ContainerRouteSpec {
+	if x != nil {
+		return x.Routes
+	}
+	return nil
+}
+
 // ContainerNetworkSpec is the resolved network configuration.
 type ContainerNetworkSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// HostNetwork shares the host network namespace instead of creating an empty one.
-	HostNetwork   bool `protobuf:"varint,1,opt,name=host_network,json=hostNetwork,proto3" json:"host_network,omitempty"`
+	HostNetwork bool `protobuf:"varint,1,opt,name=host_network,json=hostNetwork,proto3" json:"host_network,omitempty"`
+	// Interfaces are connected to host bridges, in the container's own network namespace.
+	Interfaces    []*ContainerNetworkInterfaceSpec `protobuf:"bytes,2,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ContainerNetworkSpec) Reset() {
 	*x = ContainerNetworkSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[13]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1077,7 +1149,7 @@ func (x *ContainerNetworkSpec) String() string {
 func (*ContainerNetworkSpec) ProtoMessage() {}
 
 func (x *ContainerNetworkSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[13]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1090,7 +1162,7 @@ func (x *ContainerNetworkSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerNetworkSpec.ProtoReflect.Descriptor instead.
 func (*ContainerNetworkSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{13}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ContainerNetworkSpec) GetHostNetwork() bool {
@@ -1098,6 +1170,79 @@ func (x *ContainerNetworkSpec) GetHostNetwork() bool {
 		return x.HostNetwork
 	}
 	return false
+}
+
+func (x *ContainerNetworkSpec) GetInterfaces() []*ContainerNetworkInterfaceSpec {
+	if x != nil {
+		return x.Interfaces
+	}
+	return nil
+}
+
+// ContainerNetworkStatusSpec is the spec for ContainerNetworkStatus.
+type ContainerNetworkStatusSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Ready is true once every host link the container's interfaces connect to is ready.
+	Ready bool `protobuf:"varint,1,opt,name=ready,proto3" json:"ready,omitempty"`
+	// Links are the host links that were checked, in interface order.
+	//
+	// Readers compare them against the spec's interfaces to tell whether the status is stale.
+	Links []string `protobuf:"bytes,2,rep,name=links,proto3" json:"links,omitempty"`
+	// WaitingFor lists the links that are not ready yet, e.g. "link: br0".
+	WaitingFor    []string `protobuf:"bytes,3,rep,name=waiting_for,json=waitingFor,proto3" json:"waiting_for,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerNetworkStatusSpec) Reset() {
+	*x = ContainerNetworkStatusSpec{}
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerNetworkStatusSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerNetworkStatusSpec) ProtoMessage() {}
+
+func (x *ContainerNetworkStatusSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerNetworkStatusSpec.ProtoReflect.Descriptor instead.
+func (*ContainerNetworkStatusSpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ContainerNetworkStatusSpec) GetReady() bool {
+	if x != nil {
+		return x.Ready
+	}
+	return false
+}
+
+func (x *ContainerNetworkStatusSpec) GetLinks() []string {
+	if x != nil {
+		return x.Links
+	}
+	return nil
+}
+
+func (x *ContainerNetworkStatusSpec) GetWaitingFor() []string {
+	if x != nil {
+		return x.WaitingFor
+	}
+	return nil
 }
 
 // ContainerResourcesSpec is the resolved cgroup configuration, in bytes and millicores.
@@ -1115,7 +1260,7 @@ type ContainerResourcesSpec struct {
 
 func (x *ContainerResourcesSpec) Reset() {
 	*x = ContainerResourcesSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[14]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1272,7 @@ func (x *ContainerResourcesSpec) String() string {
 func (*ContainerResourcesSpec) ProtoMessage() {}
 
 func (x *ContainerResourcesSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[14]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1285,7 @@ func (x *ContainerResourcesSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerResourcesSpec.ProtoReflect.Descriptor instead.
 func (*ContainerResourcesSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{14}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ContainerResourcesSpec) GetMemoryLimit() uint64 {
@@ -1178,7 +1323,7 @@ type ContainerRestartSpec struct {
 
 func (x *ContainerRestartSpec) Reset() {
 	*x = ContainerRestartSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[15]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1335,7 @@ func (x *ContainerRestartSpec) String() string {
 func (*ContainerRestartSpec) ProtoMessage() {}
 
 func (x *ContainerRestartSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[15]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1348,7 @@ func (x *ContainerRestartSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerRestartSpec.ProtoReflect.Descriptor instead.
 func (*ContainerRestartSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{15}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ContainerRestartSpec) GetPolicy() enums.ContainersContainerRestartPolicy {
@@ -1234,6 +1379,62 @@ func (x *ContainerRestartSpec) GetMaxDelay() *durationpb.Duration {
 	return nil
 }
 
+// ContainerRouteSpec is a route via a container interface.
+//
+// If destination is unset, the route is a default route.
+// If gateway is unset, the route is on-link (no next hop).
+type ContainerRouteSpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Destination   *common.NetIPPrefix    `protobuf:"bytes,1,opt,name=destination,proto3" json:"destination,omitempty"`
+	Gateway       *common.NetIP          `protobuf:"bytes,2,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerRouteSpec) Reset() {
+	*x = ContainerRouteSpec{}
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerRouteSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerRouteSpec) ProtoMessage() {}
+
+func (x *ContainerRouteSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerRouteSpec.ProtoReflect.Descriptor instead.
+func (*ContainerRouteSpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ContainerRouteSpec) GetDestination() *common.NetIPPrefix {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *ContainerRouteSpec) GetGateway() *common.NetIP {
+	if x != nil {
+		return x.Gateway
+	}
+	return nil
+}
+
 // ContainerRunAsSpec is the resolved uid/gid override.
 //
 // Nil means use the image's own USER for that half.
@@ -1247,7 +1448,7 @@ type ContainerRunAsSpec struct {
 
 func (x *ContainerRunAsSpec) Reset() {
 	*x = ContainerRunAsSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[16]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1259,7 +1460,7 @@ func (x *ContainerRunAsSpec) String() string {
 func (*ContainerRunAsSpec) ProtoMessage() {}
 
 func (x *ContainerRunAsSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[16]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1272,7 +1473,7 @@ func (x *ContainerRunAsSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerRunAsSpec.ProtoReflect.Descriptor instead.
 func (*ContainerRunAsSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{16}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ContainerRunAsSpec) GetUid() uint32 {
@@ -1317,7 +1518,7 @@ type ContainerRunStatusSpec struct {
 
 func (x *ContainerRunStatusSpec) Reset() {
 	*x = ContainerRunStatusSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[17]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1530,7 @@ func (x *ContainerRunStatusSpec) String() string {
 func (*ContainerRunStatusSpec) ProtoMessage() {}
 
 func (x *ContainerRunStatusSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[17]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1543,7 @@ func (x *ContainerRunStatusSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerRunStatusSpec.ProtoReflect.Descriptor instead.
 func (*ContainerRunStatusSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{17}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ContainerRunStatusSpec) GetExecutionHash() string {
@@ -1439,7 +1640,7 @@ type ContainerSecuritySpec struct {
 
 func (x *ContainerSecuritySpec) Reset() {
 	*x = ContainerSecuritySpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[18]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1652,7 @@ func (x *ContainerSecuritySpec) String() string {
 func (*ContainerSecuritySpec) ProtoMessage() {}
 
 func (x *ContainerSecuritySpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[18]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1665,7 @@ func (x *ContainerSecuritySpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerSecuritySpec.ProtoReflect.Descriptor instead.
 func (*ContainerSecuritySpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{18}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ContainerSecuritySpec) GetPrivileged() bool {
@@ -1557,7 +1758,7 @@ type ContainerSpecSpec struct {
 
 func (x *ContainerSpecSpec) Reset() {
 	*x = ContainerSpecSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[19]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1569,7 +1770,7 @@ func (x *ContainerSpecSpec) String() string {
 func (*ContainerSpecSpec) ProtoMessage() {}
 
 func (x *ContainerSpecSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[19]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1582,7 +1783,7 @@ func (x *ContainerSpecSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerSpecSpec.ProtoReflect.Descriptor instead.
 func (*ContainerSpecSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{19}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ContainerSpecSpec) GetImage() *ContainerImageSpec {
@@ -1719,7 +1920,7 @@ type ContainerStatusSpec struct {
 
 func (x *ContainerStatusSpec) Reset() {
 	*x = ContainerStatusSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[20]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1731,7 +1932,7 @@ func (x *ContainerStatusSpec) String() string {
 func (*ContainerStatusSpec) ProtoMessage() {}
 
 func (x *ContainerStatusSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[20]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1744,7 +1945,7 @@ func (x *ContainerStatusSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatusSpec.ProtoReflect.Descriptor instead.
 func (*ContainerStatusSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{20}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ContainerStatusSpec) GetState() enums.ContainersContainerState {
@@ -1834,7 +2035,7 @@ type ResolvedDeviceSpec struct {
 
 func (x *ResolvedDeviceSpec) Reset() {
 	*x = ResolvedDeviceSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[21]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1846,7 +2047,7 @@ func (x *ResolvedDeviceSpec) String() string {
 func (*ResolvedDeviceSpec) ProtoMessage() {}
 
 func (x *ResolvedDeviceSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[21]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1859,7 +2060,7 @@ func (x *ResolvedDeviceSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedDeviceSpec.ProtoReflect.Descriptor instead.
 func (*ResolvedDeviceSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{21}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResolvedDeviceSpec) GetKind() string {
@@ -1917,7 +2118,7 @@ type ResolvedMountSpec struct {
 
 func (x *ResolvedMountSpec) Reset() {
 	*x = ResolvedMountSpec{}
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[22]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1929,7 +2130,7 @@ func (x *ResolvedMountSpec) String() string {
 func (*ResolvedMountSpec) ProtoMessage() {}
 
 func (x *ResolvedMountSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_containers_containers_proto_msgTypes[22]
+	mi := &file_resource_definitions_containers_containers_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1942,7 +2143,7 @@ func (x *ResolvedMountSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedMountSpec.ProtoReflect.Descriptor instead.
 func (*ResolvedMountSpec) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{22}
+	return file_resource_definitions_containers_containers_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolvedMountSpec) GetKind() string {
@@ -1998,7 +2199,7 @@ var File_resource_definitions_containers_containers_proto protoreflect.FileDescr
 
 const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\n" +
-	"0resource/definitions/containers/containers.proto\x12%talos.resource.definitions.containers\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a&resource/definitions/enums/enums.proto\"\x95\x01\n" +
+	"0resource/definitions/containers/containers.proto\x12%talos.resource.definitions.containers\x1a\x13common/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a&resource/definitions/enums/enums.proto\"\x95\x01\n" +
 	"\x17ContainerDependencySpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12f\n" +
 	"\tcondition\x18\x02 \x01(\x0e2H.talos.resource.definitions.enums.ContainersContainerDependencyConditionR\tcondition\"@\n" +
@@ -2090,9 +2291,22 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12P\n" +
 	"\x06mounts\x18\x02 \x03(\v28.talos.resource.definitions.containers.ResolvedMountSpecR\x06mounts\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12S\n" +
-	"\adevices\x18\x04 \x03(\v29.talos.resource.definitions.containers.ResolvedDeviceSpecR\adevices\"9\n" +
+	"\adevices\x18\x04 \x03(\v29.talos.resource.definitions.containers.ResolvedDeviceSpecR\adevices\"\xcd\x01\n" +
+	"\x1dContainerNetworkInterfaceSpec\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04link\x18\x02 \x01(\tR\x04link\x121\n" +
+	"\taddresses\x18\x03 \x03(\v2\x13.common.NetIPPrefixR\taddresses\x12Q\n" +
+	"\x06routes\x18\x04 \x03(\v29.talos.resource.definitions.containers.ContainerRouteSpecR\x06routes\"\x9f\x01\n" +
 	"\x14ContainerNetworkSpec\x12!\n" +
-	"\fhost_network\x18\x01 \x01(\bR\vhostNetwork\"w\n" +
+	"\fhost_network\x18\x01 \x01(\bR\vhostNetwork\x12d\n" +
+	"\n" +
+	"interfaces\x18\x02 \x03(\v2D.talos.resource.definitions.containers.ContainerNetworkInterfaceSpecR\n" +
+	"interfaces\"i\n" +
+	"\x1aContainerNetworkStatusSpec\x12\x14\n" +
+	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x14\n" +
+	"\x05links\x18\x02 \x03(\tR\x05links\x12\x1f\n" +
+	"\vwaiting_for\x18\x03 \x03(\tR\n" +
+	"waitingFor\"w\n" +
 	"\x16ContainerResourcesSpec\x12!\n" +
 	"\fmemory_limit\x18\x01 \x01(\x04R\vmemoryLimit\x12\x1b\n" +
 	"\tcpu_limit\x18\x02 \x01(\x04R\bcpuLimit\x12\x1d\n" +
@@ -2104,7 +2318,10 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"maxRetries\x88\x01\x01\x12/\n" +
 	"\x05delay\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x05delay\x126\n" +
 	"\tmax_delay\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\bmaxDelayB\x0e\n" +
-	"\f_max_retries\"8\n" +
+	"\f_max_retries\"t\n" +
+	"\x12ContainerRouteSpec\x125\n" +
+	"\vdestination\x18\x01 \x01(\v2\x13.common.NetIPPrefixR\vdestination\x12'\n" +
+	"\agateway\x18\x02 \x01(\v2\r.common.NetIPR\agateway\"8\n" +
 	"\x12ContainerRunAsSpec\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\rR\x03uid\x12\x10\n" +
 	"\x03gid\x18\x02 \x01(\rR\x03gid\"\xe8\x03\n" +
@@ -2196,7 +2413,7 @@ func file_resource_definitions_containers_containers_proto_rawDescGZIP() []byte 
 	return file_resource_definitions_containers_containers_proto_rawDescData
 }
 
-var file_resource_definitions_containers_containers_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_resource_definitions_containers_containers_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_resource_definitions_containers_containers_proto_goTypes = []any{
 	(*ContainerDependencySpec)(nil),                   // 0: talos.resource.definitions.containers.ContainerDependencySpec
 	(*ContainerDependencyStatusSpec)(nil),             // 1: talos.resource.definitions.containers.ContainerDependencyStatusSpec
@@ -2211,69 +2428,79 @@ var file_resource_definitions_containers_containers_proto_goTypes = []any{
 	(*ContainerLifecycleSpec)(nil),                    // 10: talos.resource.definitions.containers.ContainerLifecycleSpec
 	(*ContainerMountSpec)(nil),                        // 11: talos.resource.definitions.containers.ContainerMountSpec
 	(*ContainerMountStatusSpec)(nil),                  // 12: talos.resource.definitions.containers.ContainerMountStatusSpec
-	(*ContainerNetworkSpec)(nil),                      // 13: talos.resource.definitions.containers.ContainerNetworkSpec
-	(*ContainerResourcesSpec)(nil),                    // 14: talos.resource.definitions.containers.ContainerResourcesSpec
-	(*ContainerRestartSpec)(nil),                      // 15: talos.resource.definitions.containers.ContainerRestartSpec
-	(*ContainerRunAsSpec)(nil),                        // 16: talos.resource.definitions.containers.ContainerRunAsSpec
-	(*ContainerRunStatusSpec)(nil),                    // 17: talos.resource.definitions.containers.ContainerRunStatusSpec
-	(*ContainerSecuritySpec)(nil),                     // 18: talos.resource.definitions.containers.ContainerSecuritySpec
-	(*ContainerSpecSpec)(nil),                         // 19: talos.resource.definitions.containers.ContainerSpecSpec
-	(*ContainerStatusSpec)(nil),                       // 20: talos.resource.definitions.containers.ContainerStatusSpec
-	(*ResolvedDeviceSpec)(nil),                        // 21: talos.resource.definitions.containers.ResolvedDeviceSpec
-	(*ResolvedMountSpec)(nil),                         // 22: talos.resource.definitions.containers.ResolvedMountSpec
-	(enums.ContainersContainerDependencyCondition)(0), // 23: talos.resource.definitions.enums.ContainersContainerDependencyCondition
-	(*durationpb.Duration)(nil),                       // 24: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),                     // 25: google.protobuf.Timestamp
-	(enums.ContainersContainerImagePhase)(0),          // 26: talos.resource.definitions.enums.ContainersContainerImagePhase
-	(enums.ContainersContainerInstancePhase)(0),       // 27: talos.resource.definitions.enums.ContainersContainerInstancePhase
-	(enums.ContainersContainerRestartPolicy)(0),       // 28: talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	(enums.ContainersContainerState)(0),               // 29: talos.resource.definitions.enums.ContainersContainerState
-	(enums.ContainersContainerHealth)(0),              // 30: talos.resource.definitions.enums.ContainersContainerHealth
+	(*ContainerNetworkInterfaceSpec)(nil),             // 13: talos.resource.definitions.containers.ContainerNetworkInterfaceSpec
+	(*ContainerNetworkSpec)(nil),                      // 14: talos.resource.definitions.containers.ContainerNetworkSpec
+	(*ContainerNetworkStatusSpec)(nil),                // 15: talos.resource.definitions.containers.ContainerNetworkStatusSpec
+	(*ContainerResourcesSpec)(nil),                    // 16: talos.resource.definitions.containers.ContainerResourcesSpec
+	(*ContainerRestartSpec)(nil),                      // 17: talos.resource.definitions.containers.ContainerRestartSpec
+	(*ContainerRouteSpec)(nil),                        // 18: talos.resource.definitions.containers.ContainerRouteSpec
+	(*ContainerRunAsSpec)(nil),                        // 19: talos.resource.definitions.containers.ContainerRunAsSpec
+	(*ContainerRunStatusSpec)(nil),                    // 20: talos.resource.definitions.containers.ContainerRunStatusSpec
+	(*ContainerSecuritySpec)(nil),                     // 21: talos.resource.definitions.containers.ContainerSecuritySpec
+	(*ContainerSpecSpec)(nil),                         // 22: talos.resource.definitions.containers.ContainerSpecSpec
+	(*ContainerStatusSpec)(nil),                       // 23: talos.resource.definitions.containers.ContainerStatusSpec
+	(*ResolvedDeviceSpec)(nil),                        // 24: talos.resource.definitions.containers.ResolvedDeviceSpec
+	(*ResolvedMountSpec)(nil),                         // 25: talos.resource.definitions.containers.ResolvedMountSpec
+	(enums.ContainersContainerDependencyCondition)(0), // 26: talos.resource.definitions.enums.ContainersContainerDependencyCondition
+	(*durationpb.Duration)(nil),                       // 27: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),                     // 28: google.protobuf.Timestamp
+	(enums.ContainersContainerImagePhase)(0),          // 29: talos.resource.definitions.enums.ContainersContainerImagePhase
+	(enums.ContainersContainerInstancePhase)(0),       // 30: talos.resource.definitions.enums.ContainersContainerInstancePhase
+	(*common.NetIPPrefix)(nil),                        // 31: common.NetIPPrefix
+	(enums.ContainersContainerRestartPolicy)(0),       // 32: talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	(*common.NetIP)(nil),                              // 33: common.NetIP
+	(enums.ContainersContainerState)(0),               // 34: talos.resource.definitions.enums.ContainersContainerState
+	(enums.ContainersContainerHealth)(0),              // 35: talos.resource.definitions.enums.ContainersContainerHealth
 }
 var file_resource_definitions_containers_containers_proto_depIdxs = []int32{
-	23, // 0: talos.resource.definitions.containers.ContainerDependencySpec.condition:type_name -> talos.resource.definitions.enums.ContainersContainerDependencyCondition
+	26, // 0: talos.resource.definitions.containers.ContainerDependencySpec.condition:type_name -> talos.resource.definitions.enums.ContainersContainerDependencyCondition
 	0,  // 1: talos.resource.definitions.containers.ContainerDependsOnSpec.containers:type_name -> talos.resource.definitions.containers.ContainerDependencySpec
-	24, // 2: talos.resource.definitions.containers.ContainerHealthCheckSpec.initial_delay:type_name -> google.protobuf.Duration
-	24, // 3: talos.resource.definitions.containers.ContainerHealthCheckSpec.interval:type_name -> google.protobuf.Duration
-	24, // 4: talos.resource.definitions.containers.ContainerHealthCheckSpec.timeout:type_name -> google.protobuf.Duration
-	25, // 5: talos.resource.definitions.containers.ContainerHealthStatusSpec.last_change:type_name -> google.protobuf.Timestamp
-	26, // 6: talos.resource.definitions.containers.ContainerImageStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerImagePhase
-	16, // 7: talos.resource.definitions.containers.ContainerInstanceSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
-	22, // 8: talos.resource.definitions.containers.ContainerInstanceSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
-	18, // 9: talos.resource.definitions.containers.ContainerInstanceSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
-	13, // 10: talos.resource.definitions.containers.ContainerInstanceSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
-	14, // 11: talos.resource.definitions.containers.ContainerInstanceSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
-	21, // 12: talos.resource.definitions.containers.ContainerInstanceSpecSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
-	24, // 13: talos.resource.definitions.containers.ContainerInstanceSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
-	27, // 14: talos.resource.definitions.containers.ContainerInstanceStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerInstancePhase
-	25, // 15: talos.resource.definitions.containers.ContainerInstanceStatusSpec.started_at:type_name -> google.protobuf.Timestamp
-	25, // 16: talos.resource.definitions.containers.ContainerInstanceStatusSpec.finished_at:type_name -> google.protobuf.Timestamp
-	25, // 17: talos.resource.definitions.containers.ContainerLifecycleSpec.shutdown_deadline:type_name -> google.protobuf.Timestamp
-	22, // 18: talos.resource.definitions.containers.ContainerMountStatusSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
-	21, // 19: talos.resource.definitions.containers.ContainerMountStatusSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
-	28, // 20: talos.resource.definitions.containers.ContainerRestartSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	24, // 21: talos.resource.definitions.containers.ContainerRestartSpec.delay:type_name -> google.protobuf.Duration
-	24, // 22: talos.resource.definitions.containers.ContainerRestartSpec.max_delay:type_name -> google.protobuf.Duration
-	28, // 23: talos.resource.definitions.containers.ContainerRunStatusSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	29, // 24: talos.resource.definitions.containers.ContainerRunStatusSpec.finished_state:type_name -> talos.resource.definitions.enums.ContainersContainerState
-	6,  // 25: talos.resource.definitions.containers.ContainerSpecSpec.image:type_name -> talos.resource.definitions.containers.ContainerImageSpec
-	16, // 26: talos.resource.definitions.containers.ContainerSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
-	11, // 27: talos.resource.definitions.containers.ContainerSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ContainerMountSpec
-	18, // 28: talos.resource.definitions.containers.ContainerSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
-	13, // 29: talos.resource.definitions.containers.ContainerSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
-	14, // 30: talos.resource.definitions.containers.ContainerSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
-	2,  // 31: talos.resource.definitions.containers.ContainerSpecSpec.depends_on:type_name -> talos.resource.definitions.containers.ContainerDependsOnSpec
-	3,  // 32: talos.resource.definitions.containers.ContainerSpecSpec.devices:type_name -> talos.resource.definitions.containers.ContainerDeviceSpec
-	24, // 33: talos.resource.definitions.containers.ContainerSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
-	15, // 34: talos.resource.definitions.containers.ContainerSpecSpec.restart:type_name -> talos.resource.definitions.containers.ContainerRestartSpec
-	4,  // 35: talos.resource.definitions.containers.ContainerSpecSpec.health_check:type_name -> talos.resource.definitions.containers.ContainerHealthCheckSpec
-	29, // 36: talos.resource.definitions.containers.ContainerStatusSpec.state:type_name -> talos.resource.definitions.enums.ContainersContainerState
-	30, // 37: talos.resource.definitions.containers.ContainerStatusSpec.health:type_name -> talos.resource.definitions.enums.ContainersContainerHealth
-	38, // [38:38] is the sub-list for method output_type
-	38, // [38:38] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	27, // 2: talos.resource.definitions.containers.ContainerHealthCheckSpec.initial_delay:type_name -> google.protobuf.Duration
+	27, // 3: talos.resource.definitions.containers.ContainerHealthCheckSpec.interval:type_name -> google.protobuf.Duration
+	27, // 4: talos.resource.definitions.containers.ContainerHealthCheckSpec.timeout:type_name -> google.protobuf.Duration
+	28, // 5: talos.resource.definitions.containers.ContainerHealthStatusSpec.last_change:type_name -> google.protobuf.Timestamp
+	29, // 6: talos.resource.definitions.containers.ContainerImageStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerImagePhase
+	19, // 7: talos.resource.definitions.containers.ContainerInstanceSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
+	25, // 8: talos.resource.definitions.containers.ContainerInstanceSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
+	21, // 9: talos.resource.definitions.containers.ContainerInstanceSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
+	14, // 10: talos.resource.definitions.containers.ContainerInstanceSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
+	16, // 11: talos.resource.definitions.containers.ContainerInstanceSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
+	24, // 12: talos.resource.definitions.containers.ContainerInstanceSpecSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
+	27, // 13: talos.resource.definitions.containers.ContainerInstanceSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
+	30, // 14: talos.resource.definitions.containers.ContainerInstanceStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerInstancePhase
+	28, // 15: talos.resource.definitions.containers.ContainerInstanceStatusSpec.started_at:type_name -> google.protobuf.Timestamp
+	28, // 16: talos.resource.definitions.containers.ContainerInstanceStatusSpec.finished_at:type_name -> google.protobuf.Timestamp
+	28, // 17: talos.resource.definitions.containers.ContainerLifecycleSpec.shutdown_deadline:type_name -> google.protobuf.Timestamp
+	25, // 18: talos.resource.definitions.containers.ContainerMountStatusSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
+	24, // 19: talos.resource.definitions.containers.ContainerMountStatusSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
+	31, // 20: talos.resource.definitions.containers.ContainerNetworkInterfaceSpec.addresses:type_name -> common.NetIPPrefix
+	18, // 21: talos.resource.definitions.containers.ContainerNetworkInterfaceSpec.routes:type_name -> talos.resource.definitions.containers.ContainerRouteSpec
+	13, // 22: talos.resource.definitions.containers.ContainerNetworkSpec.interfaces:type_name -> talos.resource.definitions.containers.ContainerNetworkInterfaceSpec
+	32, // 23: talos.resource.definitions.containers.ContainerRestartSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	27, // 24: talos.resource.definitions.containers.ContainerRestartSpec.delay:type_name -> google.protobuf.Duration
+	27, // 25: talos.resource.definitions.containers.ContainerRestartSpec.max_delay:type_name -> google.protobuf.Duration
+	31, // 26: talos.resource.definitions.containers.ContainerRouteSpec.destination:type_name -> common.NetIPPrefix
+	33, // 27: talos.resource.definitions.containers.ContainerRouteSpec.gateway:type_name -> common.NetIP
+	32, // 28: talos.resource.definitions.containers.ContainerRunStatusSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	34, // 29: talos.resource.definitions.containers.ContainerRunStatusSpec.finished_state:type_name -> talos.resource.definitions.enums.ContainersContainerState
+	6,  // 30: talos.resource.definitions.containers.ContainerSpecSpec.image:type_name -> talos.resource.definitions.containers.ContainerImageSpec
+	19, // 31: talos.resource.definitions.containers.ContainerSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
+	11, // 32: talos.resource.definitions.containers.ContainerSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ContainerMountSpec
+	21, // 33: talos.resource.definitions.containers.ContainerSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
+	14, // 34: talos.resource.definitions.containers.ContainerSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
+	16, // 35: talos.resource.definitions.containers.ContainerSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
+	2,  // 36: talos.resource.definitions.containers.ContainerSpecSpec.depends_on:type_name -> talos.resource.definitions.containers.ContainerDependsOnSpec
+	3,  // 37: talos.resource.definitions.containers.ContainerSpecSpec.devices:type_name -> talos.resource.definitions.containers.ContainerDeviceSpec
+	27, // 38: talos.resource.definitions.containers.ContainerSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
+	17, // 39: talos.resource.definitions.containers.ContainerSpecSpec.restart:type_name -> talos.resource.definitions.containers.ContainerRestartSpec
+	4,  // 40: talos.resource.definitions.containers.ContainerSpecSpec.health_check:type_name -> talos.resource.definitions.containers.ContainerHealthCheckSpec
+	34, // 41: talos.resource.definitions.containers.ContainerStatusSpec.state:type_name -> talos.resource.definitions.enums.ContainersContainerState
+	35, // 42: talos.resource.definitions.containers.ContainerStatusSpec.health:type_name -> talos.resource.definitions.enums.ContainersContainerHealth
+	43, // [43:43] is the sub-list for method output_type
+	43, // [43:43] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_containers_containers_proto_init() }
@@ -2281,14 +2508,14 @@ func file_resource_definitions_containers_containers_proto_init() {
 	if File_resource_definitions_containers_containers_proto != nil {
 		return
 	}
-	file_resource_definitions_containers_containers_proto_msgTypes[15].OneofWrappers = []any{}
+	file_resource_definitions_containers_containers_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resource_definitions_containers_containers_proto_rawDesc), len(file_resource_definitions_containers_containers_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

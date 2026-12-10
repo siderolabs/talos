@@ -295,6 +295,7 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 		&containerctrls.ConfigController{},
 		containerctrls.NewImageController(ctrl.v1alpha1Runtime.State().V1Alpha2().Resources()),
 		&containerctrls.MountController{},
+		&containerctrls.NetworkController{},
 		&containerctrls.InstanceController{},
 		&containerctrls.RuntimeController{
 			Runtime: ctrl.v1alpha1Runtime,

@@ -74,6 +74,12 @@ func (ctrl *InstanceController) Inputs() []controller.Input {
 			ID:        optional.Some(network.StatusID),
 			Kind:      controller.InputWeak,
 		},
+		// Gates on the host side of network.interfaces being ready (checked via the NetworkController).
+		{
+			Namespace: containers.NamespaceName,
+			Type:      containers.ContainerNetworkStatusType,
+			Kind:      controller.InputWeak,
+		},
 		// Gate on dependsOn.time.
 		{
 			Namespace: v1alpha1.NamespaceName,

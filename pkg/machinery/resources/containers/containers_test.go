@@ -5,6 +5,7 @@
 package containers_test
 
 import (
+	"net/netip"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ func TestRegisterResource(t *testing.T) {
 		&containers.ContainerInstanceSpec{},
 		&containers.ContainerInstanceStatus{},
 		&containers.ContainerMountStatus{},
+		&containers.ContainerNetworkStatus{},
 		&containers.ContainerLifecycle{},
 		&containers.ContainerStatus{},
 		&containers.ContainerDependencyStatus{},
@@ -166,7 +168,18 @@ func TestInstanceProtobufRoundTrip(t *testing.T) {
 			CapabilitiesAdd:  []string{"NET_ADMIN"},
 			CapabilitiesDrop: []string{"ALL"},
 		},
-		Network: containers.ContainerNetworkSpec{HostNetwork: true},
+		Network: containers.ContainerNetworkSpec{
+			// Zero destinations and gateways are meaningful, so they must survive as such.
+			Interfaces: []containers.ContainerNetworkInterfaceSpec{{
+				Name:      "eth0",
+				Link:      "br0",
+				Addresses: []netip.Prefix{netip.MustParsePrefix("10.5.0.10/24")},
+				Routes: []containers.ContainerRouteSpec{
+					{Gateway: netip.MustParseAddr("10.5.0.1")},
+					{Destination: netip.MustParsePrefix("10.6.0.0/16")},
+				},
+			}},
+		},
 		// A zero swap limit is the interesting case: it must come back as a pointer to zero, not nil.
 		Resources: containers.ContainerResourcesSpec{MemoryLimit: 1 << 29, CPULimit: 1500, SwapLimit: new(uint64(0))},
 		Devices: []containers.ResolvedDeviceSpec{
@@ -200,6 +213,20 @@ func TestInstanceStatusProtobufRoundTrip(t *testing.T) {
 		ErrorLastLog: "starting\nout of memory",
 		StartedAt:    time.Unix(1700000000, 0).UTC(),
 		FinishedAt:   time.Unix(1700000123, 0).UTC(),
+	}
+
+	assertRoundTrip(t, status)
+}
+
+// TestNetworkStatusProtobufRoundTrip guards the protobuf tags on ContainerNetworkStatusSpec.
+func TestNetworkStatusProtobufRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	status := containers.NewContainerNetworkStatus(containers.NamespaceName, "nginx")
+	*status.TypedSpec() = containers.ContainerNetworkStatusSpec{
+		Ready:      false,
+		Links:      []string{"br0", "br1"},
+		WaitingFor: []string{"link: br1"},
 	}
 
 	assertRoundTrip(t, status)

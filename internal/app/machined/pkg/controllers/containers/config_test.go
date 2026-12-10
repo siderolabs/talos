@@ -5,6 +5,7 @@
 package containers_test
 
 import (
+	"net/netip"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	containercfg "github.com/siderolabs/talos/pkg/machinery/config/types/container"
 	cricfg "github.com/siderolabs/talos/pkg/machinery/config/types/cri"
+	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	runtimecfg "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
@@ -319,6 +321,42 @@ func (suite *ConfigSuite) TestResolvesSecurityNetworkAndResources() {
 		if asrt.NotNil(spec.TypedSpec().RunAs.GID) {
 			asrt.Equal(uint32(1000), *spec.TypedSpec().RunAs.GID)
 		}
+	})
+}
+
+// TestResolvesBridgeNetwork covers a bridge-mode network: its interfaces reach the spec as declared.
+func (suite *ConfigSuite) TestResolvesBridgeNetwork() {
+	doc := newDoc("bridged", "nginx")
+	doc.NetworkConfig = &containercfg.ContainerNetwork{
+		NetworkMode: configcfg.ContainerNetworkModeBridge,
+		InterfacesConfig: []containercfg.ContainerNetworkInterface{
+			{
+				InterfaceName: "eth0",
+				InterfaceLink: "br0",
+				AddressingConfig: containercfg.ContainerAddressing{
+					StaticConfig: &containercfg.ContainerStaticAddressing{
+						AddressesConfig: []meta.Prefix{{Prefix: netip.MustParsePrefix("10.5.0.10/24")}},
+						RoutesConfig: []containercfg.ContainerRoute{
+							{RouteGateway: meta.Addr{Addr: netip.MustParseAddr("10.5.0.1")}},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	suite.applyContainers(doc)
+
+	ctest.AssertResource(suite, "bridged", func(spec *containers.ContainerSpec, asrt *assert.Assertions) {
+		asrt.False(spec.TypedSpec().Network.HostNetwork)
+		asrt.Equal([]containers.ContainerNetworkInterfaceSpec{
+			{
+				Name:      "eth0",
+				Link:      "br0",
+				Addresses: []netip.Prefix{netip.MustParsePrefix("10.5.0.10/24")},
+				Routes:    []containers.ContainerRouteSpec{{Gateway: netip.MustParseAddr("10.5.0.1")}},
+			},
+		}, spec.TypedSpec().Network.Interfaces)
 	})
 }
 
