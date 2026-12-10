@@ -331,8 +331,15 @@ func (a mdAttrs) restore(origMin, origMax, origSpeedMin string) error {
 			break
 		}
 
+		if SyncAction(action) != SyncActionRepair && SyncAction(action) != SyncActionCheck {
+			return a.liftWindow(origMax, origSpeedMin)
+		}
+
 		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for the md sync to stop, sync_action is %q", action)
+			return errors.Join(
+				fmt.Errorf("timed out waiting for the md sync to stop, sync_action is %q", action),
+				a.liftWindow(origMax, origSpeedMin),
+			)
 		}
 
 		if attempt > 0 {
@@ -351,6 +358,14 @@ func (a mdAttrs) restore(origMin, origMax, origSpeedMin string) error {
 	return errors.Join(
 		a.write("sync_max", origMax),
 		a.writeRetryBusy("sync_min", origMin),
+		a.write("sync_speed_min", origSpeedMin),
+	)
+}
+
+// liftWindow restores sync_max and sync_speed_min, which (unlike sync_min) can be raised while a sync runs.
+func (a mdAttrs) liftWindow(origMax, origSpeedMin string) error {
+	return errors.Join(
+		a.write("sync_max", origMax),
 		a.write("sync_speed_min", origSpeedMin),
 	)
 }
