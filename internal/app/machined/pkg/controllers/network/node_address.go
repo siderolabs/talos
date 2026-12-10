@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/internal/addressutil"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
@@ -169,7 +170,7 @@ func (ctrl *NodeAddressController) Run(ctx context.Context, r controller.Runtime
 
 			// routed: filter out external addresses and addresses from SideroLink
 			if _, up := linksUp[addr.TypedSpec().LinkIndex]; up && addr.TypedSpec().LinkName != externalLink {
-				if network.NotSideroLinkIP(ip.Addr()) {
+				if network.NotSideroLinkIP(ip.Addr()) || !isSideroLinkInterface(addr.TypedSpec().LinkName) {
 					routed = append(routed, ip)
 				}
 			}
@@ -319,4 +320,9 @@ func (ctrl *NodeAddressController) updateAccumulativeAddresses(
 	}
 
 	return nil
+}
+
+// isSideroLinkInterface checks whether the link is the SideroLink interface (Wireguard or tunnel).
+func isSideroLinkInterface(linkName string) bool {
+	return linkName == constants.SideroLinkName || linkName == constants.SideroLinkTunnelName
 }

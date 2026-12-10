@@ -119,6 +119,12 @@ func (suite *NodeAddressSuite) TestFilters() {
 	linkDown.TypedSpec().Index = 2
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), linkDown))
 
+	sideroLink := network.NewLinkStatus(network.NamespaceName, constants.SideroLinkName)
+	sideroLink.TypedSpec().Type = nethelpers.LinkNone
+	sideroLink.TypedSpec().LinkState = true
+	sideroLink.TypedSpec().Index = 3
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), sideroLink))
+
 	sortAlgorithm := network.NewNodeAddressSortAlgorithm(network.NamespaceName, network.NodeAddressSortAlgorithmID)
 	sortAlgorithm.TypedSpec().Algorithm = nethelpers.AddressSortAlgorithmV1
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), sortAlgorithm))
@@ -128,11 +134,13 @@ func (suite *NodeAddressSuite) TestFilters() {
 		"25.3.7.9/32",
 		"2001:470:6d:30e:4a62:b3ba:180b:b5b8/64",
 		"127.0.0.1/8",
-		"fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
+		"fd00:4853:4:103::1/64",
 		constants.HostDNSAddressV6 + "/128",
 	} {
 		suite.newAddress(netip.MustParsePrefix(addr), linkUp)
 	}
+
+	suite.newAddress(netip.MustParsePrefix("fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128"), sideroLink)
 
 	for _, addr := range []string{"10.0.0.2/8", "192.168.3.7/24"} {
 		suite.newAddress(netip.MustParsePrefix(addr), linkDown)
@@ -175,32 +183,32 @@ func (suite *NodeAddressSuite) TestFilters() {
 				asrt.Equal("10.0.0.1/8", stringifyIPs(addrs))
 			case network.NodeAddressCurrentID:
 				asrt.Equal(
-					"1.2.3.4/32 10.0.0.1/8 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
+					"1.2.3.4/32 10.0.0.1/8 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
 					stringifyIPs(addrs),
 				)
 			case network.NodeAddressRoutedID:
 				asrt.Equal(
-					"10.0.0.1/8 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64",
+					"10.0.0.1/8 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64",
 					stringifyIPs(addrs),
 				)
 			case network.NodeAddressAccumulativeID:
 				asrt.Equal(
-					"1.2.3.4/32 10.0.0.1/8 10.0.0.2/8 25.3.7.9/32 192.168.3.7/24 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
+					"1.2.3.4/32 10.0.0.1/8 10.0.0.2/8 25.3.7.9/32 192.168.3.7/24 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
 					stringifyIPs(addrs),
 				)
 			case network.FilteredNodeAddressID(network.NodeAddressCurrentID, filter1.Metadata().ID()):
 				asrt.Equal(
-					"1.2.3.4/32 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
+					"1.2.3.4/32 25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
 					stringifyIPs(addrs),
 				)
 			case network.FilteredNodeAddressID(network.NodeAddressRoutedID, filter1.Metadata().ID()):
 				asrt.Equal(
-					"25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64",
+					"25.3.7.9/32 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64",
 					stringifyIPs(addrs),
 				)
 			case network.FilteredNodeAddressID(network.NodeAddressAccumulativeID, filter1.Metadata().ID()):
 				asrt.Equal(
-					"1.2.3.4/32 25.3.7.9/32 192.168.3.7/24 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
+					"1.2.3.4/32 25.3.7.9/32 192.168.3.7/24 2001:470:6d:30e:4a62:b3ba:180b:b5b8/64 fd00:4853:4:103::1/64 fdae:41e4:649b:9303:7886:731d:1ce9:4d4/128",
 					stringifyIPs(addrs),
 				)
 			case network.FilteredNodeAddressID(network.NodeAddressCurrentID, filter2.Metadata().ID()),
