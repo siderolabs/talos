@@ -266,7 +266,7 @@ func (instanceSpec ContainerInstanceSpecSpec) InSyncWithContainerSpec(ctx contex
 	inSync := containerSpec.InstanceProcessEqual(instanceSpec) &&
 		instanceSpec.ResolvedEqual(expectedResolved) &&
 		containerSpec.Security.Equal(instanceSpec.Security) &&
-		containerSpec.Network == instanceSpec.Network &&
+		containerSpec.Network.Equal(instanceSpec.Network) &&
 		containerSpec.Resources.Equal(instanceSpec.Resources)
 
 	return inSync, nil

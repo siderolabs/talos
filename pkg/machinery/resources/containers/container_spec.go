@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"slices"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/optional"
 
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/proto"
 	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
@@ -144,6 +146,13 @@ func (containerSpec ContainerSpecSpec) Ready(ctx context.Context, r controller.R
 	}
 
 	waitingFor = append(waitingFor, containerSpec.ResolvedWaitingFor(resolved)...)
+
+	missingBridges, err := containerSpec.Network.BridgesReady(ctx, r)
+	if err != nil {
+		return nil, optional.None[time.Duration](), err
+	}
+
+	waitingFor = append(waitingFor, missingBridges...)
 
 	unmet, wakeUpAfter, err := containerSpec.DependsOn.Ready(ctx, r)
 	if err != nil {
@@ -387,6 +396,39 @@ func (a ContainerSecuritySpec) Equal(b ContainerSecuritySpec) bool {
 type ContainerNetworkSpec struct {
 	// HostNetwork shares the host network namespace instead of creating an empty one.
 	HostNetwork bool `yaml:"hostNetwork,omitempty" protobuf:"1"`
+	// Interfaces are connected to host bridges, in the container's own network namespace.
+	Interfaces []ContainerNetworkInterfaceSpec `yaml:"interfaces,omitempty" protobuf:"2"`
+}
+
+// ContainerNetworkInterfaceSpec is a container interface connected to a host bridge.
+//
+//gotagsrewrite:gen
+type ContainerNetworkInterfaceSpec struct {
+	Name      string               `yaml:"name" protobuf:"1"`
+	Link      string               `yaml:"link" protobuf:"2"`
+	Addresses []netip.Prefix       `yaml:"addresses,omitempty" protobuf:"3"`
+	Routes    []ContainerRouteSpec `yaml:"routes,omitempty" protobuf:"4"`
+}
+
+// ContainerRouteSpec is a route via a container interface.
+//
+// An invalid destination is the default route, an invalid gateway an on-link route.
+//
+//gotagsrewrite:gen
+type ContainerRouteSpec struct {
+	Destination netip.Prefix `yaml:"destination,omitempty" protobuf:"1"`
+	Gateway     netip.Addr   `yaml:"gateway,omitempty" protobuf:"2"`
+}
+
+// Equal compares two network specs field by field, as they carry slices.
+func (a ContainerNetworkSpec) Equal(b ContainerNetworkSpec) bool {
+	return a.HostNetwork == b.HostNetwork &&
+		slices.EqualFunc(a.Interfaces, b.Interfaces, func(x, y ContainerNetworkInterfaceSpec) bool {
+			return x.Name == y.Name &&
+				x.Link == y.Link &&
+				slices.Equal(x.Addresses, y.Addresses) &&
+				slices.Equal(x.Routes, y.Routes)
+		})
 }
 
 // ContainerHealthCheckSpec is the resolved health check configuration.
@@ -574,6 +616,32 @@ func (dependsOn ContainerDependsOnSpec) TimeReady(ctx context.Context, r control
 
 	return status.TypedSpec().Synced, nil
 }
+
+// BridgesReady reports the bridges the interfaces connect to which don't exist or aren't up yet.
+//
+// A link of another kind is waited on as well: the bridge may still be on its way to replacing it.
+// Only the administrative state counts: a bridge without carrier is still one to connect to, and it
+// has none until a port joins.
+func (networkSpec ContainerNetworkSpec) BridgesReady(ctx context.Context, r controller.Reader) ([]string, error) {
+	var waitingFor []string
+
+	for _, iface := range networkSpec.Interfaces {
+		link, err := safe.ReaderGetByID[*network.LinkStatus](ctx, r, iface.Link)
+		if err != nil && !state.IsNotFoundError(err) {
+			return nil, fmt.Errorf("failed to get link status %q: %w", iface.Link, err)
+		}
+
+		if link == nil || link.TypedSpec().Kind != BridgeLinkKind ||
+			link.TypedSpec().Flags&nethelpers.LinkFlags(nethelpers.LinkUp) == 0 {
+			waitingFor = append(waitingFor, "link: "+iface.Link)
+		}
+	}
+
+	return waitingFor, nil
+}
+
+// BridgeLinkKind is the LinkStatus kind of a bridge.
+const BridgeLinkKind = "bridge"
 
 // NetworkReady reports the declared dependsOn.network conditions that are not yet satisfied.
 //
