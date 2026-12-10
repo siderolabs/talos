@@ -621,6 +621,10 @@ unit-tests-race: ## Performs unit tests with race detection enabled.
 unit-tests-fips: ## Performs unit tests with FIPS strict mode.
 	@$(MAKE) target-$@ TARGET_ARGS="--allow security.insecure" PLATFORM=linux/$(ARCH)
 
+.PHONY: kernel-unit-tests
+kernel-unit-tests: ## Builds the image with the unit tests which need a real kernel, run on a Talos node with TEST_MODE=kernel-unit-tests.
+	@$(MAKE) docker-$@ DEST=$(ARTIFACTS) PLATFORM=linux/$(ARCH)
+
 $(INTEGRATION_TEST)-linux-amd64:
 	@$(MAKE) local-$(INTEGRATION_TEST)-linux-amd64 DEST=$(ARTIFACTS) PLATFORM=linux/amd64 WITH_RACE=true PUSH=false
 

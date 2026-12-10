@@ -471,6 +471,16 @@ case "${TEST_MODE:-default}" in
     # There is no Kubernetes to fetch a kubeconfig from, or to run the Kubernetes tests against.
     run_talos_integration_test
     ;;
+  kernel-unit-tests)
+    # The unit tests which need a real kernel, built with `make kernel-unit-tests`, run in a privileged
+    # debug container on the node. The runner selects the tests.
+    runner_args=/runner
+    if [[ ${KERNEL_UNIT_REQUIRE_TESTS:-false} == true ]]; then
+      runner_args+=,-require-kernel-tests
+    fi
+    timeout --kill-after=30s 45m "${TALOSCTL}" debug "${ARTIFACTS}/kernel-unit-tests.tar" \
+      --args "${runner_args}${KERNEL_UNIT_TEST_ARGS:+,${KERNEL_UNIT_TEST_ARGS}}"
+    ;;
   *)
     get_kubeconfig
     run_talos_integration_test

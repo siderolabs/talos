@@ -674,6 +674,42 @@ spec:
             artifactPath: /tmp/logs-*.tar.gz
             additionalArtifacts:
               - "/tmp/support-*.zip"
+    # The unit tests which need a real kernel (loop, MD, device-mapper, partition devices) are skipped
+    # under buildkit, so they run in a debug container on a Talos node instead.
+    - name: unit-tests-privileged
+      buildxOptions:
+        enabled: true
+      depends:
+        - default
+      runnerGroup: large
+      steps:
+        - name: download-artifacts
+          artifactStep:
+            type: download
+            artifactName: talos-artifacts
+            artifactPath: _out
+        - name: ci-temp-release-tag
+        - name: kernel-unit-tests
+        - name: e2e-qemu
+          withSudo: true
+          environment:
+            GITHUB_STEP_NAME: ${{ github.job}}-kernel-unit-tests
+            IMAGE_REGISTRY: registry.dev.siderolabs.io
+            QEMU_CONTROLPLANES: 1
+            QEMU_WORKERS: 0
+            WITH_SKIP_ETCD_K8S: true
+            KERNEL_UNIT_REQUIRE_TESTS: "true"
+            TEST_MODE: kernel-unit-tests
+        - name: save-talos-logs
+          conditions:
+            - always
+          artifactStep:
+            type: upload
+            artifactName: talos-logs-unit-tests-privileged
+            disableExecutableListGeneration: true
+            artifactPath: /tmp/logs-*.tar.gz
+            additionalArtifacts:
+              - "/tmp/support-*.zip"
     - name: integration-embedded
       buildxOptions:
         enabled: true

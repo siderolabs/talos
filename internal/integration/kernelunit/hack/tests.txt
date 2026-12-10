@@ -1,0 +1,15 @@
+internal/app/machined/pkg/controllers/block TestDisksSuite/TestRecreatedDevice
+internal/app/machined/pkg/controllers/block/internal/sysblock TestAugmentDeviceMapperLive/partition_map
+internal/app/machined/pkg/controllers/block/internal/sysblock TestAugmentDeviceMapperLive/the_disk_it_is_a_partition_of
+internal/app/machined/pkg/controllers/block/internal/volumes TestCheckDiskForProvisioning/big_enough_empty_GPT_disk
+internal/app/machined/pkg/controllers/block/internal/volumes TestCheckDiskForProvisioning/big_enough_empty_disk
+internal/app/machined/pkg/controllers/block/internal/volumes TestCheckDiskForProvisioning/big_enough_formatted_disk
+internal/app/machined/pkg/controllers/block/internal/volumes TestCheckDiskForProvisioning/small_empty_disk
+internal/app/machined/pkg/controllers/runtime TestKernelModuleStatusSuite/TestParseFromLiveKernel
+internal/app/machined/pkg/runtime/v1alpha1/bootloader TestCleanup
+internal/app/machined/pkg/runtime/v1alpha1/bootloader/sdboot/internal/espmirror TestPinESPFiles
+internal/pkg/md TestRAID1RebuildKernel/replace-member
+internal/pkg/md TestRepairRangeKernel
+internal/pkg/mount/v3 TestDetachedMountHardened
+internal/pkg/mount/v3 TestRemountReadOnlyBind
+pkg/xfs TestFsopen/tmpfs
