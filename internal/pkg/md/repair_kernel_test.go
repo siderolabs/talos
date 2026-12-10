@@ -88,9 +88,11 @@ func readAt(t *testing.T, path string, offset int64, length int) []byte {
 	return data
 }
 
-// TestRepairRangeKernel runs a range repair on a real RAID1 array with the metadata at the end (as used for
-// the boot disk), where the members diverged behind the back of MD.
-func TestRepairRangeKernel(t *testing.T) {
+// kernelArray creates a real RAID1 array of two 64MiB loop devices with the metadata at the end (as used for
+// the boot disk), and returns it with the backing files of the members.
+func kernelArray(t *testing.T) (m *md.MD, device, image0, image1 string) {
+	t.Helper()
+
 	if os.Geteuid() != 0 {
 		t.Skip("skipping test; must be root to use loop devices")
 	}
@@ -104,20 +106,13 @@ func TestRepairRangeKernel(t *testing.T) {
 		t.Skip("skipping test; mdadm is not available")
 	}
 
-	const (
-		mib = 1024 * 1024
-
-		rangeOffset = 1 * mib
-		rangeLength = 1 * mib
-	)
-
 	member0, image0 := attachLoop(t, 64*mib)
 	member1, image1 := attachLoop(t, 64*mib)
 
-	m, err := md.New(md.WithMdadmPath(mdadm))
+	m, err = md.New(md.WithMdadmPath(mdadm))
 	require.NoError(t, err)
 
-	device, err := m.Create(t.Context(), fmt.Sprintf("repair-test-%d", os.Getpid()), md.CreateOptions{
+	device, err = m.Create(t.Context(), fmt.Sprintf("repair-test-%d", os.Getpid()), md.CreateOptions{
 		Level:       1,
 		Metadata:    "1.0",
 		RaidDevices: 2,
@@ -129,6 +124,20 @@ func TestRepairRangeKernel(t *testing.T) {
 		// t.Context() is canceled before the cleanup runs
 		assert.NoError(t, m.Stop(context.Background(), device)) //nolint:usetesting
 	})
+
+	return m, device, image0, image1
+}
+
+const mib = 1024 * 1024
+
+// TestRepairRangeKernel runs a range repair on a real array where the members diverged behind the back of MD.
+func TestRepairRangeKernel(t *testing.T) {
+	const (
+		rangeOffset = 1 * mib
+		rangeLength = 1 * mib
+	)
+
+	m, device, image0, image1 := kernelArray(t)
 
 	// the same data on both members, written through the array
 	data := bytes.Repeat([]byte{0xaa}, 8*mib)
@@ -170,4 +179,51 @@ func TestRepairRangeKernel(t *testing.T) {
 	mismatches, err = m.RepairRange(t.Context(), device, rangeOffset, rangeLength)
 	require.NoError(t, err)
 	assert.Zero(t, mismatches)
+}
+
+// TestRepairRangeKernelResync requests a range repair on an array which reads as idle, but has a resync
+// pending: read-auto, as an array which wasn't written to since it was assembled. The request switches it to
+// read-write, and the kernel runs the resync instead, which restarts whenever it is stopped: it must not be
+// left paused at the end of the repair window.
+func TestRepairRangeKernelResync(t *testing.T) {
+	m, device, _, _ := kernelArray(t)
+
+	mdDir := filepath.Join("/sys/block", filepath.Base(device), "md")
+
+	waitAttr := func(attr, expected string, timeout time.Duration) {
+		t.Helper()
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			assert.Equal(c, expected, readAttr(c, mdDir, attr))
+		}, timeout, 100*time.Millisecond, attr)
+	}
+
+	setAttr := func(attr, value string) {
+		t.Helper()
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			// EBUSY while e.g. udev still has the array open after it was created
+			assert.NoError(c, os.WriteFile(filepath.Join(mdDir, attr), []byte(value), 0))
+		}, 10*time.Second, 100*time.Millisecond, "%s = %s", attr, value)
+	}
+
+	// let the initial resync finish, then mark the whole array as out of sync (only allowed while frozen)
+	waitAttr("sync_action", "idle", time.Minute)
+	setAttr("sync_action", "frozen")
+	setAttr("resync_start", "0")
+	setAttr("array_state", "read-auto")
+
+	// the resync doesn't start on a read-auto array, so it reads as idle, and the repair is attempted
+	waitAttr("sync_action", "idle", 10*time.Second)
+	require.Equal(t, "0", readAttr(t, mdDir, "resync_start"))
+
+	_, err := m.RepairRange(t.Context(), device, 1*mib, 1*mib)
+	t.Logf("repair: %v", err)
+
+	assert.Equal(t, "max", readAttr(t, mdDir, "sync_max"))
+	assert.Contains(t, readAttr(t, mdDir, "sync_speed_min"), "(system)")
+
+	// the resync runs to the end, instead of being stuck at the end of the repair window
+	waitAttr("resync_start", "none", time.Minute)
+	waitAttr("sync_action", "idle", 10*time.Second)
 }

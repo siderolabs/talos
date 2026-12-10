@@ -190,7 +190,42 @@ func TestRepairRangeReplaced(t *testing.T) {
 	require.ErrorIs(t, err, md.ErrResync)
 	require.ErrorContains(t, err, `replaced with "recover"`)
 
-	assertRestored(t, mdDir)
+	// the recovery is left running, but not pinned to the repair window
+	assert.Equal(t, "recover", readAttr(t, mdDir, "sync_action"))
+	assert.Equal(t, "max", readAttr(t, mdDir, "sync_max"))
+	assert.Equal(t, "system", readAttr(t, mdDir, "sync_speed_min"))
+}
+
+func TestRepairRangeReplacedByResync(t *testing.T) {
+	t.Parallel()
+
+	m, device, mdDir := fakeArray(t, nil)
+
+	done := make(chan struct{})
+	defer close(done)
+
+	fakeKernel(t, mdDir, func() {
+		for {
+			if readAttr(t, mdDir, "sync_action") != "resync" {
+				writeAttr(t, mdDir, "sync_action", "resync")
+			}
+
+			select {
+			case <-done:
+				return
+			case <-time.After(time.Millisecond):
+			}
+		}
+	})
+
+	_, err := m.RepairRange(t.Context(), device, 0, 4096*512)
+	require.ErrorIs(t, err, md.ErrResync)
+	require.ErrorContains(t, err, `replaced with "resync"`)
+
+	// the resync is left running, but not pinned to the repair window
+	assert.Equal(t, "resync", readAttr(t, mdDir, "sync_action"))
+	assert.Equal(t, "max", readAttr(t, mdDir, "sync_max"))
+	assert.Equal(t, "system", readAttr(t, mdDir, "sync_speed_min"))
 }
 
 func TestRepairRangeStale(t *testing.T) {
