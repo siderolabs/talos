@@ -6,14 +6,29 @@
 package kernel
 
 import (
+	"fmt"
 	"os"
 
+	"github.com/siderolabs/talos/pkg/kernel/internal/hugepages"
 	"github.com/siderolabs/talos/pkg/machinery/kernel"
 )
 
 // WriteParam writes a value to a key under /proc/sys.
+//
+// Hugepage pool sizes are verified after the write, and written again if the kernel
+// allocated fewer pages than requested.
 func WriteParam(prop *kernel.Param) error {
-	return os.WriteFile(prop.Path(), []byte(prop.Value), 0o644)
+	path := prop.Path()
+
+	if hugepages.IsPoolSize(path) {
+		if err := hugepages.Resize(hugepages.FileKnob(path), prop.Value); err != nil {
+			return fmt.Errorf("error resizing hugepages pool %q: %w", path, err)
+		}
+
+		return nil
+	}
+
+	return os.WriteFile(path, []byte(prop.Value), 0o644)
 }
 
 // ReadParam reads a value from a key under /proc/sys.
