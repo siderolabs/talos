@@ -2,14 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package lvm
+package lvmerrors_test
 
 import (
 	"errors"
 	"testing"
+
+	"github.com/siderolabs/talos/internal/pkg/lvm/internal/lvmerrors"
 )
 
-func TestMatchStderr(t *testing.T) {
+func TestMatch(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		out  string
@@ -18,42 +20,42 @@ func TestMatchStderr(t *testing.T) {
 		{
 			name: "device partitioned",
 			out:  "  Cannot use /dev/vda: device is partitioned",
-			want: ErrDevicePartitioned,
+			want: lvmerrors.ErrDevicePartitioned,
 		},
 		{
 			name: "vg already exists",
 			out:  "  A volume group called vg-pool already exists.",
-			want: ErrExists,
+			want: lvmerrors.ErrExists,
 		},
 		{
 			name: "lv already exists",
 			out:  "  Logical volume lv-data already exists in Volume group vg-pool.",
-			want: ErrExists,
+			want: lvmerrors.ErrExists,
 		},
 		{
 			name: "pv already in vg",
 			out:  "  Physical volume '/dev/sda1' is already in volume group 'vg-pool'",
-			want: ErrExists,
+			want: lvmerrors.ErrExists,
 		},
 		{
 			name: "pv already initialized",
 			out:  "  Can't initialize PV '/dev/sda1' without -ff.",
-			want: ErrExists,
+			want: lvmerrors.ErrExists,
 		},
 		{
 			name: "vg not empty",
 			out:  `Volume group "vg0" still contains 2 logical volume(s)`,
-			want: ErrNotEmpty,
+			want: lvmerrors.ErrNotEmpty,
 		},
 		{
 			name: "pv in use",
 			out:  "PV /dev/sda1 is used by VG vg0 so please use vgreduce first.",
-			want: ErrInUse,
+			want: lvmerrors.ErrInUse,
 		},
 		{
 			name: "not found",
 			out:  `Volume group "vg0" not found`,
-			want: ErrNotFound,
+			want: lvmerrors.ErrNotFound,
 		},
 		{
 			name: "unmatched",
@@ -62,9 +64,9 @@ func TestMatchStderr(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := matchStderr([]byte(test.out))
+			got := lvmerrors.Match([]byte(test.out))
 			if !errors.Is(got, test.want) {
-				t.Fatalf("matchStderr(%q) = %v, want %v", test.out, got, test.want)
+				t.Fatalf("Match(%q) = %v, want %v", test.out, got, test.want)
 			}
 		})
 	}
