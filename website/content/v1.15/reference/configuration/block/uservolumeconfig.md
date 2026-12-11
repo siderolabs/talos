@@ -390,6 +390,7 @@ EncryptionKey represents configuration for disk encryption key.
 |`static` |<a href="#UserVolumeConfig.encryption.keys..static">EncryptionKeyStatic</a> |Key which value is stored in the configuration file.  | |
 |`nodeID` |<a href="#UserVolumeConfig.encryption.keys..nodeID">EncryptionKeyNodeID</a> |Deterministically generated key from the node UUID and PartitionLabel.  | |
 |`kms` |<a href="#UserVolumeConfig.encryption.keys..kms">EncryptionKeyKMS</a> |KMS managed encryption key.  | |
+|`keyVolume` |<a href="#UserVolumeConfig.encryption.keys..keyVolume">EncryptionKeyVolume</a> |Derive the key from a separate local block device. Supported only for STATE and EPHEMERAL.  | |
 |`tpm` |<a href="#UserVolumeConfig.encryption.keys..tpm">EncryptionKeyTPM</a> |Enable TPM based disk encryption.  | |
 |`lockToState` |bool |Lock the disk encryption key to the random salt stored in the STATE partition. This is useful to prevent the volume from being unlocked if STATE partition is compromised or replaced. It is recommended to use this option with TPM disk encryption for non-STATE volumes.  | |
 
@@ -441,6 +442,22 @@ encryption:
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
 |`endpoint` |string |KMS endpoint to Seal/Unseal the key.<br><br>The endpoint should be specified as a URL with an explicit scheme, e.g. `https://kms.example.com:4443`.<br>With the `https://` scheme, the connection to the KMS server is established over TLS, and the server certificate<br>is verified against the trusted root CAs.<br><br>WARNING: if the scheme is omitted (e.g. `kms.example.com:4443`) or set to `grpc://`, the connection<br>to the KMS server is established without TLS, and the disk encryption key material is transmitted in plaintext.<br>Use plaintext endpoints only on fully trusted networks.<br><br>Note: when encrypting the `STATE` volume, custom trusted root CAs from the machine configuration<br>might not be available when unlocking the volume (as the machine configuration is stored on `STATE`),<br>so the KMS server certificate should be signed by a CA trusted by default.  | |
+
+
+
+
+
+
+#### keyVolume {#UserVolumeConfig.encryption.keys..keyVolume}
+
+EncryptionKeyVolume references a separately initialized key volume.
+
+
+
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|`device` |string |Stable path to the dedicated key device under /dev/disk/by-id/. The device must contain an initialized key volume record and must be available before the encrypted volume is mounted.  | |
 
 
 

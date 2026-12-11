@@ -95,6 +95,10 @@ func (o *RawVolumeConfigV1Alpha1) DeepCopy() *RawVolumeConfigV1Alpha1 {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = new(EncryptionKeyKMS)
 				*cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = *o.EncryptionSpec.EncryptionKeys[i3].KeyKMS
 			}
+			if o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec != nil {
+				cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = new(EncryptionKeyVolume)
+				*cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = *o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec
+			}
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyTPM != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyTPM = new(EncryptionKeyTPM)
 				*cp.EncryptionSpec.EncryptionKeys[i3].KeyTPM = *o.EncryptionSpec.EncryptionKeys[i3].KeyTPM
@@ -152,6 +156,10 @@ func (o *SwapVolumeConfigV1Alpha1) DeepCopy() *SwapVolumeConfigV1Alpha1 {
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyKMS != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = new(EncryptionKeyKMS)
 				*cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = *o.EncryptionSpec.EncryptionKeys[i3].KeyKMS
+			}
+			if o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec != nil {
+				cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = new(EncryptionKeyVolume)
+				*cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = *o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec
 			}
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyTPM != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyTPM = new(EncryptionKeyTPM)
@@ -250,6 +258,10 @@ func (o *UserVolumeConfigV1Alpha1) DeepCopy() *UserVolumeConfigV1Alpha1 {
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyKMS != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = new(EncryptionKeyKMS)
 				*cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = *o.EncryptionSpec.EncryptionKeys[i3].KeyKMS
+			}
+			if o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec != nil {
+				cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = new(EncryptionKeyVolume)
+				*cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = *o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec
 			}
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyTPM != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyTPM = new(EncryptionKeyTPM)
@@ -409,6 +421,10 @@ func (o *VolumeConfigV1Alpha1) DeepCopy() *VolumeConfigV1Alpha1 {
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyKMS != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = new(EncryptionKeyKMS)
 				*cp.EncryptionSpec.EncryptionKeys[i3].KeyKMS = *o.EncryptionSpec.EncryptionKeys[i3].KeyKMS
+			}
+			if o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec != nil {
+				cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = new(EncryptionKeyVolume)
+				*cp.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec = *o.EncryptionSpec.EncryptionKeys[i3].KeyVolumeSpec
 			}
 			if o.EncryptionSpec.EncryptionKeys[i3].KeyTPM != nil {
 				cp.EncryptionSpec.EncryptionKeys[i3].KeyTPM = new(EncryptionKeyTPM)

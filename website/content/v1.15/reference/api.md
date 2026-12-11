@@ -5821,6 +5821,7 @@ BlockEncryptionKeyType describes encryption key type.
 | ENCRYPTION_KEY_NODE_ID | 1 |  |
 | ENCRYPTION_KEY_KMS | 2 |  |
 | ENCRYPTION_KEY_TPM | 3 |  |
+| ENCRYPTION_KEY_VOLUME | 4 |  |
 
 
 
@@ -7647,6 +7648,7 @@ EncryptionKey is the spec for volume encryption key.
 | lock_to_state | [bool](#bool) |  |  |
 | tpmpc_rs | [int64](#int64) | repeated | Only for Type == "tpm": |
 | tpm_pub_key_pc_rs | [int64](#int64) | repeated | Only for Type == "tpm": |
+| key_volume_device | [string](#string) |  | Only for Type == "keyVolume": |
 
 
 

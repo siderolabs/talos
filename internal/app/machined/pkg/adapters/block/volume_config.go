@@ -56,6 +56,9 @@ func (a volumeConfigSpec) ApplyEncryptionConfig(in config.EncryptionConfig) erro
 		case key.KMS() != nil:
 			out.Encryption.Keys[i].Type = block.EncryptionKeyKMS
 			out.Encryption.Keys[i].KMSEndpoint = key.KMS().Endpoint()
+		case key.KeyVolume() != nil:
+			out.Encryption.Keys[i].Type = block.EncryptionKeyVolume
+			out.Encryption.Keys[i].KeyVolumeDevice = key.KeyVolume().Device()
 		case key.TPM() != nil:
 			out.Encryption.Keys[i].Type = block.EncryptionKeyTPM
 			out.Encryption.Keys[i].TPMCheckSecurebootStatusOnEnroll = key.TPM().CheckSecurebootOnEnroll()

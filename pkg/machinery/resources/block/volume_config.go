@@ -228,6 +228,9 @@ type EncryptionKey struct {
 	TPMPCRs []int `yaml:"pcrs,omitempty" protobuf:"7"`
 	// Only for Type == "tpm":
 	TPMPubKeyPCRs []int `yaml:"pubKeyPcrs,omitempty" protobuf:"8"`
+
+	// Only for Type == "keyVolume":
+	KeyVolumeDevice string `yaml:"keyVolumeDevice,omitempty" protobuf:"9"`
 }
 
 // ParameterSpec is a mount parameter.

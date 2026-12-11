@@ -260,7 +260,7 @@ func (s *VolumeConfigV1Alpha1) Validate(validation.RuntimeMode, ...validation.Op
 	warnings = append(warnings, extraWarnings...)
 	validationErrors = errors.Join(validationErrors, extraErrors)
 
-	extraWarnings, extraErrors = s.EncryptionSpec.Validate()
+	extraWarnings, extraErrors = s.EncryptionSpec.validate(s.MetaName == constants.StatePartitionLabel || s.MetaName == constants.EphemeralPartitionLabel)
 	warnings = append(warnings, extraWarnings...)
 	validationErrors = errors.Join(validationErrors, extraErrors)
 
