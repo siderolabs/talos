@@ -53,6 +53,7 @@ var (
 	ipmi                bool
 	numaNodes           int
 	race                bool
+	rotateCA            bool
 	skipEphemeralPolicy bool
 
 	dedicatedSystemVolumes bool
@@ -166,6 +167,7 @@ func TestIntegration(t *testing.T) {
 				IPMI:                    ipmi,
 				NUMANodes:               numaNodes,
 				Race:                    race,
+				RotateCA:                rotateCA,
 				SkipEphemeralPolicy:     skipEphemeralPolicy,
 				DedicatedSystemVolumes:  dedicatedSystemVolumes,
 			})
@@ -214,6 +216,7 @@ func init() {
 	flag.BoolVar(&ciliumBGPEnabled, "talos.bgp.cilium", false, "enable the Cilium BGP-to-fabric test (requires Cilium CNI with BGP Control Plane and --with-bgp-clos)")
 	flag.BoolVar(&ipv6Enabled, "talos.networking.ipv6", true, "enable tests requiring IPv6 on the cluster")
 	flag.BoolVar(&race, "talos.race", false, "skip tests that are incompatible with race detector")
+	flag.BoolVar(&rotateCA, "talos.rotate-ca", false, "enable the long Kubernetes and etcd CA rotation tests (they also run in the short mode)")
 	flag.BoolVar(&verifyUKIBooted, "talos.verifyukibooted", true, "enable tests for verifying that Talos was booted using a UKI")
 
 	flag.StringVar(
