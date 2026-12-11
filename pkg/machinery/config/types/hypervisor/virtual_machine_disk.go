@@ -175,6 +175,7 @@ type VirtualMachineDiskProvision struct {
 	//     Create an empty volume, or an empty drive on a `cdrom`.
 	//
 	//     A `disk` volume is formatted per `format`. An empty `cdrom` has no volume; omit `pool`.
+	//     On a `cdrom`, switching between `blank` and `fromImage` loads or ejects media without restarting the virtual machine.
 	BlankConfig *VirtualMachineDiskBlank `yaml:"blank,omitempty"`
 	//   description: |
 	//     Initialize an independent volume from a content library image.

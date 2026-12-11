@@ -240,7 +240,7 @@ func (suite *CDROMSuite) TestEmptyCDROM() {
 }
 
 // TestCDROMSwapsBetweenEmptyAndLoaded loads media into an empty drive and ejects it again. Each
-// swap replaces the disk status and restarts the guest.
+// swap replaces the disk status and changes the medium without restarting the guest.
 func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 	if testing.Short() {
 		suite.T().Skip("skipping test in short mode.")
@@ -297,7 +297,7 @@ func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 	suite.Require().Contains(suite.runVirsh(node, "domblklist", name), poolPath)
 
 	loadedID := suite.runVirsh(node, "domid", name)
-	suite.Require().NotEqual(emptyID, loadedID, "loading media must restart the guest")
+	suite.Require().Equal(emptyID, loadedID, "loading media must not restart the guest")
 
 	suite.swapCDROM(nodeCtx, node, name, emptyDisk)
 
@@ -306,7 +306,7 @@ func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 		diskStatusID(name, loadedDisk))
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
 	suite.Require().NotContains(suite.runVirsh(node, "domblklist", name), poolPath)
-	suite.Require().NotEqual(loadedID, suite.runVirsh(node, "domid", name), "ejecting media must restart the guest")
+	suite.Require().Equal(loadedID, suite.runVirsh(node, "domid", name), "ejecting media must not restart the guest")
 
 	suite.RemoveMachineConfigDocumentsByName(nodeCtx, hypervisorcfg.VirtualMachineConfigKind, name)
 	suite.assertNoDomain(node, name)

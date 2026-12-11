@@ -3419,9 +3419,9 @@
         "blank": {
           "$ref": "#/$defs/hypervisor.VirtualMachineDiskBlank",
           "title": "blank",
-          "description": "Create an empty volume, or an empty drive on a cdrom.\n\nA disk volume is formatted per format. An empty cdrom has no volume; omit pool.\n",
-          "markdownDescription": "Create an empty volume, or an empty drive on a `cdrom`.\n\nA `disk` volume is formatted per `format`. An empty `cdrom` has no volume; omit `pool`.",
-          "x-intellij-html-description": "\u003cp\u003eCreate an empty volume, or an empty drive on a \u003ccode\u003ecdrom\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eA \u003ccode\u003edisk\u003c/code\u003e volume is formatted per \u003ccode\u003eformat\u003c/code\u003e. An empty \u003ccode\u003ecdrom\u003c/code\u003e has no volume; omit \u003ccode\u003epool\u003c/code\u003e.\u003c/p\u003e\n"
+          "description": "Create an empty volume, or an empty drive on a cdrom.\n\nA disk volume is formatted per format. An empty cdrom has no volume; omit pool.\nOn a cdrom, switching between blank and fromImage loads or ejects media without restarting the virtual machine.\n",
+          "markdownDescription": "Create an empty volume, or an empty drive on a `cdrom`.\n\nA `disk` volume is formatted per `format`. An empty `cdrom` has no volume; omit `pool`.\nOn a `cdrom`, switching between `blank` and `fromImage` loads or ejects media without restarting the virtual machine.",
+          "x-intellij-html-description": "\u003cp\u003eCreate an empty volume, or an empty drive on a \u003ccode\u003ecdrom\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eA \u003ccode\u003edisk\u003c/code\u003e volume is formatted per \u003ccode\u003eformat\u003c/code\u003e. An empty \u003ccode\u003ecdrom\u003c/code\u003e has no volume; omit \u003ccode\u003epool\u003c/code\u003e.\nOn a \u003ccode\u003ecdrom\u003c/code\u003e, switching between \u003ccode\u003eblank\u003c/code\u003e and \u003ccode\u003efromImage\u003c/code\u003e loads or ejects media without restarting the virtual machine.\u003c/p\u003e\n"
         },
         "fromImage": {
           "$ref": "#/$defs/hypervisor.VirtualMachineDiskFromImage",
