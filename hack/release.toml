@@ -34,6 +34,13 @@ Talos is built with Go 1.27.5.
 The SideroLink address and the Kubernetes pod and service addresses are excluded.
 """
 
+    [notes.20_kube_root_ca_bundle]
+        title = "Kubernetes Root CA Bundle"
+        description = """\
+The `kube-root-ca.crt` ConfigMap (mounted into every pod as `ca.crt`) now contains all accepted Kubernetes CAs instead of just the issuing CA.
+This allows the pods to trust both the old and the new CA while the Kubernetes CA is being rotated.
+"""
+
 [make_deps]
 
     [make_deps.tools]

@@ -278,6 +278,16 @@ func (ctrl *RenderSecretsStaticPodController) Run(ctx context.Context, r control
 						keyFilename:  "ca.key",
 					},
 					{
+						// the bundle of all accepted CAs is published to the workloads (as kube-root-ca.crt ConfigMap),
+						// so that the pods trust both old and new CAs while the CA is being rotated
+						getter: func() *x509.PEMEncodedCertificateAndKey {
+							return &x509.PEMEncodedCertificateAndKey{
+								Crt: pemutils.JoinCertificates(rootK8sSecrets.AcceptedCAs),
+							}
+						},
+						certFilename: "ca-bundle.crt",
+					},
+					{
 						getter: func() *x509.PEMEncodedCertificateAndKey {
 							return &x509.PEMEncodedCertificateAndKey{
 								Key: rootK8sSecrets.ServiceAccount.Key,
