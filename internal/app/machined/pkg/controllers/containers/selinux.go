@@ -21,17 +21,16 @@ const (
 
 // allocateSELinuxLevels gives each container a pair of MCS categories from the share of the Talos containers.
 //
-// The files a container writes carry its categories, so the pair has to survive restarts and reboots without
-// being stored anywhere: it is derived from the name of the container. Two containers hashing to the same pair
-// are told apart by probing for the next free one, in the order of their names, so a pair only moves when a
-// container colliding with it comes or goes.
+// Files written by a container carry its selinux categories, so the pair must be stable across restarts and reboots: it is
+// derived from the container name, probing for the next free pair on collisions in name order.
 //
-// Privileged containers get no categories, like privileged pods: they have the run of the host anyway.
+// Privileged containers get no categories, like privileged pods.
 func allocateSELinuxLevels(containerConfigs []configcfg.ContainerConfig) map[string]string {
 	names := make([]string, 0, len(containerConfigs))
 
 	for _, containerConfig := range containerConfigs {
-		if containerConfig.Security().Profile() == configcfg.ContainerSecurityProfilePrivileged {
+		if containerConfig.Security().Profile() == configcfg.ContainerSecurityProfilePrivileged ||
+			containerConfig.Runtime() == configcfg.ContainerRuntimeRunsc {
 			continue
 		}
 

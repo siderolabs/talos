@@ -574,6 +574,8 @@ type ContainerInstanceSpecSpec struct {
 	StopTimeout *durationpb.Duration  `protobuf:"bytes,14,opt,name=stop_timeout,json=stopTimeout,proto3" json:"stop_timeout,omitempty"`
 	// ExecutionHash is the ContainerSpec execution hash the instance was created for.
 	ExecutionHash string `protobuf:"bytes,15,opt,name=execution_hash,json=executionHash,proto3" json:"execution_hash,omitempty"`
+	// Runtime is the OCI runtime the container runs under: runc or runsc.
+	Runtime       enums.ContainersContainerRuntime `protobuf:"varint,16,opt,name=runtime,proto3,enum=talos.resource.definitions.enums.ContainersContainerRuntime" json:"runtime,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -711,6 +713,13 @@ func (x *ContainerInstanceSpecSpec) GetExecutionHash() string {
 		return x.ExecutionHash
 	}
 	return ""
+}
+
+func (x *ContainerInstanceSpecSpec) GetRuntime() enums.ContainersContainerRuntime {
+	if x != nil {
+		return x.Runtime
+	}
+	return enums.ContainersContainerRuntime(0)
 }
 
 // ContainerInstanceStatusSpec is the spec for ContainerInstanceStatus.
@@ -1550,7 +1559,9 @@ type ContainerSpecSpec struct {
 	Restart     *ContainerRestartSpec   `protobuf:"bytes,14,opt,name=restart,proto3" json:"restart,omitempty"`
 	// HealthCheck probes the running container. It is not part of the execution hash: changing it
 	// re-targets the probe of the running instance rather than replacing the instance.
-	HealthCheck   *ContainerHealthCheckSpec `protobuf:"bytes,15,opt,name=health_check,json=healthCheck,proto3" json:"health_check,omitempty"`
+	HealthCheck *ContainerHealthCheckSpec `protobuf:"bytes,15,opt,name=health_check,json=healthCheck,proto3" json:"health_check,omitempty"`
+	// Runtime is the OCI runtime the container runs under: runc or runsc.
+	Runtime       enums.ContainersContainerRuntime `protobuf:"varint,16,opt,name=runtime,proto3,enum=talos.resource.definitions.enums.ContainersContainerRuntime" json:"runtime,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1688,6 +1699,13 @@ func (x *ContainerSpecSpec) GetHealthCheck() *ContainerHealthCheckSpec {
 		return x.HealthCheck
 	}
 	return nil
+}
+
+func (x *ContainerSpecSpec) GetRuntime() enums.ContainersContainerRuntime {
+	if x != nil {
+		return x.Runtime
+	}
+	return enums.ContainersContainerRuntime(0)
 }
 
 // ContainerStatusSpec is the spec for ContainerStatus.
@@ -2037,7 +2055,7 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\x05phase\x18\x01 \x01(\x0e2?.talos.resource.definitions.enums.ContainersContainerImagePhaseR\x05phase\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x16\n" +
 	"\x06digest\x18\x03 \x01(\tR\x06digest\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\xd7\x06\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xaf\a\n" +
 	"\x19ContainerInstanceSpecSpec\x12!\n" +
 	"\fcontainer_id\x18\x01 \x01(\tR\vcontainerId\x12\x1e\n" +
 	"\n" +
@@ -2059,7 +2077,8 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\tresources\x18\f \x01(\v2=.talos.resource.definitions.containers.ContainerResourcesSpecR\tresources\x12S\n" +
 	"\adevices\x18\r \x03(\v29.talos.resource.definitions.containers.ResolvedDeviceSpecR\adevices\x12<\n" +
 	"\fstop_timeout\x18\x0e \x01(\v2\x19.google.protobuf.DurationR\vstopTimeout\x12%\n" +
-	"\x0eexecution_hash\x18\x0f \x01(\tR\rexecutionHash\"\xb7\x03\n" +
+	"\x0eexecution_hash\x18\x0f \x01(\tR\rexecutionHash\x12V\n" +
+	"\aruntime\x18\x10 \x01(\x0e2<.talos.resource.definitions.enums.ContainersContainerRuntimeR\aruntime\"\xb7\x03\n" +
 	"\x1bContainerInstanceStatusSpec\x12!\n" +
 	"\fcontainer_id\x18\x01 \x01(\tR\vcontainerId\x12\x1e\n" +
 	"\n" +
@@ -2129,7 +2148,7 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\x0ese_linux_level\x18\x06 \x01(\tR\fseLinuxLevel\x12:\n" +
 	"\x19seccomp_localhost_profile\x18\a \x01(\tR\x17seccompLocalhostProfile\x12I\n" +
 	"!seccomp_localhost_profile_content\x18\b \x01(\tR\x1eseccompLocalhostProfileContent\x12)\n" +
-	"\x11read_only_root_fs\x18\t \x01(\bR\x0ereadOnlyRootFs\"\xbb\b\n" +
+	"\x11read_only_root_fs\x18\t \x01(\bR\x0ereadOnlyRootFs\"\x93\t\n" +
 	"\x11ContainerSpecSpec\x12O\n" +
 	"\x05image\x18\x01 \x01(\v29.talos.resource.definitions.containers.ContainerImageSpecR\x05image\x12\x1e\n" +
 	"\n" +
@@ -2150,7 +2169,8 @@ const file_resource_definitions_containers_containers_proto_rawDesc = "" +
 	"\adevices\x18\f \x03(\v2:.talos.resource.definitions.containers.ContainerDeviceSpecR\adevices\x12<\n" +
 	"\fstop_timeout\x18\r \x01(\v2\x19.google.protobuf.DurationR\vstopTimeout\x12U\n" +
 	"\arestart\x18\x0e \x01(\v2;.talos.resource.definitions.containers.ContainerRestartSpecR\arestart\x12b\n" +
-	"\fhealth_check\x18\x0f \x01(\v2?.talos.resource.definitions.containers.ContainerHealthCheckSpecR\vhealthCheck\"\xa3\x03\n" +
+	"\fhealth_check\x18\x0f \x01(\v2?.talos.resource.definitions.containers.ContainerHealthCheckSpecR\vhealthCheck\x12V\n" +
+	"\aruntime\x18\x10 \x01(\x0e2<.talos.resource.definitions.enums.ContainersContainerRuntimeR\aruntime\"\xa3\x03\n" +
 	"\x13ContainerStatusSpec\x12P\n" +
 	"\x05state\x18\x01 \x01(\x0e2:.talos.resource.definitions.enums.ContainersContainerStateR\x05state\x12S\n" +
 	"\x06health\x18\x02 \x01(\x0e2;.talos.resource.definitions.enums.ContainersContainerHealthR\x06health\x12\x14\n" +
@@ -2225,10 +2245,11 @@ var file_resource_definitions_containers_containers_proto_goTypes = []any{
 	(*durationpb.Duration)(nil),                       // 24: google.protobuf.Duration
 	(*timestamppb.Timestamp)(nil),                     // 25: google.protobuf.Timestamp
 	(enums.ContainersContainerImagePhase)(0),          // 26: talos.resource.definitions.enums.ContainersContainerImagePhase
-	(enums.ContainersContainerInstancePhase)(0),       // 27: talos.resource.definitions.enums.ContainersContainerInstancePhase
-	(enums.ContainersContainerRestartPolicy)(0),       // 28: talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	(enums.ContainersContainerState)(0),               // 29: talos.resource.definitions.enums.ContainersContainerState
-	(enums.ContainersContainerHealth)(0),              // 30: talos.resource.definitions.enums.ContainersContainerHealth
+	(enums.ContainersContainerRuntime)(0),             // 27: talos.resource.definitions.enums.ContainersContainerRuntime
+	(enums.ContainersContainerInstancePhase)(0),       // 28: talos.resource.definitions.enums.ContainersContainerInstancePhase
+	(enums.ContainersContainerRestartPolicy)(0),       // 29: talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	(enums.ContainersContainerState)(0),               // 30: talos.resource.definitions.enums.ContainersContainerState
+	(enums.ContainersContainerHealth)(0),              // 31: talos.resource.definitions.enums.ContainersContainerHealth
 }
 var file_resource_definitions_containers_containers_proto_depIdxs = []int32{
 	23, // 0: talos.resource.definitions.containers.ContainerDependencySpec.condition:type_name -> talos.resource.definitions.enums.ContainersContainerDependencyCondition
@@ -2245,35 +2266,37 @@ var file_resource_definitions_containers_containers_proto_depIdxs = []int32{
 	14, // 11: talos.resource.definitions.containers.ContainerInstanceSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
 	21, // 12: talos.resource.definitions.containers.ContainerInstanceSpecSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
 	24, // 13: talos.resource.definitions.containers.ContainerInstanceSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
-	27, // 14: talos.resource.definitions.containers.ContainerInstanceStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerInstancePhase
-	25, // 15: talos.resource.definitions.containers.ContainerInstanceStatusSpec.started_at:type_name -> google.protobuf.Timestamp
-	25, // 16: talos.resource.definitions.containers.ContainerInstanceStatusSpec.finished_at:type_name -> google.protobuf.Timestamp
-	25, // 17: talos.resource.definitions.containers.ContainerLifecycleSpec.shutdown_deadline:type_name -> google.protobuf.Timestamp
-	22, // 18: talos.resource.definitions.containers.ContainerMountStatusSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
-	21, // 19: talos.resource.definitions.containers.ContainerMountStatusSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
-	28, // 20: talos.resource.definitions.containers.ContainerRestartSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	24, // 21: talos.resource.definitions.containers.ContainerRestartSpec.delay:type_name -> google.protobuf.Duration
-	24, // 22: talos.resource.definitions.containers.ContainerRestartSpec.max_delay:type_name -> google.protobuf.Duration
-	28, // 23: talos.resource.definitions.containers.ContainerRunStatusSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	29, // 24: talos.resource.definitions.containers.ContainerRunStatusSpec.finished_state:type_name -> talos.resource.definitions.enums.ContainersContainerState
-	6,  // 25: talos.resource.definitions.containers.ContainerSpecSpec.image:type_name -> talos.resource.definitions.containers.ContainerImageSpec
-	16, // 26: talos.resource.definitions.containers.ContainerSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
-	11, // 27: talos.resource.definitions.containers.ContainerSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ContainerMountSpec
-	18, // 28: talos.resource.definitions.containers.ContainerSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
-	13, // 29: talos.resource.definitions.containers.ContainerSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
-	14, // 30: talos.resource.definitions.containers.ContainerSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
-	2,  // 31: talos.resource.definitions.containers.ContainerSpecSpec.depends_on:type_name -> talos.resource.definitions.containers.ContainerDependsOnSpec
-	3,  // 32: talos.resource.definitions.containers.ContainerSpecSpec.devices:type_name -> talos.resource.definitions.containers.ContainerDeviceSpec
-	24, // 33: talos.resource.definitions.containers.ContainerSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
-	15, // 34: talos.resource.definitions.containers.ContainerSpecSpec.restart:type_name -> talos.resource.definitions.containers.ContainerRestartSpec
-	4,  // 35: talos.resource.definitions.containers.ContainerSpecSpec.health_check:type_name -> talos.resource.definitions.containers.ContainerHealthCheckSpec
-	29, // 36: talos.resource.definitions.containers.ContainerStatusSpec.state:type_name -> talos.resource.definitions.enums.ContainersContainerState
-	30, // 37: talos.resource.definitions.containers.ContainerStatusSpec.health:type_name -> talos.resource.definitions.enums.ContainersContainerHealth
-	38, // [38:38] is the sub-list for method output_type
-	38, // [38:38] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	27, // 14: talos.resource.definitions.containers.ContainerInstanceSpecSpec.runtime:type_name -> talos.resource.definitions.enums.ContainersContainerRuntime
+	28, // 15: talos.resource.definitions.containers.ContainerInstanceStatusSpec.phase:type_name -> talos.resource.definitions.enums.ContainersContainerInstancePhase
+	25, // 16: talos.resource.definitions.containers.ContainerInstanceStatusSpec.started_at:type_name -> google.protobuf.Timestamp
+	25, // 17: talos.resource.definitions.containers.ContainerInstanceStatusSpec.finished_at:type_name -> google.protobuf.Timestamp
+	25, // 18: talos.resource.definitions.containers.ContainerLifecycleSpec.shutdown_deadline:type_name -> google.protobuf.Timestamp
+	22, // 19: talos.resource.definitions.containers.ContainerMountStatusSpec.mounts:type_name -> talos.resource.definitions.containers.ResolvedMountSpec
+	21, // 20: talos.resource.definitions.containers.ContainerMountStatusSpec.devices:type_name -> talos.resource.definitions.containers.ResolvedDeviceSpec
+	29, // 21: talos.resource.definitions.containers.ContainerRestartSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	24, // 22: talos.resource.definitions.containers.ContainerRestartSpec.delay:type_name -> google.protobuf.Duration
+	24, // 23: talos.resource.definitions.containers.ContainerRestartSpec.max_delay:type_name -> google.protobuf.Duration
+	29, // 24: talos.resource.definitions.containers.ContainerRunStatusSpec.policy:type_name -> talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	30, // 25: talos.resource.definitions.containers.ContainerRunStatusSpec.finished_state:type_name -> talos.resource.definitions.enums.ContainersContainerState
+	6,  // 26: talos.resource.definitions.containers.ContainerSpecSpec.image:type_name -> talos.resource.definitions.containers.ContainerImageSpec
+	16, // 27: talos.resource.definitions.containers.ContainerSpecSpec.run_as:type_name -> talos.resource.definitions.containers.ContainerRunAsSpec
+	11, // 28: talos.resource.definitions.containers.ContainerSpecSpec.mounts:type_name -> talos.resource.definitions.containers.ContainerMountSpec
+	18, // 29: talos.resource.definitions.containers.ContainerSpecSpec.security:type_name -> talos.resource.definitions.containers.ContainerSecuritySpec
+	13, // 30: talos.resource.definitions.containers.ContainerSpecSpec.network:type_name -> talos.resource.definitions.containers.ContainerNetworkSpec
+	14, // 31: talos.resource.definitions.containers.ContainerSpecSpec.resources:type_name -> talos.resource.definitions.containers.ContainerResourcesSpec
+	2,  // 32: talos.resource.definitions.containers.ContainerSpecSpec.depends_on:type_name -> talos.resource.definitions.containers.ContainerDependsOnSpec
+	3,  // 33: talos.resource.definitions.containers.ContainerSpecSpec.devices:type_name -> talos.resource.definitions.containers.ContainerDeviceSpec
+	24, // 34: talos.resource.definitions.containers.ContainerSpecSpec.stop_timeout:type_name -> google.protobuf.Duration
+	15, // 35: talos.resource.definitions.containers.ContainerSpecSpec.restart:type_name -> talos.resource.definitions.containers.ContainerRestartSpec
+	4,  // 36: talos.resource.definitions.containers.ContainerSpecSpec.health_check:type_name -> talos.resource.definitions.containers.ContainerHealthCheckSpec
+	27, // 37: talos.resource.definitions.containers.ContainerSpecSpec.runtime:type_name -> talos.resource.definitions.enums.ContainersContainerRuntime
+	30, // 38: talos.resource.definitions.containers.ContainerStatusSpec.state:type_name -> talos.resource.definitions.enums.ContainersContainerState
+	31, // 39: talos.resource.definitions.containers.ContainerStatusSpec.health:type_name -> talos.resource.definitions.enums.ContainersContainerHealth
+	40, // [40:40] is the sub-list for method output_type
+	40, // [40:40] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_containers_containers_proto_init() }

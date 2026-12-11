@@ -119,6 +119,17 @@ const (
 	ContainerDependencyConditionSucceeded                                     // succeeded
 )
 
+// ContainerRuntime is the OCI runtime a container runs under.
+type ContainerRuntime int
+
+// Container runtimes.
+//
+//structprotogen:gen_enum
+const (
+	ContainerRuntimeRunc  ContainerRuntime = iota // runc
+	ContainerRuntimeRunsc                         // runsc
+)
+
 // ContainerRestartPolicy describes when a container is restarted after it exits.
 type ContainerRestartPolicy int
 

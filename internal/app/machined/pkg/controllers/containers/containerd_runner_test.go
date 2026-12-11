@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
+	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -399,4 +400,31 @@ func TestWithResolvedDevicesMissingSource(t *testing.T) {
 		{Kind: containers.DeviceKindRawVolume, Source: "/dev/does-not-exist", Destination: "/dev/data"},
 	})(t.Context(), nil, nil, spec)
 	require.ErrorContains(t, err, `failed to add device "/dev/data"`)
+}
+
+func TestRuntimeOpts(t *testing.T) {
+	t.Parallel()
+
+	apply := func(containerRuntime containers.ContainerRuntime) *runner.Options {
+		opts := runner.DefaultOptions()
+
+		for _, opt := range containersctrl.RuntimeOpts(containerRuntime) {
+			opt(opts)
+		}
+
+		return opts
+	}
+
+	for _, containerRuntime := range []containers.ContainerRuntime{containers.ContainerRuntimeRunc} {
+		opts := apply(containerRuntime)
+
+		// runc is containerd's default runtime: nothing is selected, and the SELinux label stays.
+		assert.Empty(t, opts.ContainerOpts, containerRuntime)
+		assert.False(t, opts.SkipSelinuxLabel, containerRuntime)
+	}
+
+	opts := apply(containers.ContainerRuntimeRunsc)
+
+	assert.Len(t, opts.ContainerOpts, 1)
+	assert.True(t, opts.SkipSelinuxLabel)
 }

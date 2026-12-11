@@ -168,6 +168,7 @@ func applyConfig(containerSpecSpec *containers.ContainerSpecSpec, containerConfi
 	containerSpecSpec.Entrypoint = containerConfig.Entrypoint()
 	containerSpecSpec.Args = containerConfig.Args()
 	containerSpecSpec.WorkingDir = containerConfig.WorkingDir()
+	containerSpecSpec.Runtime = containerRuntime(containerConfig.Runtime())
 
 	runAs := containerConfig.RunAs()
 	containerSpecSpec.RunAs = containers.ContainerRunAsSpec{
@@ -253,6 +254,17 @@ func applyConfig(containerSpecSpec *containers.ContainerSpecSpec, containerConfi
 	containerSpecSpec.HealthCheck = resolveHealthCheck(containerConfig.HealthCheck())
 
 	return nil
+}
+
+func containerRuntime(runtime configcfg.ContainerRuntime) containers.ContainerRuntime {
+	switch runtime {
+	case configcfg.ContainerRuntimeRunsc:
+		return containers.ContainerRuntimeRunsc
+	case configcfg.ContainerRuntimeRunc:
+		// the default; unknown values are rejected by validation
+	}
+
+	return containers.ContainerRuntimeRunc
 }
 
 func restartPolicy(policy configcfg.ContainerRestartPolicy) containers.ContainerRestartPolicy {

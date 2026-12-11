@@ -25,9 +25,11 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/optional"
 
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/proto"
 	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	timeres "github.com/siderolabs/talos/pkg/machinery/resources/time"
 )
 
@@ -77,6 +79,9 @@ type ContainerSpecSpec struct {
 	// HealthCheck probes the running container. It is not part of the execution hash: changing it
 	// re-targets the probe of the running instance rather than replacing the instance.
 	HealthCheck ContainerHealthCheckSpec `yaml:"healthCheck,omitempty" protobuf:"15"`
+
+	// Runtime is the OCI runtime the container runs under: runc or runsc.
+	Runtime ContainerRuntime `yaml:"runtime,omitempty" protobuf:"16"`
 }
 
 // ContainerRestartSpec describes how a container is restarted after it exits.
@@ -152,7 +157,34 @@ func (containerSpec ContainerSpecSpec) Ready(ctx context.Context, r controller.R
 
 	waitingFor = append(waitingFor, unmet...)
 
+	runtimeUnmet, err := containerSpec.RuntimeReady(ctx, r)
+	if err != nil {
+		return nil, optional.None[time.Duration](), err
+	}
+
+	waitingFor = append(waitingFor, runtimeUnmet...)
+
 	return waitingFor, wakeUpAfter, nil
+}
+
+// RuntimeReady reports the extension the container's runtime is waiting for, if any.
+//
+// Validation only warns about a missing extension while the machine boots, so the container waits here.
+func (containerSpec ContainerSpecSpec) RuntimeReady(ctx context.Context, r controller.Reader) ([]string, error) {
+	if containerSpec.Runtime != ContainerRuntimeRunsc {
+		return nil, nil
+	}
+
+	extensions, err := safe.ReaderListAll[*runtime.ExtensionStatus](ctx, r)
+	if err != nil {
+		return nil, err
+	}
+
+	if runtime.ExtensionInstalled(extensions, constants.ContainerRuntimeRunscExtension) {
+		return nil, nil
+	}
+
+	return []string{"extension: " + constants.ContainerRuntimeRunscExtension}, nil
 }
 
 // CurrentImageStatus returns the image status describing the reference the container spec asks for,
@@ -239,6 +271,7 @@ func (containerSpec ContainerSpecSpec) InstanceProcessEqual(instanceSpec Contain
 	return slices.Equal(containerSpec.Entrypoint, instanceSpec.Entrypoint) &&
 		slices.Equal(containerSpec.Args, instanceSpec.Args) &&
 		containerSpec.WorkingDir == instanceSpec.WorkingDir &&
+		containerSpec.Runtime == instanceSpec.Runtime &&
 		containerSpec.RunAs.Equal(instanceSpec.RunAs) &&
 		slices.Equal(containerSpec.Environment, instanceSpec.Environment) &&
 		containerSpec.StopTimeout == instanceSpec.StopTimeout
