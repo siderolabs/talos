@@ -207,7 +207,34 @@ func (ctrl *NfTablesChainConfigController) buildIngressChain(cfg *config.Machine
 					AnonCounter: true,
 					Verdict:     new(nethelpers.VerdictDrop),
 				},
-				// allow ICMP and ICMPv6 explicitly
+				// allow ICMPv6 Neighbor Discovery without a rate limit
+				//
+				// Neighbor Discovery is not tracked by conntrack, so without this rule it would share the rate limit
+				// below with the rest of ICMPv6 traffic. On a busy link the limit gets exhausted by the solicitations
+				// for other hosts sharing the solicited-node multicast group, starving address resolution for the machine itself.
+				//
+				// Genuine Neighbor Discovery messages are always sent with the hop limit of 255 (RFC 4861),
+				// so they can only come from the same link.
+				network.NfTablesRule{
+					MatchLayer4: &network.NfTablesLayer4Match{
+						Protocol: nethelpers.ProtocolICMPv6,
+						MatchICMPType: &network.NfTablesICMPTypeMatch{
+							Types: []nethelpers.ICMPType{
+								nethelpers.ICMPv6TypeRouterSolicitation,
+								nethelpers.ICMPv6TypeRouterAdvertisement,
+								nethelpers.ICMPv6TypeNeighborSolicitation,
+								nethelpers.ICMPv6TypeNeighborAdvertisement,
+								nethelpers.ICMPv6TypeRedirect,
+							},
+						},
+					},
+					MatchHopLimit: &network.NfTablesHopLimitMatch{
+						HopLimit: 255,
+					},
+					AnonCounter: true,
+					Verdict:     new(nethelpers.VerdictAccept),
+				},
+				// allow the rest of ICMP and ICMPv6 with a rate limit
 				network.NfTablesRule{
 					MatchLayer4: &network.NfTablesLayer4Match{
 						Protocol: nethelpers.ProtocolICMP,

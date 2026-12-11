@@ -19,6 +19,8 @@ const (
 	ICMPTypeAddressMaskReply   ICMPType = 18 // address-mask-reply
 
 	// ICMPv6 Neighbor Discovery message types (RFC 4861).
+	ICMPv6TypeRouterSolicitation    ICMPType = 133 // nd-router-solicit
+	ICMPv6TypeRouterAdvertisement   ICMPType = 134 // nd-router-advert
 	ICMPv6TypeNeighborSolicitation  ICMPType = 135 // nd-neighbor-solicit
 	ICMPv6TypeNeighborAdvertisement ICMPType = 136 // nd-neighbor-advert
 	ICMPv6TypeRedirect              ICMPType = 137 // nd-redirect

@@ -647,6 +647,8 @@ func (s *NfTablesChainSuite) TestICMPv6TypeHopLimitMatch() {
 				Protocol: nethelpers.ProtocolICMPv6,
 				MatchICMPType: &network.NfTablesICMPTypeMatch{
 					Types: []nethelpers.ICMPType{
+						nethelpers.ICMPv6TypeRouterSolicitation,
+						nethelpers.ICMPv6TypeRouterAdvertisement,
 						nethelpers.ICMPv6TypeNeighborSolicitation,
 						nethelpers.ICMPv6TypeNeighborAdvertisement,
 						nethelpers.ICMPv6TypeRedirect,
@@ -671,7 +673,7 @@ func (s *NfTablesChainSuite) TestICMPv6TypeHopLimitMatch() {
 	s.checkNftOutput(`table inet talos-test {
 	chain test-icmpv6 {
 		type filter hook output priority filter; policy accept;
-		ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
+		ip6 hoplimit 255 icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
 		ip ttl 1 drop
 		ip6 hoplimit 1 drop
 	}
