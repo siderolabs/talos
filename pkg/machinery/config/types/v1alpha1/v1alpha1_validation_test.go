@@ -2474,3 +2474,285 @@ func TestValidateKubernetesVersions(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateDeprecations(t *testing.T) {
+	t.Parallel()
+
+	const networkWarning = ".machine.network is deprecated since Talos v1.13: " +
+		"All fields within NetworkConfig are deprecated. " +
+		"Use multi-document network config types instead: " +
+		"HostnameConfig, LinkConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig."
+
+	endpointURL, err := url.Parse("https://localhost:6443/")
+	require.NoError(t, err)
+
+	config := &v1alpha1.Config{
+		ConfigVersion: "v1alpha1",
+		MachineConfig: &v1alpha1.MachineConfig{
+			MachineType: "worker",
+			MachineCA: &x509.PEMEncodedCertificateAndKey{
+				Crt: []byte("foo"),
+			},
+			MachineKubelet: &v1alpha1.KubeletConfig{ //nolint:staticcheck // test deprecation warning
+				KubeletImage: "ghcr.io/siderolabs/kubelet:v1.35.0",
+			},
+			MachineNetwork: &v1alpha1.NetworkConfig{ //nolint:staticcheck // test deprecation warning
+				NetworkHostname: "worker-1",
+			},
+			MachineFiles: []*v1alpha1.MachineFile{ //nolint:staticcheck // test deprecation warning
+				{FilePath: "/var/example", FileOp: "create"},
+			},
+		},
+		ClusterConfig: &v1alpha1.ClusterConfig{
+			ControlPlane: &v1alpha1.ControlPlaneConfig{ //nolint:staticcheck // test deprecation warning
+				Endpoint: &v1alpha1.Endpoint{endpointURL},
+			},
+		},
+	}
+
+	for _, test := range []struct {
+		name             string
+		talosVersion     string
+		expectedWarnings []string
+		expectedError    string
+	}{
+		{
+			name: "NoVersion",
+			expectedWarnings: []string{
+				`.machine.files is deprecated; use dedicated configuration documents instead`,
+			},
+		},
+		{
+			name:         "BeforeAnyReplacement",
+			talosVersion: "v1.11",
+		},
+		{
+			name:         "HostnameReplaced",
+			talosVersion: "v1.12",
+			expectedWarnings: []string{
+				".machine.network.hostname is deprecated since Talos v1.12: " +
+					"use `HostnameConfig` instead.",
+			},
+		},
+		{
+			name:         "NetworkReplaced",
+			talosVersion: "1.13.4",
+			expectedWarnings: []string{
+				networkWarning,
+			},
+		},
+		{
+			name:         "AllReplaced",
+			talosVersion: "v1.15.0-rc.0",
+			expectedWarnings: []string{
+				".machine.kubelet is deprecated since Talos v1.14: " +
+					"Use `KubeletConfig` instead.",
+				networkWarning,
+				".machine.files is deprecated since Talos v1.14: " +
+					"Use dedicated configuration documents such as EtcFileConfig " +
+					"and CRICustomizationConfig instead.",
+				".cluster.controlPlane is deprecated since Talos v1.14: " +
+					"Use `KubeClusterConfig` instead.",
+			},
+		},
+		{
+			name:          "NotAVersion",
+			talosVersion:  "latest",
+			expectedError: "1 error occurred:\n\t* \"latest\" is not a Talos version, such as v1.14\n\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := []validation.Option{validation.WithLocal()}
+			if test.talosVersion != "" {
+				opts = append(opts, validation.WithTalosVersion(test.talosVersion))
+			}
+
+			warnings, errors := config.Validate(runtimeMode{}, opts...)
+
+			assert.Equal(t, test.expectedWarnings, warnings)
+
+			if test.expectedError == "" {
+				assert.NoError(t, errors)
+			} else {
+				assert.EqualError(t, errors, test.expectedError)
+			}
+		})
+	}
+}
+
+func TestValidateDeprecatedSince(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name    string
+		machine v1alpha1.MachineConfig
+		cluster v1alpha1.ClusterConfig
+
+		before          string
+		since           string
+		expectedWarning string
+	}{
+		{
+			name: "RBAC",
+			machine: v1alpha1.MachineConfig{
+				MachineFeatures: &v1alpha1.FeaturesConfig{
+					RBAC: new(false), //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before: "v1.11",
+			since:  "v1.12",
+			expectedWarning: ".machine.features.rbac is deprecated since Talos v1.12: " +
+				"Ignored, RBAC is always enabled.",
+		},
+		{
+			name: "ApidCheckExtKeyUsage",
+			machine: v1alpha1.MachineConfig{
+				MachineFeatures: &v1alpha1.FeaturesConfig{
+					ApidCheckExtKeyUsage: new(true), //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before: "v1.11",
+			since:  "v1.12",
+			expectedWarning: ".machine.features.apidCheckExtKeyUsage is deprecated since Talos v1.12: " +
+				"Ignored, the check is always enabled.",
+		},
+		{
+			name: "DisablePodSecurityPolicy",
+			cluster: v1alpha1.ClusterConfig{
+				APIServerConfig: &v1alpha1.APIServerConfig{ //nolint:staticcheck // test deprecation warning
+					DisablePodSecurityPolicyConfig: new(true), //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before: "v1.11",
+			since:  "v1.12",
+			expectedWarning: ".cluster.apiServer.disablePodSecurityPolicy is deprecated since Talos v1.12: " +
+				"Ignored, Kubernetes no longer supports PodSecurityPolicy.",
+		},
+		{
+			name: "DeviceCIDR",
+			machine: v1alpha1.MachineConfig{
+				MachineNetwork: &v1alpha1.NetworkConfig{ //nolint:staticcheck // test deprecation warning
+					NetworkInterfaces: v1alpha1.NetworkDeviceList{ //nolint:staticcheck // test deprecation warning
+						{
+							DeviceInterface: "eth0",
+							DeviceCIDR:      "10.5.0.7/24", //nolint:staticcheck // test deprecation warning
+						},
+					},
+				},
+			},
+			before: "v0.11",
+			since:  "v0.12",
+			expectedWarning: ".machine.network.interfaces[0].cidr is deprecated since Talos v0.12: " +
+				"Use `addresses` instead.",
+		},
+		{
+			name: "VlanCIDR",
+			machine: v1alpha1.MachineConfig{
+				MachineNetwork: &v1alpha1.NetworkConfig{ //nolint:staticcheck // test deprecation warning
+					NetworkInterfaces: v1alpha1.NetworkDeviceList{ //nolint:staticcheck // test deprecation warning
+						{
+							DeviceInterface: "eth0",
+							DeviceVlans: v1alpha1.VlanList{
+								{
+									VlanID:   25,
+									VlanCIDR: "10.5.0.7/24", //nolint:staticcheck // test deprecation warning
+								},
+							},
+						},
+					},
+				},
+			},
+			before: "v0.11",
+			since:  "v0.12",
+			expectedWarning: ".machine.network.interfaces[0].vlans[0].cidr is deprecated since Talos v0.12: " +
+				"Use `addresses` instead.",
+		},
+		{
+			name: "NetworkHostname",
+			machine: v1alpha1.MachineConfig{
+				MachineNetwork: &v1alpha1.NetworkConfig{ //nolint:staticcheck // test deprecation warning
+					NetworkHostname: "worker-1", //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before:          "v1.11",
+			since:           "v1.12",
+			expectedWarning: ".machine.network.hostname is deprecated since Talos v1.12: use `HostnameConfig` instead.",
+		},
+		{
+			name: "EtcdSubnet",
+			cluster: v1alpha1.ClusterConfig{
+				EtcdConfig: &v1alpha1.EtcdConfig{ //nolint:staticcheck // test deprecation warning
+					EtcdSubnet: "10.0.0.0/8", //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before: "v1.1",
+			since:  "v1.2",
+			expectedWarning: ".cluster.etcd.subnet is deprecated since Talos v1.2: " +
+				"use `advertisedSubnets` instead.",
+		},
+		{
+			name: "SystemDiskEncryption",
+			machine: v1alpha1.MachineConfig{
+				MachineSystemDiskEncryption: &v1alpha1.SystemDiskEncryptionConfig{}, //nolint:staticcheck // test deprecation warning
+			},
+			before: "v1.10",
+			since:  "v1.11",
+			expectedWarning: ".machine.systemDiskEncryption is deprecated since Talos v1.11: " +
+				"Use `VolumeConfig` instead.",
+		},
+		{
+			name: "AllowSchedulingOnMasters",
+			cluster: v1alpha1.ClusterConfig{
+				AllowSchedulingOnMasters: new(true), //nolint:staticcheck // test deprecation warning
+			},
+			before: "v1.1",
+			since:  "v1.2",
+			expectedWarning: ".cluster.allowSchedulingOnMasters is deprecated since Talos v1.2: " +
+				"use `allowSchedulingOnControlPlanes` instead, or `KubeNodeConfig` since Talos v1.14.",
+		},
+		{
+			name: "InstallExtensions",
+			machine: v1alpha1.MachineConfig{
+				MachineInstall: &v1alpha1.InstallConfig{ //nolint:staticcheck // test deprecation warning
+					InstallExtensions: []v1alpha1.InstallExtensionConfig{ //nolint:staticcheck // test deprecation warning
+						{ExtensionImage: "ghcr.io/siderolabs/gvisor:20231214.0-v1.6.0"},
+					},
+				},
+			},
+			before: "v1.5",
+			since:  "v1.6",
+			expectedWarning: ".machine.install.extensions is deprecated since Talos v1.6: " +
+				"Use custom `InstallImage` instead.",
+		},
+		{
+			name: "InstallBootloader",
+			machine: v1alpha1.MachineConfig{
+				MachineInstall: &v1alpha1.InstallConfig{ //nolint:staticcheck // test deprecation warning
+					InstallBootloader: new(true), //nolint:staticcheck // test deprecation warning
+				},
+			},
+			before: "v1.4",
+			since:  "v1.5",
+			expectedWarning: ".machine.install.bootloader is deprecated since Talos v1.5: " +
+				"It never worked.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := &v1alpha1.Config{
+				MachineConfig: &test.machine,
+				ClusterConfig: &test.cluster,
+			}
+
+			// Only the warnings matter here: the configuration is not complete.
+			before, _ := config.Validate(runtimeMode{}, validation.WithLocal(), validation.WithTalosVersion(test.before)) //nolint:errcheck
+			assert.NotContains(t, before, test.expectedWarning)
+
+			since, _ := config.Validate(runtimeMode{}, validation.WithLocal(), validation.WithTalosVersion(test.since)) //nolint:errcheck
+			assert.Contains(t, since, test.expectedWarning)
+		})
+	}
+}

@@ -56,10 +56,10 @@ func (in *Input) init() ([]config.Document, error) {
 	}
 
 	if !in.Options.VersionContract.HideRBACAndKeyUsage() {
-		machine.MachineFeatures.RBAC = new(true)
+		machine.MachineFeatures.RBAC = new(true) //nolint:staticcheck // legacy configuration
 
 		if in.Options.VersionContract.ApidExtKeyUsageCheckEnabled() {
-			machine.MachineFeatures.ApidCheckExtKeyUsage = new(true)
+			machine.MachineFeatures.ApidCheckExtKeyUsage = new(true) //nolint:staticcheck // legacy configuration
 		}
 	}
 
