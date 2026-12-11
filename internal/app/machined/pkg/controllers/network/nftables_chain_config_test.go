@@ -339,6 +339,25 @@ func (suite *NfTablesChainConfigTestSuite) TestDefaultBlock() {
 				},
 				{
 					MatchLayer4: &network.NfTablesLayer4Match{
+						Protocol: nethelpers.ProtocolICMPv6,
+						MatchICMPType: &network.NfTablesICMPTypeMatch{
+							Types: []nethelpers.ICMPType{
+								nethelpers.ICMPv6TypeRouterSolicitation,
+								nethelpers.ICMPv6TypeRouterAdvertisement,
+								nethelpers.ICMPv6TypeNeighborSolicitation,
+								nethelpers.ICMPv6TypeNeighborAdvertisement,
+								nethelpers.ICMPv6TypeRedirect,
+							},
+						},
+					},
+					MatchHopLimit: &network.NfTablesHopLimitMatch{
+						HopLimit: 255,
+					},
+					AnonCounter: true,
+					Verdict:     new(nethelpers.VerdictAccept),
+				},
+				{
+					MatchLayer4: &network.NfTablesLayer4Match{
 						Protocol: nethelpers.ProtocolICMP,
 					},
 					MatchLimit: &network.NfTablesLimitMatch{
