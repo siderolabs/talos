@@ -110,7 +110,13 @@ func (ctrl *NodenameController) Run(ctx context.Context, r controller.Runtime, _
 				}
 
 				res.TypedSpec().HostnameVersion = hostnameStatus.Metadata().Version().String()
-				res.TypedSpec().SkipNodeRegistration = cfgProvider.K8sNodeConfig().SkipNodeRegistration()
+				// The legacy v1alpha1 config provides the node config as long as the machine config is present,
+				// so the nodename is derived even if Kubernetes is not configured on the machine (the nodename
+				// is used e.g. for the cluster discovery).
+				//
+				// Without the cluster config (control plane endpoint) the machine can't join Kubernetes,
+				// so it never registers as a node.
+				res.TypedSpec().SkipNodeRegistration = cfgProvider.K8sNodeConfig().SkipNodeRegistration() || cfgProvider.K8sClusterConfig() == nil
 
 				return nil
 			},
