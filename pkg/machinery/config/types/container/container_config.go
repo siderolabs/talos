@@ -125,6 +125,7 @@ type ContainerConfigV1Alpha1 struct {
 	//   description: |
 	//     Resource limits, applied as cgroup v2 settings.
 	ResourcesConfig *ContainerResources `yaml:"resources,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use `lifecycle.dependsOn` instead.

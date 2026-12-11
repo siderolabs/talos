@@ -373,7 +373,7 @@ func normalizeDescription(description string) string {
 	return description
 }
 
-func readMajorMinorVersion(filePath string) string {
+func readMajorMinorVersion(filePath string) talosVersion {
 	fileBytes, err := os.ReadFile(filePath)
 	if err != nil {
 		log.Fatalf("failed to read version file: %v", err)
@@ -387,5 +387,10 @@ func readMajorMinorVersion(filePath string) string {
 		log.Fatalf("unexpected version in version file: %s", version)
 	}
 
-	return versionParts[0] + "." + versionParts[1]
+	v, err := parseTalosVersion(versionParts[0] + "." + versionParts[1])
+	if err != nil {
+		log.Fatalf("unexpected version in version file: %v", err)
+	}
+
+	return v
 }

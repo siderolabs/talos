@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -58,30 +59,30 @@ func ({{ $struct.Name }}) Doc() *encoder.Doc {
 		{{ end -}}
 		Fields: []encoder.Doc{
 			{{ range $index, $field := $struct.Fields -}}
-				{{ if $field.Tag -}}
-					{
-					  Name: "{{ $field.Tag }}",
-					  Type: "{{ $field.Type }}",
-					  Note: "{{ $field.Note }}",
-					  Description: "{{ $field.Text.Description }}",
-					  Comments: [3]string{ "" /* encoder.HeadComment */, "{{ $field.Text.Comment }}" /* encoder.LineComment */,  "" /* encoder.FootComment */},
-	  				  {{ if $field.Text.Values -}}
-					  Values : []string{
-						{{ range $value := $field.Text.Values -}}
-							"{{ $value }}",
+				{
+					{{ if $field.Tag -}}
+						Name: "{{ $field.Tag }}",
+						Type: "{{ $field.Type }}",
+						Note: "{{ $field.Note }}",
+						Description: "{{ $field.Text.Description }}",
+						Comments: [3]string{ "" /* encoder.HeadComment */, "{{ $field.Text.Comment }}" /* encoder.LineComment */,  "" /* encoder.FootComment */},
+						{{ if $field.Text.Values -}}
+						Values : []string{
+							{{ range $value := $field.Text.Values -}}
+								"{{ $value }}",
+							{{ end -}}
+						},
 						{{ end -}}
-					  },
-					  {{ end -}}
-					},
-				{{ else if $field.Inline -}}
-					{
-					  Type: "{{ $field.Type }}",
-					  Inline: true,
-					},
-				{{ else -}}
-					{},
-				{{- end }}
-			{{- end }}
+					{{ else if $field.Inline -}}
+						Type: "{{ $field.Type }}",
+						Inline: true,
+					{{- end }}
+					{{ if $field.Deprecated -}}
+						Deprecated: "{{ $field.Deprecated }}",
+						DeprecatedSince: "{{ $field.DeprecatedSince }}",
+					{{ end -}}
+				},
+		{{ end -}}
 
 		},
 	}
@@ -149,14 +150,43 @@ type Example struct {
 	Value string `yaml:"value"`
 }
 
+type talosVersion [2]int
+
+func parseTalosVersion(s string) (talosVersion, error) {
+	var v talosVersion
+
+	trimmed := strings.TrimSpace(s)
+	if !deprecatedVersion.MatchString(trimmed) {
+		return v, fmt.Errorf("%q is not a Talos version such as v1.14", s)
+	}
+
+	if _, err := fmt.Sscanf(trimmed, "v%d.%d", &v[0], &v[1]); err != nil {
+		return v, fmt.Errorf("failed to parse Talos version %q: %w", s, err)
+	}
+
+	return v, nil
+}
+
+func (v talosVersion) IsZero() bool { return v == (talosVersion{}) }
+
+func (v talosVersion) After(o talosVersion) bool {
+	return v[0] > o[0] || (v[0] == o[0] && v[1] > o[1])
+}
+
+func (v talosVersion) String() string {
+	return fmt.Sprintf("v%d.%d", v[0], v[1])
+}
+
 type Field struct {
-	Name    string
-	Type    string
-	TypeRef string
-	Text    *Text
-	Tag     string
-	Note    string
-	Inline  bool
+	Name            string
+	Type            string
+	TypeRef         string
+	Text            *Text
+	Tag             string
+	Note            string
+	Inline          bool
+	Deprecated      string
+	DeprecatedSince talosVersion
 }
 
 type Text struct {
@@ -397,8 +427,15 @@ func collectFields(s *structType, aliases map[string]aliasType) (fields []*Field
 			log.Fatalf("field %q is missing a documentation", name)
 		}
 
-		if strings.Contains(f.Doc.Text(), "docgen:nodoc") {
-			fields = append(fields, &Field{Type: "unknown"})
+		comment, deprecated, since := deprecation(name, f.Doc.Text())
+
+		if strings.Contains(comment, "docgen:nodoc") {
+			fields = append(fields, &Field{
+				Name:            name,
+				Type:            "unknown",
+				Deprecated:      deprecated,
+				DeprecatedSince: since,
+			})
 
 			continue
 		}
@@ -427,14 +464,16 @@ func collectFields(s *structType, aliases map[string]aliasType) (fields []*Field
 			log.Fatalf("field %q is missing a `yaml` tag or name in it", name)
 		}
 
-		text := parseComment([]byte(f.Doc.Text()))
+		text := parseComment([]byte(comment))
 
 		field := &Field{
-			Name:    name,
-			Tag:     yamlTag,
-			Type:    fieldType,
-			TypeRef: fieldTypeRef,
-			Text:    text,
+			Name:            name,
+			Tag:             yamlTag,
+			Type:            fieldType,
+			TypeRef:         fieldTypeRef,
+			Text:            text,
+			Deprecated:      deprecated,
+			DeprecatedSince: since,
 		}
 
 		if f.Comment != nil {
@@ -445,6 +484,59 @@ func collectFields(s *structType, aliases map[string]aliasType) (fields []*Field
 	}
 
 	return fields
+}
+
+// deprecatedVersion is the Talos version a docgen:deprecated line names, such as v1.14.
+var deprecatedVersion = regexp.MustCompile(`^v(\d+)\.(\d+)$`)
+
+// deprecation reads a field's deprecation from its comment. The comment's
+// "docgen:deprecated vX.Y" line names the Talos version from which the field
+// is deprecated: the first that supports what replaces it. The paragraph that
+// starts "Deprecated:" says what replaces it. A field has both or neither.
+// The comment is returned without the docgen:deprecated line, which would
+// break a comment written in YAML.
+func deprecation(name, comment string) (rest, deprecated string, since talosVersion) {
+	var (
+		kept        []string
+		paragraph   []string
+		inParagraph bool
+	)
+
+	for line := range strings.SplitSeq(comment, "\n") {
+		trimmed := strings.TrimSpace(line)
+
+		if ver, ok := strings.CutPrefix(trimmed, "docgen:deprecated "); ok {
+			var err error
+			if since, err = parseTalosVersion(ver); err != nil {
+				log.Fatalf("field %q: %v", name, err)
+			}
+
+			continue
+		}
+
+		kept = append(kept, line)
+
+		switch {
+		case paragraph == nil:
+			if msg, ok := strings.CutPrefix(trimmed, "Deprecated:"); ok {
+				inParagraph = true
+				paragraph = []string{strings.TrimSpace(msg)}
+			}
+		case trimmed == "":
+			inParagraph = false
+		case inParagraph:
+			paragraph = append(paragraph, trimmed)
+		}
+	}
+
+	deprecated = escape(strings.Join(paragraph, " "))
+
+	if (deprecated == "") != since.IsZero() {
+		log.Fatalf("field %q must have both a docgen:deprecated line "+
+			"and a \"Deprecated:\" paragraph", name)
+	}
+
+	return strings.Join(kept, "\n"), deprecated, since
 }
 
 func renderDoc(doc *Doc, dest string) error {
@@ -535,6 +627,10 @@ func processFiles(inputFiles []string, outputFile, schemaOutputFile, versionTagF
 	docs := xslices.Map(packageNames, func(name string) *Doc {
 		return packageToDoc(packageNameToType[name], aliases)
 	})
+
+	if versionTagFile != "" {
+		checkDeprecatedSince(docs, readMajorMinorVersion(versionTagFile))
+	}
 
 	if schemaOutputFile != "" {
 		renderSchema(docs, schemaOutputFile, versionTagFile)
@@ -669,6 +765,21 @@ func determineFiles(generateSchemaFromDir string, args []string) []string {
 	}
 
 	return args
+}
+
+// checkDeprecatedSince fails when a field is deprecated since a version later than
+// current, the one being built: such a field would never warn.
+func checkDeprecatedSince(docs []*Doc, current talosVersion) {
+	for _, doc := range docs {
+		for _, s := range doc.Structs {
+			for _, f := range s.Fields {
+				if f.DeprecatedSince.After(current) {
+					log.Fatalf("field %q of %s is deprecated since %s, later than %s, the version being built",
+						f.Name, s.Name, f.DeprecatedSince, current)
+				}
+			}
+		}
+	}
 }
 
 func main() {

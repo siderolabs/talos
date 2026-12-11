@@ -93,16 +93,33 @@ func (c *Config) Validate(mode validation.RuntimeMode, options ...validation.Opt
 		return nil, result.ErrorOrNil()
 	}
 
-	if len(c.MachineConfig.MachineFiles) > 0 { //nolint:staticcheck // warn about deprecated configuration
-		warnings = append(warnings, ".machine.files is deprecated; use dedicated configuration documents instead")
+	// gen config writes .persist: true for every Talos version, and validation
+	// allows no other value, so .persist does not warn.
+	withoutPersist := *c
+	withoutPersist.ConfigPersist = nil //nolint:staticcheck // deprecated, left out
+
+	deprecations, err := validation.DeprecationWarnings(&withoutPersist, opts)
+	if err != nil {
+		result = multierror.Append(result, err)
 	}
 
-	if len(c.MachineConfig.MachineBaseRuntimeSpecOverrides.Object) > 0 { //nolint:staticcheck // warn about deprecated configuration
-		warnings = append(warnings, ".machine.baseRuntimeSpecOverrides is deprecated; use a CRIBaseRuntimeSpecConfig document instead")
-	}
+	warnings = append(warnings, deprecations...)
 
-	if len(c.MachineConfig.MachineSeccompProfiles) > 0 { //nolint:staticcheck // warn about deprecated configuration
-		warnings = append(warnings, ".machine.seccompProfiles is deprecated; use SeccompProfileConfig documents instead")
+	// Without a Talos version, these three warn for every configuration,
+	// whatever version it is for. With a version, DeprecationWarnings reports
+	// them instead.
+	if opts.TalosVersion == "" {
+		if len(c.MachineConfig.MachineFiles) > 0 { //nolint:staticcheck // warn about deprecated configuration
+			warnings = append(warnings, ".machine.files is deprecated; use dedicated configuration documents instead")
+		}
+
+		if len(c.MachineConfig.MachineBaseRuntimeSpecOverrides.Object) > 0 { //nolint:staticcheck // warn about deprecated configuration
+			warnings = append(warnings, ".machine.baseRuntimeSpecOverrides is deprecated; use a CRIBaseRuntimeSpecConfig document instead")
+		}
+
+		if len(c.MachineConfig.MachineSeccompProfiles) > 0 { //nolint:staticcheck // warn about deprecated configuration
+			warnings = append(warnings, ".machine.seccompProfiles is deprecated; use SeccompProfileConfig documents instead")
+		}
 	}
 
 	if err := c.ClusterConfig.Validate(c.Machine().Type().IsControlPlane()); err != nil {
