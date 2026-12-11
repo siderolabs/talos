@@ -62,6 +62,10 @@ func (suite *NodenameSuite) TestDefault() {
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), hostnameStatus))
 
 	suite.assertNodename("foo")
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{k8s.NodenameID}, func(nodename *k8s.Nodename, asrt *assert.Assertions) {
+		asrt.False(nodename.TypedSpec().SkipNodeRegistration)
+	})
 }
 
 func (suite *NodenameSuite) TestFQDN() {
@@ -97,6 +101,32 @@ func (suite *NodenameSuite) TestFQDN() {
 	suite.Require().NoError(suite.State().Create(suite.Ctx(), hostnameStatus))
 
 	suite.assertNodename("foo.bar.ltd")
+}
+
+func (suite *NodenameSuite) TestNoKubernetes() {
+	// machine without Kubernetes: the legacy config is still there, but there's no cluster endpoint
+	cfg := config.NewMachineConfig(
+		container.NewV1Alpha1(
+			&v1alpha1.Config{
+				ConfigVersion: "v1alpha1",
+				MachineConfig: &v1alpha1.MachineConfig{},
+				ClusterConfig: &v1alpha1.ClusterConfig{},
+			},
+		),
+	)
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), cfg))
+
+	hostnameStatus := network.NewHostnameStatus(network.NamespaceName, network.HostnameID)
+	hostnameStatus.TypedSpec().Hostname = "foo"
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), hostnameStatus))
+
+	// nodename is still there, but the node is never registered with Kubernetes
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{k8s.NodenameID}, func(nodename *k8s.Nodename, asrt *assert.Assertions) {
+		asrt.Equal("foo", nodename.TypedSpec().Nodename)
+		asrt.True(nodename.TypedSpec().SkipNodeRegistration)
+	})
 }
 
 func TestNodenameSuite(t *testing.T) {
