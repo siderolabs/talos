@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/go-tpm/tpm2"
 
+	"github.com/siderolabs/talos/internal/pkg/secureboot/tpm2/internal/srk"
 	"github.com/siderolabs/talos/internal/pkg/tpm"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -36,33 +37,12 @@ func Seal(key []byte, tpmPCRs []int) (*SealedResponse, error) {
 		return nil, fmt.Errorf("failed to calculate sealing policy digest: %v", err)
 	}
 
-	primary := tpm2.CreatePrimary{
-		PrimaryHandle: tpm2.TPMRHOwner,
-		InPublic:      tpm2.New2B(tpm2.ECCSRKTemplate),
-	}
-
-	createPrimaryResponse, err := primary.Execute(t)
+	parent, err := srk.Get(t, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	// TODO: persist SRK as per https://github.com/systemd/systemd/blob/main/src/shared/tpm2-util.c#L1039
-
-	defer func() {
-		flush := tpm2.FlushContext{
-			FlushHandle: createPrimaryResponse.ObjectHandle,
-		}
-
-		_, flushErr := flush.Execute(t)
-		if flushErr != nil {
-			err = flushErr
-		}
-	}()
-
-	outPub, err := createPrimaryResponse.OutPublic.Contents()
-	if err != nil {
-		return nil, err
-	}
+	defer parent.Close(t) //nolint:errcheck
 
 	h, err := tpm2.TPMAlgSHA256.Hash()
 	if err != nil {
@@ -71,12 +51,12 @@ func Seal(key []byte, tpmPCRs []int) (*SealedResponse, error) {
 
 	create := tpm2.Create{
 		ParentHandle: tpm2.AuthHandle{
-			Handle: createPrimaryResponse.ObjectHandle,
-			Name:   createPrimaryResponse.Name,
+			Handle: parent.Handle,
+			Name:   parent.Name,
 			Auth: tpm2.HMAC(
 				tpm2.TPMAlgSHA256,
 				h.Size(),
-				tpm2.Salted(createPrimaryResponse.ObjectHandle, *outPub),
+				tpm2.Salted(parent.Handle, *parent.Public),
 				tpm2.AESEncryption(128, tpm2.EncryptInOut),
 			),
 		},
@@ -114,7 +94,7 @@ func Seal(key []byte, tpmPCRs []int) (*SealedResponse, error) {
 	resp := SealedResponse{
 		SealedBlobPrivate: tpm2.Marshal(createResp.OutPrivate),
 		SealedBlobPublic:  tpm2.Marshal(createResp.OutPublic),
-		KeyName:           tpm2.Marshal(createPrimaryResponse.Name),
+		KeyName:           tpm2.Marshal(parent.Name),
 		PolicyDigest:      sealingPolicyDigest,
 		PCRs:              tpmPCRs,
 		PubKeyPCRs:        []int{constants.UKIPCR},

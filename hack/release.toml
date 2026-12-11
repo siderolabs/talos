@@ -34,6 +34,28 @@ Talos is built with Go 1.27.5.
 The SideroLink address and the Kubernetes pod and service addresses are excluded.
 """
 
+    [notes.tpm_srk]
+        title = "Persistent TPM Storage Root Key"
+        description = """\
+TPM-based disk encryption now persists the Storage Root Key (SRK) at the TCG-reserved handle `0x81000001`,
+instead of creating a transient primary key on every seal and unseal, so unsealing no longer waits for the primary key generation.
+The SRK is persisted on the first seal or unseal if the handle is free.
+
+The SRK is created from the same template as before, so existing volumes unseal without re-enrollment,
+and volumes enrolled by Talos 1.15 can still be unsealed after a downgrade.
+
+If another TPM user (e.g. systemd) already holds a different key at `0x81000001`, Talos leaves it in place and keeps using a transient primary key.
+This is the case on a machine previously installed with an operating system which enrolled TPM keys (e.g. with `systemd-cryptenroll`),
+as the SRK template used by systemd differs from the one used by Talos.
+To have Talos persist its SRK there, remove the previous key before installing Talos, either by clearing the TPM in the firmware setup,
+or by evicting the key with `tpm2_evictcontrol -C o -c 0x81000001`; any data sealed by the previous installation under that key can no longer be unsealed.
+Evicting the key after Talos was installed also works, as Talos persists its SRK on the next unseal, but don't clear the TPM then,
+as clearing the TPM changes the storage seed, and the volumes sealed by Talos can no longer be unsealed.
+
+The persisted SRK stays in the TPM after a Talos reset, until the TPM is cleared,
+so an operating system installed afterwards (e.g. one using `systemd-cryptenroll`) uses the SRK created by Talos instead of creating its own.
+"""
+
 [make_deps]
 
     [make_deps.tools]

@@ -17,6 +17,7 @@ import (
 	"github.com/google/go-tpm/tpm2"
 	"github.com/google/go-tpm/tpm2/transport"
 
+	"github.com/siderolabs/talos/internal/pkg/secureboot/tpm2/internal/srk"
 	"github.com/siderolabs/talos/internal/pkg/tpm"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
@@ -46,48 +47,22 @@ func Unseal(sealed SealedResponse) ([]byte, error) {
 		return nil, err
 	}
 
-	srk, err := tpm2.Unmarshal[tpm2.TPM2BName](sealed.KeyName)
+	srkName, err := tpm2.Unmarshal[tpm2.TPM2BName](sealed.KeyName)
 	if err != nil {
 		return nil, err
 	}
 
-	// we need to create a primary since we don't persist the SRK
-	primary := tpm2.CreatePrimary{
-		PrimaryHandle: tpm2.TPMRHOwner,
-		InPublic:      tpm2.New2B(tpm2.ECCSRKTemplate),
-	}
-
-	createPrimaryResponse, err := primary.Execute(t)
+	parent, err := srk.Get(t, srkName)
 	if err != nil {
 		return nil, err
 	}
 
-	defer func() {
-		flush := tpm2.FlushContext{
-			FlushHandle: createPrimaryResponse.ObjectHandle,
-		}
-
-		_, flushErr := flush.Execute(t)
-		if flushErr != nil {
-			err = flushErr
-		}
-	}()
-
-	outPub, err := createPrimaryResponse.OutPublic.Contents()
-	if err != nil {
-		return nil, err
-	}
-
-	if !bytes.Equal(createPrimaryResponse.Name.Buffer, srk.Buffer) {
-		// this means the srk name does not match, possibly due to a different TPM or tpm was reset
-		// could also mean the disk was used on a different machine
-		return nil, fmt.Errorf("srk name does not match, expected %x, got %x", srk.Buffer, createPrimaryResponse.Name.Buffer)
-	}
+	defer parent.Close(t) //nolint:errcheck
 
 	load := tpm2.Load{
 		ParentHandle: tpm2.NamedHandle{
-			Handle: createPrimaryResponse.ObjectHandle,
-			Name:   createPrimaryResponse.Name,
+			Handle: parent.Handle,
+			Name:   parent.Name,
 		},
 		InPrivate: *tpmPriv,
 		InPublic:  *tpmPub,
@@ -107,7 +82,7 @@ func Unseal(sealed SealedResponse) ([]byte, error) {
 		t,
 		tpm2.TPMAlgSHA256,
 		h.Size(),
-		tpm2.Salted(createPrimaryResponse.ObjectHandle, *outPub),
+		tpm2.Salted(parent.Handle, *parent.Public),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create policy session: %w", err)
@@ -260,7 +235,7 @@ func Unseal(sealed SealedResponse) ([]byte, error) {
 	unsealResponse, err := unsealOp.Execute(t, tpm2.HMAC(
 		tpm2.TPMAlgSHA256,
 		h.Size(),
-		tpm2.Salted(createPrimaryResponse.ObjectHandle, *outPub),
+		tpm2.Salted(parent.Handle, *parent.Public),
 		tpm2.AESEncryption(128, tpm2.EncryptOut),
 		tpm2.Bound(loadResponse.ObjectHandle, loadResponse.Name, nil),
 	))
