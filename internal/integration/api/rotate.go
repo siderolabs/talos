@@ -132,7 +132,7 @@ func (suite *RotateCASuite) TestTalos() {
 	newClient, err := client.New(rotationCtx, client.WithConfig(newTalosconfig))
 	suite.Require().NoError(err)
 
-	if !testing.Short() {
+	if suite.RotateCA || !testing.Short() {
 		suite.restartAPIServices(rotationCtx, newClient)
 	}
 
@@ -163,13 +163,15 @@ func (suite *RotateCASuite) TestTalos() {
 }
 
 // TestKubernetes updates Kubernetes CA in the cluster.
+//
+// The test is long, so it runs only with -talos.rotate-ca.
 func (suite *RotateCASuite) TestKubernetes() {
 	if suite.Cluster == nil {
 		suite.T().Skip("cluster information is not available")
 	}
 
-	if testing.Short() {
-		suite.T().Skip("skipping in short mode")
+	if !suite.RotateCA {
+		suite.T().Skip("skipping without -talos.rotate-ca")
 	}
 
 	suite.T().Logf("capturing current Kubernetes CA")
@@ -225,13 +227,15 @@ func (suite *RotateCASuite) TestKubernetes() {
 }
 
 // TestEtcd updates etcd CA in the cluster.
+//
+// The test is long, so it runs only with -talos.rotate-ca.
 func (suite *RotateCASuite) TestEtcd() {
 	if suite.Cluster == nil {
 		suite.T().Skip("cluster information is not available")
 	}
 
-	if testing.Short() {
-		suite.T().Skip("skipping in short mode")
+	if !suite.RotateCA {
+		suite.T().Skip("skipping without -talos.rotate-ca")
 	}
 
 	nodeInternalIP := suite.RandomDiscoveredNodeInternalIP(machine.TypeControlPlane)

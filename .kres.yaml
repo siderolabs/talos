@@ -125,6 +125,7 @@ spec:
     integration/qemu-ip-family-dualstack: "Run QEMU integration tests on dual-stack clusters"
     integration/qemu-md-boot: "Run QEMU integration tests on an MD RAID1 boot array"
     integration/qemu-race: "Run QEMU integration tests with the race detector"
+    integration/qemu-rotate-ca: "Run QEMU Kubernetes and etcd CA rotation integration tests"
     integration/qemu-13: "Run QEMU integration tests with Talos version contract v1.13"
     integration/release-gate: "Run all release-gate integration tests"
     integration/reproducibility-test: "Run build reproducibility tests"
@@ -1200,6 +1201,46 @@ spec:
           artifactStep:
             type: upload
             artifactName: talos-logs-integration-qemu-ip-family-${{ matrix.ipFamily }}
+            disableExecutableListGeneration: true
+            artifactPath: /tmp/logs-*.tar.gz
+            additionalArtifacts:
+              - "/tmp/support-*.zip"
+    # Kubernetes and etcd CA rotation takes ~15 minutes, so it runs on its own cluster with the rest of
+    # the suite in the short mode, instead of extending every integration-qemu variant.
+    - name: integration-qemu-rotate-ca
+      buildxOptions:
+        enabled: true
+      depends:
+        - default
+      runnerGroup: large
+      onWorkflowRun:
+        workflows: [artifacts-cron]
+        types: [completed]
+      triggerLabels:
+        - integration/qemu
+        - integration/qemu-rotate-ca
+        - integration/release-gate
+      steps:
+        - name: download-artifacts
+          artifactStep:
+            type: download
+            artifactName: talos-artifacts
+            artifactPath: _out
+        - name: ci-temp-release-tag
+        - name: e2e-qemu
+          withSudo: true
+          environment:
+            GITHUB_STEP_NAME: ${{ github.job}}-e2e-qemu-rotate-ca
+            SHORT_INTEGRATION_TEST: "yes"
+            EXTRA_TEST_ARGS: -talos.rotate-ca
+            WITH_CONFIG_PATCH: "@hack/test/patches/image-verification.yaml"
+            IMAGE_REGISTRY: registry.dev.siderolabs.io
+        - name: save-talos-logs
+          conditions:
+            - always
+          artifactStep:
+            type: upload
+            artifactName: talos-logs-integration-qemu-rotate-ca
             disableExecutableListGeneration: true
             artifactPath: /tmp/logs-*.tar.gz
             additionalArtifacts:

@@ -95,6 +95,8 @@ type TalosSuite struct {
 	IPMI bool
 	// Race informs test suites about race detector being enabled (e.g. for skipping incompatible tests)
 	Race bool
+	// RotateCA enables the long Kubernetes and etcd CA rotation tests, which run in a dedicated pipeline.
+	RotateCA bool
 	// SkipEphemeralPolicy disables MountsSuite's policy assertions for EPHEMERAL-backed fixture mounts.
 	SkipEphemeralPolicy bool
 	// DedicatedSystemVolumes tells that the cluster was created with the promotable system volumes
