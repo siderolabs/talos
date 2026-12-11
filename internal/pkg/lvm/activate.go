@@ -8,6 +8,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/siderolabs/talos/internal/pkg/lvm/internal/pvsonline"
 )
 
 // UdevKeyVGNameComplete is the udev key emitted by `pvscan ... --udevoutput`
@@ -48,10 +52,31 @@ func (lvm *LVM) PVScanAutoActivation(ctx context.Context, devicePath string) (ma
 		devicePath,
 	)
 	if err != nil {
+		// --udevoutput suppresses LVM's log messages, so the failure carries no
+		// reason. A plain `pvscan --cache` repeats the same online-file update
+		// with logging on, so its error says why (e.g. a duplicate PVID).
+		if _, diagErr := lvm.run(ctx, "pvscan", "--cache", devicePath); diagErr != nil {
+			err = diagErr
+		}
+
 		return nil, fmt.Errorf("pvscan %q: %w", devicePath, err)
 	}
 
 	return parseUdevOutput(out), nil
+}
+
+// ForgetOnlinePV removes the pvscan online record naming the device, the way
+// LVM does itself once a device is gone. pvscan keeps the record of a device
+// it has since started to filter out, such as a multipath path device under an
+// assembled map, and then rejects the map as a duplicate of that PV.
+func (lvm *LVM) ForgetOnlinePV(devicePath string) error {
+	var st unix.Stat_t
+
+	if err := unix.Stat(devicePath, &st); err != nil {
+		return fmt.Errorf("stat %q: %w", devicePath, err)
+	}
+
+	return pvsonline.Forget(pvsonline.Dir, unix.Major(st.Rdev), unix.Minor(st.Rdev))
 }
 
 // parseUdevOutput parses `KEY=VALUE` udev-style output into a map. Values may
