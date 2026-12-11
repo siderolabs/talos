@@ -6,6 +6,10 @@
 
 package containers
 
+import (
+	"net/netip"
+)
+
 // DeepCopy generates a deep copy of ContainerSpecSpec.
 func (o ContainerSpecSpec) DeepCopy() ContainerSpecSpec {
 	var cp ContainerSpecSpec = o
@@ -46,6 +50,20 @@ func (o ContainerSpecSpec) DeepCopy() ContainerSpecSpec {
 	if o.Security.CapabilitiesDrop != nil {
 		cp.Security.CapabilitiesDrop = make([]string, len(o.Security.CapabilitiesDrop))
 		copy(cp.Security.CapabilitiesDrop, o.Security.CapabilitiesDrop)
+	}
+	if o.Network.Interfaces != nil {
+		cp.Network.Interfaces = make([]ContainerNetworkInterfaceSpec, len(o.Network.Interfaces))
+		copy(cp.Network.Interfaces, o.Network.Interfaces)
+		for i3 := range o.Network.Interfaces {
+			if o.Network.Interfaces[i3].Addresses != nil {
+				cp.Network.Interfaces[i3].Addresses = make([]netip.Prefix, len(o.Network.Interfaces[i3].Addresses))
+				copy(cp.Network.Interfaces[i3].Addresses, o.Network.Interfaces[i3].Addresses)
+			}
+			if o.Network.Interfaces[i3].Routes != nil {
+				cp.Network.Interfaces[i3].Routes = make([]ContainerRouteSpec, len(o.Network.Interfaces[i3].Routes))
+				copy(cp.Network.Interfaces[i3].Routes, o.Network.Interfaces[i3].Routes)
+			}
+		}
 	}
 	if o.Resources.SwapLimit != nil {
 		cp.Resources.SwapLimit = new(uint64)
@@ -150,6 +168,20 @@ func (o ContainerInstanceSpecSpec) DeepCopy() ContainerInstanceSpecSpec {
 	if o.Security.CapabilitiesDrop != nil {
 		cp.Security.CapabilitiesDrop = make([]string, len(o.Security.CapabilitiesDrop))
 		copy(cp.Security.CapabilitiesDrop, o.Security.CapabilitiesDrop)
+	}
+	if o.Network.Interfaces != nil {
+		cp.Network.Interfaces = make([]ContainerNetworkInterfaceSpec, len(o.Network.Interfaces))
+		copy(cp.Network.Interfaces, o.Network.Interfaces)
+		for i3 := range o.Network.Interfaces {
+			if o.Network.Interfaces[i3].Addresses != nil {
+				cp.Network.Interfaces[i3].Addresses = make([]netip.Prefix, len(o.Network.Interfaces[i3].Addresses))
+				copy(cp.Network.Interfaces[i3].Addresses, o.Network.Interfaces[i3].Addresses)
+			}
+			if o.Network.Interfaces[i3].Routes != nil {
+				cp.Network.Interfaces[i3].Routes = make([]ContainerRouteSpec, len(o.Network.Interfaces[i3].Routes))
+				copy(cp.Network.Interfaces[i3].Routes, o.Network.Interfaces[i3].Routes)
+			}
+		}
 	}
 	if o.Resources.SwapLimit != nil {
 		cp.Resources.SwapLimit = new(uint64)

@@ -25,6 +25,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
 
@@ -368,6 +369,26 @@ type RuntimeSuite struct {
 
 	runner      *fakeTaskRunner
 	pidRecorder *fakePIDRecorder
+
+	attachMu    sync.Mutex
+	attachCalls []string
+}
+
+// recordAttach stands in for re-attaching an instance's interfaces to their bridges.
+func (suite *RuntimeSuite) recordAttach(id string, _ []containers.ContainerNetworkInterfaceSpec) error {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	suite.attachCalls = append(suite.attachCalls, id)
+
+	return nil
+}
+
+func (suite *RuntimeSuite) attachCount() int {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	return len(suite.attachCalls)
 }
 
 func TestRuntimeSuite(t *testing.T) {
@@ -381,12 +402,14 @@ func TestRuntimeSuite(t *testing.T) {
 func (suite *RuntimeSuite) SetupTest() {
 	suite.runner = newFakeTaskRunner()
 	suite.pidRecorder = newFakePIDRecorder()
+	suite.attachCalls = nil
 
 	suite.AfterSetup = func(s *ctest.DefaultSuite) {
 		ctest.CPUPartitionReady(s)
 		s.Require().NoError(s.Runtime().RegisterController(&containersctrl.RuntimeController{
-			RunnerProvider: func() (containersctrl.TaskRunner, error) { return suite.runner, nil },
-			PIDRecorder:    suite.pidRecorder.record,
+			RunnerProvider:     func() (containersctrl.TaskRunner, error) { return suite.runner, nil },
+			PIDRecorder:        suite.pidRecorder.record,
+			BridgePortAttacher: suite.recordAttach,
 		}))
 	}
 
@@ -496,6 +519,46 @@ func (suite *RuntimeSuite) TestStartsInstanceAndReportsRunning() {
 		containers.NewContainerInstanceSpec(containers.NamespaceName, id).Metadata())
 	suite.Require().NoError(err)
 	suite.Assert().True(instance.Metadata().Finalizers().Has((&containersctrl.RuntimeController{}).Name()))
+}
+
+// TestReattachesBridgePortsOnLinkChange covers a bridge recreated under a running container: the
+// link change brings the controller back to put the container's port on the new bridge.
+func (suite *RuntimeSuite) TestReattachesBridgePortsOnLinkChange() {
+	markCRIUp(suite)
+	suite.createLifecycle()
+
+	const (
+		bridged = "bridged-0"
+		plain   = "plain-0"
+	)
+
+	spec := containers.NewContainerInstanceSpec(containers.NamespaceName, bridged)
+	spec.TypedSpec().ContainerID = bridged
+	spec.TypedSpec().Image = "sha256:abc123"
+	spec.TypedSpec().Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), spec))
+	suite.createInstanceSpec(plain)
+
+	suite.assertRunning(bridged, plain)
+
+	before := suite.attachCount()
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), network.NewLinkStatus(network.NamespaceName, "br0")))
+
+	suite.AssertWithin(3*time.Second, 50*time.Millisecond, func() error {
+		if suite.attachCount() <= before {
+			return retry.ExpectedErrorf("no re-attach after the link change")
+		}
+
+		return nil
+	})
+
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	// An instance without interfaces has nothing to attach.
+	suite.Assert().NotContains(suite.attachCalls, plain)
 }
 
 func (suite *RuntimeSuite) TestReportsTerminatedOnSelfExit() {

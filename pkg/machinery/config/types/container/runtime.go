@@ -9,7 +9,10 @@ package container
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/dustin/go-humanize"
 	"github.com/siderolabs/gen/optional"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // validNetworkConditions are the network readiness conditions accepted in dependsOn.network.
@@ -33,19 +37,105 @@ type ContainerNetwork struct {
 	//     `none` gives the container its own empty network namespace with no host access.
 	//     `host` shares the host network namespace, so the container sees every interface and
 	//     can bind any port.
+	//     `bridge` gives the container its own network namespace, with `interfaces` connected to
+	//     host bridges.
 	//   values:
 	//     - none
 	//     - host
+	//     - bridge
 	//   schema:
 	//     type: string
 	NetworkMode config.ContainerNetworkMode `yaml:"mode,omitempty"`
+	//   description: |
+	//     Interfaces of the container's network namespace, required with the `bridge` mode.
+	//
+	//     Each interface is a veth pair: one end is inside the container, the other is a port
+	//     of the host bridge `link`.
+	InterfacesConfig []ContainerNetworkInterface `yaml:"interfaces,omitempty" merge:"replace"`
+}
+
+// ContainerNetworkInterface is a container interface connected to a host bridge.
+type ContainerNetworkInterface struct {
+	//   description: |
+	//     Name of the interface inside the container.
+	//
+	//     Must not be one the kernel creates in every network namespace: `lo`, or a tunnel fallback
+	//     device such as `sit0`, `tunl0` or `gre0`.
+	//   examples:
+	//     - value: '"eth0"'
+	InterfaceName string `yaml:"name"`
+	//   description: |
+	//     Name of the host bridge to connect the interface to.
+	//   examples:
+	//     - value: '"br0"'
+	InterfaceLink string `yaml:"link"`
+	//   description: |
+	//     Addressing of the interface.
+	AddressingConfig ContainerAddressing `yaml:"addressing"`
+}
+
+// ContainerAddressing configures the addressing of a container interface.
+type ContainerAddressing struct {
+	//   description: |
+	//     Static addresses and routes.
+	StaticConfig *ContainerStaticAddressing `yaml:"static,omitempty"`
+}
+
+// ContainerStaticAddressing configures static addresses and routes.
+type ContainerStaticAddressing struct {
+	//   description: |
+	//     Addresses with their prefix length.
+	//   examples:
+	//     - value: >
+	//         []meta.Prefix{{Prefix: netip.MustParsePrefix("10.5.0.10/24")}}
+	//   schema:
+	//     type: array
+	//     items:
+	//       type: string
+	//       pattern: ^[0-9a-f.:]+/\d{1,3}$
+	AddressesConfig []meta.Prefix `yaml:"addresses,omitempty"`
+	//   description: |
+	//     Routes via the interface, added in order.
+	//
+	//     No two routes of the container may share a destination, nor share one with the prefix route
+	//     the kernel adds for an IPv4 address of an earlier or the same interface.
+	RoutesConfig []ContainerRoute `yaml:"routes,omitempty"`
+}
+
+// ContainerRoute is a route via a container interface.
+type ContainerRoute struct {
+	//   description: |
+	//     Destination prefix; the default route for the gateway's address family if empty.
+	//   examples:
+	//     - value: >
+	//         meta.Prefix{Prefix: netip.MustParsePrefix("10.0.0.0/8")}
+	//   schema:
+	//     type: string
+	//     pattern: ^[0-9a-f.:]+/\d{1,3}$
+	RouteDestination meta.Prefix `yaml:"destination,omitempty"`
+	//   description: |
+	//     Gateway address; an on-link route if empty.
+	//
+	//     Must be on-link: covered by an address of the interface or by an earlier route without a
+	//     gateway, unless it is an IPv6 link-local address.
+	//   examples:
+	//     - value: >
+	//         meta.Addr{Addr: netip.MustParseAddr("10.5.0.1")}
+	//   schema:
+	//     type: string
+	//     pattern: ^[0-9a-f.:]+$
+	RouteGateway meta.Addr `yaml:"gateway,omitempty"`
 }
 
 // Check interfaces.
 var (
-	_ config.ContainerNetworkConfig   = &ContainerNetwork{}
-	_ config.ContainerResourcesConfig = &ContainerResources{}
-	_ config.ContainerDependsOnConfig = &ContainerDependsOn{}
+	_ config.ContainerNetworkConfig          = &ContainerNetwork{}
+	_ config.ContainerNetworkInterfaceConfig = ContainerNetworkInterface{}
+	_ config.ContainerAddressingConfig       = ContainerAddressing{}
+	_ config.ContainerStaticAddressingConfig = ContainerStaticAddressing{}
+	_ config.ContainerRouteConfig            = ContainerRoute{}
+	_ config.ContainerResourcesConfig        = &ContainerResources{}
+	_ config.ContainerDependsOnConfig        = &ContainerDependsOn{}
 )
 
 // Mode implements config.ContainerNetworkConfig interface.
@@ -57,14 +147,267 @@ func (n *ContainerNetwork) Mode() config.ContainerNetworkMode {
 	return n.NetworkMode
 }
 
+// Interfaces implements config.ContainerNetworkConfig interface.
+func (n *ContainerNetwork) Interfaces() []config.ContainerNetworkInterfaceConfig {
+	return xslices.Map(n.InterfacesConfig, func(i ContainerNetworkInterface) config.ContainerNetworkInterfaceConfig { return i })
+}
+
+// Name implements config.ContainerNetworkInterfaceConfig interface.
+func (i ContainerNetworkInterface) Name() string { return i.InterfaceName }
+
+// Link implements config.ContainerNetworkInterfaceConfig interface.
+func (i ContainerNetworkInterface) Link() string { return i.InterfaceLink }
+
+// Addressing implements config.ContainerNetworkInterfaceConfig interface.
+func (i ContainerNetworkInterface) Addressing() config.ContainerAddressingConfig {
+	return i.AddressingConfig
+}
+
+// Static implements config.ContainerAddressingConfig interface.
+func (a ContainerAddressing) Static() optional.Optional[config.ContainerStaticAddressingConfig] {
+	if a.StaticConfig == nil {
+		return optional.None[config.ContainerStaticAddressingConfig]()
+	}
+
+	return optional.Some[config.ContainerStaticAddressingConfig](*a.StaticConfig)
+}
+
+// Addresses implements config.ContainerStaticAddressingConfig interface.
+func (s ContainerStaticAddressing) Addresses() []netip.Prefix {
+	return xslices.Map(s.AddressesConfig, func(p meta.Prefix) netip.Prefix { return p.Prefix })
+}
+
+// Routes implements config.ContainerStaticAddressingConfig interface.
+func (s ContainerStaticAddressing) Routes() []config.ContainerRouteConfig {
+	return xslices.Map(s.RoutesConfig, func(r ContainerRoute) config.ContainerRouteConfig { return r })
+}
+
+// Destination implements config.ContainerRouteConfig interface.
+func (r ContainerRoute) Destination() netip.Prefix { return r.RouteDestination.Prefix }
+
+// Gateway implements config.ContainerRouteConfig interface.
+func (r ContainerRoute) Gateway() netip.Addr { return r.RouteGateway.Addr }
+
 // Validate checks the network settings.
 func (n *ContainerNetwork) Validate() error {
 	switch n.Mode() {
 	case config.ContainerNetworkModeNone, config.ContainerNetworkModeHost:
+		if len(n.InterfacesConfig) > 0 {
+			return fmt.Errorf("network.interfaces is only supported with the %q mode", config.ContainerNetworkModeBridge)
+		}
+
 		return nil
+	case config.ContainerNetworkModeBridge:
 	default:
-		return fmt.Errorf("unsupported network mode %q, expected none or host", n.NetworkMode)
+		return fmt.Errorf("unsupported network mode %q, expected none, host or bridge", n.NetworkMode)
 	}
+
+	if len(n.InterfacesConfig) == 0 {
+		return fmt.Errorf("network.interfaces is required with the %q mode", config.ContainerNetworkModeBridge)
+	}
+
+	var validationErrors error
+
+	seen := map[string]struct{}{}
+
+	for idx, iface := range n.InterfacesConfig {
+		field := fmt.Sprintf("network.interfaces[%d]", idx)
+
+		if err := validateLinkName(field+".name", iface.InterfaceName); err != nil {
+			validationErrors = errors.Join(validationErrors, err)
+		} else if slices.Contains(constants.NetNSInterfaceNames, iface.InterfaceName) {
+			validationErrors = errors.Join(validationErrors,
+				fmt.Errorf("%s.name %q is reserved: the kernel may create it in every network namespace", field, iface.InterfaceName))
+		}
+
+		if _, duplicate := seen[iface.InterfaceName]; duplicate {
+			validationErrors = errors.Join(validationErrors, fmt.Errorf("%s.name %q is used more than once", field, iface.InterfaceName))
+		}
+
+		seen[iface.InterfaceName] = struct{}{}
+
+		validationErrors = errors.Join(validationErrors,
+			validateLinkName(field+".link", iface.InterfaceLink),
+			iface.AddressingConfig.validate(field+".addressing"),
+		)
+	}
+
+	return errors.Join(validationErrors, n.validateRouteDestinations())
+}
+
+// validateRouteDestinations rejects two routes to the same destination: they all go to the main
+// table with the same metric, so the kernel refuses the second one.
+//
+// That includes the prefix route the kernel adds for an IPv4 address, which has the same metric. It
+// counts once its address is added: the interfaces are set up in order, each address before any
+// route. The kernel adds its own routes alongside an existing one rather than failing, so a route
+// added before the address is no clash, and neither are two addresses in one prefix. IPv6 prefix
+// routes have a metric of their own.
+func (n *ContainerNetwork) validateRouteDestinations() error {
+	var validationErrors error
+
+	// destination to the field it comes from, or the address the kernel adds it for
+	seen := map[netip.Prefix]string{}
+
+	for ifaceIdx, iface := range n.InterfacesConfig {
+		if iface.AddressingConfig.StaticConfig == nil {
+			continue
+		}
+
+		iface.AddressingConfig.StaticConfig.addPrefixRoutes(fmt.Sprintf("network.interfaces[%d].addressing.static", ifaceIdx), seen)
+
+		for routeIdx, route := range iface.AddressingConfig.StaticConfig.RoutesConfig {
+			destination, ok := route.effectiveDestination()
+			if !ok {
+				continue
+			}
+
+			field := fmt.Sprintf("network.interfaces[%d].addressing.static.routes[%d]", ifaceIdx, routeIdx)
+
+			if previous, duplicate := seen[destination]; duplicate {
+				validationErrors = errors.Join(validationErrors,
+					fmt.Errorf("%s has the same destination %s as %s", field, destination, previous))
+
+				continue
+			}
+
+			seen[destination] = field
+		}
+	}
+
+	return validationErrors
+}
+
+// addPrefixRoutes records the prefix routes the kernel adds for the IPv4 addresses, unless there is
+// a route to the same destination already.
+func (s ContainerStaticAddressing) addPrefixRoutes(field string, seen map[netip.Prefix]string) {
+	for idx, address := range s.AddressesConfig {
+		// a /32 gets no prefix route
+		if !address.IsValid() || !address.Addr().Is4() || address.Bits() == 32 {
+			continue
+		}
+
+		if _, exists := seen[address.Masked()]; !exists {
+			seen[address.Masked()] = fmt.Sprintf("the prefix route of %s.addresses[%d]", field, idx)
+		}
+	}
+}
+
+// effectiveDestination is the destination a route is installed for: a route without one is a
+// default route of its gateway's family.
+func (r ContainerRoute) effectiveDestination() (netip.Prefix, bool) {
+	destination, gateway := r.Destination(), r.Gateway()
+
+	switch {
+	case destination.IsValid():
+		return destination.Masked(), true
+	case gateway.Is4():
+		return netip.PrefixFrom(netip.IPv4Unspecified(), 0), true
+	case gateway.Is6():
+		return netip.PrefixFrom(netip.IPv6Unspecified(), 0), true
+	default:
+		return netip.Prefix{}, false
+	}
+}
+
+func (a ContainerAddressing) validate(field string) error {
+	if a.StaticConfig == nil {
+		return fmt.Errorf("%s.static is required", field)
+	}
+
+	field += ".static"
+
+	if len(a.StaticConfig.AddressesConfig) == 0 && len(a.StaticConfig.RoutesConfig) == 0 {
+		return fmt.Errorf("%s must have at least one address or route", field)
+	}
+
+	var validationErrors error
+
+	// Prefixes the interface reaches on-link: those of its addresses, then of each gateway-less route
+	// as it is added. Routes are added in order, so only earlier ones count.
+	var onLink []netip.Prefix
+
+	for idx, address := range a.StaticConfig.AddressesConfig {
+		if !address.IsValid() {
+			validationErrors = errors.Join(validationErrors, fmt.Errorf("%s.addresses[%d] is not a valid prefix", field, idx))
+
+			continue
+		}
+
+		onLink = append(onLink, address.Masked())
+	}
+
+	for idx, route := range a.StaticConfig.RoutesConfig {
+		routeField := fmt.Sprintf("%s.routes[%d]", field, idx)
+
+		if err := route.validate(routeField); err != nil {
+			validationErrors = errors.Join(validationErrors, err)
+
+			continue
+		}
+
+		if !route.Gateway().IsValid() {
+			onLink = append(onLink, route.Destination().Masked())
+
+			continue
+		}
+
+		validationErrors = errors.Join(validationErrors, route.validateGatewayOnLink(routeField, onLink))
+	}
+
+	return validationErrors
+}
+
+// validateGatewayOnLink checks the gateway is covered by one of the on-link prefixes: the kernel
+// refuses a gateway it can't reach directly.
+func (r ContainerRoute) validateGatewayOnLink(field string, onLink []netip.Prefix) error {
+	gateway := r.Gateway()
+
+	// every IPv6 interface has a link-local address of its own, so fe80::/64 is always on-link
+	if gateway.Is6() && gateway.IsLinkLocalUnicast() {
+		return nil
+	}
+
+	if slices.ContainsFunc(onLink, func(p netip.Prefix) bool { return p.Contains(gateway) }) {
+		return nil
+	}
+
+	return fmt.Errorf("%s.gateway %s is not on-link: no address or earlier gateway-less route of the interface covers it", field, gateway)
+}
+
+func (r ContainerRoute) validate(field string) error {
+	destination, gateway := r.Destination(), r.Gateway()
+
+	switch {
+	case !destination.IsValid() && !gateway.IsValid():
+		return fmt.Errorf("%s must have a destination or a gateway", field)
+	case destination.IsValid() && gateway.IsValid() && destination.Addr().Is4() != gateway.Is4():
+		return fmt.Errorf("%s destination and gateway address families differ", field)
+	default:
+		return nil
+	}
+}
+
+// validateLinkName checks a link name against the kernel's rules (dev_valid_name).
+func validateLinkName(field, name string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("%s is required", field)
+	case len(name) > 15:
+		return fmt.Errorf("%s %q must not exceed 15 bytes", field, name)
+	case name == "." || name == "..":
+		return fmt.Errorf("%s must not be %q", field, name)
+	case strings.ContainsAny(name, "/:"):
+		return fmt.Errorf("%s %q must not contain '/' or ':'", field, name)
+	}
+
+	for _, r := range name {
+		if !unicode.IsPrint(r) || unicode.IsSpace(r) {
+			return fmt.Errorf("%s %q must not contain whitespace or non-printable characters", field, name)
+		}
+	}
+
+	return nil
 }
 
 // ContainerResources configures cgroup v2 resource limits.

@@ -5,6 +5,7 @@ package talos.resource.definitions.containers;
 option go_package = "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/containers";
 option java_package = "dev.talos.api.resource.definitions.containers";
 
+import "common/common.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "resource/definitions/enums/enums.proto";
@@ -174,10 +175,20 @@ message ContainerMountStatusSpec {
   repeated ResolvedDeviceSpec devices = 4;
 }
 
+// ContainerNetworkInterfaceSpec is a container interface connected to a host bridge.
+message ContainerNetworkInterfaceSpec {
+  string name = 1;
+  string link = 2;
+  repeated common.NetIPPrefix addresses = 3;
+  repeated ContainerRouteSpec routes = 4;
+}
+
 // ContainerNetworkSpec is the resolved network configuration.
 message ContainerNetworkSpec {
   // HostNetwork shares the host network namespace instead of creating an empty one.
   bool host_network = 1;
+  // Interfaces are connected to host bridges, in the container's own network namespace.
+  repeated ContainerNetworkInterfaceSpec interfaces = 2;
 }
 
 // ContainerResourcesSpec is the resolved cgroup configuration, in bytes and millicores.
@@ -197,6 +208,14 @@ message ContainerRestartSpec {
   optional uint32 max_retries = 2;
   google.protobuf.Duration delay = 3;
   google.protobuf.Duration max_delay = 4;
+}
+
+// ContainerRouteSpec is a route via a container interface.
+//
+// An invalid destination is the default route, an invalid gateway an on-link route.
+message ContainerRouteSpec {
+  common.NetIPPrefix destination = 1;
+  common.NetIP gateway = 2;
 }
 
 // ContainerRunAsSpec is the resolved uid/gid override.

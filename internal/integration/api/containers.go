@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"maps"
 	"math/rand"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,12 +50,15 @@ import (
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	containercfg "github.com/siderolabs/talos/pkg/machinery/config/types/container"
 	cricfg "github.com/siderolabs/talos/pkg/machinery/config/types/cri"
+	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
+	networkcfg "github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	runtimecfg "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 	crires "github.com/siderolabs/talos/pkg/machinery/resources/cri"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/role"
 )
@@ -1243,12 +1247,467 @@ func (suite *ContainersSuite) TestNetworkModes() {
 		suite.Assert().Contains(logs, "RESOLV=present",
 			"a container sharing the host network should see the host's resolv.conf")
 	})
+
+	suite.Run("bridge", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node)
+
+		ctx, serverName := suite.setupContainerOn("net-bridge-server", node)
+		_, clientName := suite.setupContainerOn("net-bridge-client", node)
+
+		server := bridgedContainer(suite.shellContainer(serverName, bridgeServerCommand), bridgeName, "198.18.250.11/24")
+		clientDoc := bridgedContainer(suite.shellContainer(clientName, describeNetwork+"; "+bridgeClientCommand("198.18.250.11")), bridgeName, "198.18.250.10/24")
+
+		suite.applyContainers(ctx, server, clientDoc)
+
+		logs := suite.assertContainerLogged(ctx, clientName, "REACH=ok", "REACH=fail")
+
+		suite.Assert().Contains(logs, "eth0,", "a container in network mode bridge should have its interface")
+		suite.Assert().Contains(logs, "HAS-ROUTES", "a container in network mode bridge should have its routes")
+		suite.Assert().Contains(logs, "REACH=ok", "containers on the same bridge should reach each other")
+	})
+
+	// A container declared before its bridge waits for it, and one whose bridge is recreated under it
+	// is put back on the new bridge without being restarted.
+	suite.Run("bridge lifecycle", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		nodeCtx := client.WithNode(suite.ctx, node)
+		bridgeName := fmt.Sprintf("brtest%04x", rand.Int31n(0x10000))
+
+		bridgeDoc := networkcfg.NewBridgeConfigV1Alpha1(bridgeName)
+		deleteBridge := map[string]any{
+			"apiVersion": "v1alpha1",
+			"kind":       networkcfg.BridgeKind,
+			"name":       bridgeName,
+			"$patch":     "delete",
+		}
+
+		bridgeDeclared := false
+
+		// registered first, so it runs after the containers are gone
+		suite.T().Cleanup(func() {
+			if bridgeDeclared {
+				suite.PatchMachineConfig(client.WithNode(context.Background(), node), deleteBridge)
+			}
+		})
+
+		ctx, serverName := suite.setupContainerOn("net-bridge-lifecycle-server", node)
+		_, clientName := suite.setupContainerOn("net-bridge-lifecycle-client", node)
+
+		suite.applyContainers(ctx, bridgedContainer(suite.shellContainer(serverName, bridgeServerCommand), bridgeName, "198.18.251.11/24"))
+
+		rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), serverName,
+			func(res *containers.ContainerDependencyStatus, asrt *assert.Assertions) {
+				asrt.Contains(res.TypedSpec().WaitingFor, "link: "+bridgeName)
+			})
+
+		suite.PatchMachineConfig(nodeCtx, bridgeDoc)
+
+		bridgeDeclared = true
+
+		instanceID, _ := suite.assertContainerRunning(ctx, serverName, "once its bridge exists")
+
+		suite.PatchMachineConfig(nodeCtx, deleteBridge)
+
+		bridgeDeclared = false
+
+		rtestutils.AssertNoResource[*network.LinkStatus](ctx, suite.T(), suite.Client.State(), bridgeName)
+
+		suite.PatchMachineConfig(nodeCtx, bridgeDoc)
+
+		bridgeDeclared = true
+
+		rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), bridgeName,
+			func(res *network.LinkStatus, asrt *assert.Assertions) {
+				asrt.Equal("bridge", res.TypedSpec().Kind)
+			})
+
+		suite.applyContainers(ctx, bridgedContainer(suite.shellContainer(clientName, bridgeClientCommand("198.18.251.11")), bridgeName, "198.18.251.10/24"))
+
+		logs := suite.assertContainerLogged(ctx, clientName, "REACH=ok", "REACH=fail")
+
+		suite.Assert().Contains(logs, "REACH=ok", "a container should be reachable again once its bridge is recreated")
+
+		newestID, _ := suite.assertContainerRunning(ctx, serverName, "after its bridge was recreated")
+		suite.Assert().Equal(instanceID, newestID, "re-attaching to a recreated bridge should not restart the container")
+	})
+
+	// Removing a bridged container takes its host veth and its pinned namespace with it.
+	suite.Run("bridge teardown", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node)
+
+		ctx, name := suite.setupContainerOn("net-bridge-teardown", node)
+
+		suite.applyContainers(ctx, bridgedContainer(suite.shellContainer(name, bridgeServerCommand), bridgeName, "198.18.240.11/24"))
+
+		instanceID, _ := suite.assertContainerRunning(ctx, name, "on its bridge")
+
+		suite.Assert().Len(suite.bridgePorts(ctx, bridgeName), 1, "a running container should be a port of its bridge")
+		suite.Assert().True(suite.netnsPinned(ctx, instanceID), "a running container should have its namespace pinned")
+
+		suite.RemoveMachineConfigDocumentsByName(ctx, containercfg.ContainerConfigKind, name)
+
+		rtestutils.AssertNoResource[*containers.ContainerSpec](ctx, suite.T(), suite.Client.State(), name)
+		suite.assertNoContainerdContainer(ctx, name)
+
+		suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+			asrt := assert.New(collect)
+
+			asrt.Empty(suite.bridgePorts(ctx, bridgeName), "the host veth of a removed container should be gone")
+			asrt.False(suite.netnsPinned(ctx, instanceID), "the pinned namespace of a removed container should be gone")
+		}, time.Minute, time.Second)
+	})
+
+	// A container that exits and is restarted gets a fresh namespace and veth, on the same address.
+	suite.Run("bridge restart", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node)
+
+		ctx, serverName := suite.setupContainerOn("net-bridge-restart-server", node)
+		_, firstClientName := suite.setupContainerOn("net-bridge-restart-client-first", node)
+		_, secondClientName := suite.setupContainerOn("net-bridge-restart-client-second", node)
+
+		// answers once and exits, so serving a client is what makes it restart
+		server := bridgedContainer(suite.shellContainer(serverName, "echo bridge-hello | nc -l -p 8080"), bridgeName, "198.18.241.11/24")
+		firstClient := bridgedContainer(suite.shellContainer(firstClientName, bridgeClientCommand("198.18.241.11")+"; sleep 3600"), bridgeName, "198.18.241.10/24")
+
+		suite.applyContainers(ctx, server, firstClient)
+
+		suite.Assert().Contains(suite.assertContainerLogged(ctx, firstClientName, "REACH=ok", "REACH=fail"), "REACH=ok")
+
+		_, first := suite.assertNewestInstance(ctx, serverName, "after serving",
+			func(status *containers.ContainerInstanceStatusSpec, _ *assert.Assertions) bool {
+				return status.Phase == containers.ContainerInstancePhaseRunning
+			})
+
+		suite.assertNewestInstance(ctx, serverName, "restarted",
+			func(status *containers.ContainerInstanceStatusSpec, asrt *assert.Assertions) bool {
+				return asrt.Greater(status.Generation, first.Generation) && asrt.Equal(containers.ContainerInstancePhaseRunning, status.Phase)
+			})
+
+		suite.applyContainers(ctx, bridgedContainer(
+			suite.shellContainer(secondClientName, bridgeClientCommand("198.18.241.11")+"; sleep 3600"), bridgeName, "198.18.241.12/24"))
+
+		suite.Assert().Contains(suite.assertContainerLogged(ctx, secondClientName, "REACH=ok", "REACH=fail"), "REACH=ok",
+			"a restarted container should be reachable at its address again")
+	})
+
+	// A change to the interfaces replaces the instance, and leaves only the new one on the bridge.
+	suite.Run("bridge reconfigure", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node)
+
+		ctx, serverName := suite.setupContainerOn("net-bridge-reconfigure-server", node)
+		_, clientName := suite.setupContainerOn("net-bridge-reconfigure-client", node)
+
+		suite.applyContainers(ctx, bridgedContainer(suite.shellContainer(serverName, bridgeServerCommand), bridgeName, "198.18.242.11/24"))
+
+		oldInstanceID, _ := suite.assertContainerRunning(ctx, serverName, "at its first address")
+
+		// replaced rather than patched: a patch would merge the address lists
+		suite.replaceContainer(ctx, bridgedContainer(suite.shellContainer(serverName, bridgeServerCommand), bridgeName, "198.18.242.12/24"))
+
+		rtestutils.AssertNoResource[*containers.ContainerInstanceSpec](ctx, suite.T(), suite.Client.State(), oldInstanceID)
+
+		newInstanceID, _ := suite.assertContainerRunning(ctx, serverName, "at its second address")
+		suite.Assert().NotEqual(oldInstanceID, newInstanceID)
+
+		suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+			assert.New(collect).Len(suite.bridgePorts(ctx, bridgeName), 1, "only the new instance should be on the bridge")
+		}, time.Minute, time.Second)
+
+		suite.applyContainers(ctx, bridgedContainer(
+			suite.shellContainer(clientName, bridgeClientCommand("198.18.242.12")), bridgeName, "198.18.242.10/24"))
+
+		suite.Assert().Contains(suite.assertContainerLogged(ctx, clientName, "REACH=ok", "REACH=fail"), "REACH=ok",
+			"the container should be reachable at its new address")
+	})
+
+	// The health check of a bridged container runs in its namespace: nothing listens on the host.
+	suite.Run("bridge health check", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node)
+
+		ctx, name := suite.setupContainerOn("net-bridge-health", node)
+
+		doc := bridgedContainer(suite.shellContainer(name, bridgeServerCommand), bridgeName, "198.18.243.11/24")
+		doc.LifecycleConfig = &containercfg.ContainerLifecycle{
+			HealthCheckConfig: &containercfg.ContainerHealthCheck{
+				TCPCheck:      &containercfg.ContainerTCPHealthCheck{CheckPort: 8080},
+				CheckInterval: 2 * time.Second,
+			},
+		}
+
+		suite.applyContainers(ctx, doc)
+
+		instanceID, _ := suite.assertContainerRunning(ctx, name, "healthy once the check passes")
+
+		rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), instanceID,
+			func(status *containers.ContainerHealthStatus, asrt *assert.Assertions) {
+				asrt.True(status.TypedSpec().Healthy, "health check message %q", status.TypedSpec().Message)
+			})
+	})
+
+	// Two interfaces on two bridges, with IPv6 and a route with a destination.
+	suite.Run("bridge dual stack", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		firstBridge, secondBridge := suite.setupBridge(node), suite.setupBridge(node)
+
+		ctx, name := suite.setupContainerOn("net-bridge-dual", node)
+
+		route := func(destination, gateway string) containercfg.ContainerRoute {
+			var r containercfg.ContainerRoute
+
+			if destination != "" {
+				r.RouteDestination = meta.Prefix{Prefix: netip.MustParsePrefix(destination)}
+			}
+
+			r.RouteGateway = meta.Addr{Addr: netip.MustParseAddr(gateway)}
+
+			return r
+		}
+
+		prefixes := func(addresses ...string) []meta.Prefix {
+			return xslices.Map(addresses, func(a string) meta.Prefix { return meta.Prefix{Prefix: netip.MustParsePrefix(a)} })
+		}
+
+		doc := suite.shellContainer(name, "echo IFACES=$(grep -o '^[^:]*:' /proc/net/dev | tr -d ' :' | tr '\\n' ',')END; "+
+			"echo V6ADDRS=$(cat /proc/net/if_inet6 | tr '\\n' ';'); "+
+			"echo V4ROUTES=$(cat /proc/net/route | tr '\\t\\n' ' ;'); "+
+			"echo V6ROUTES=$(cat /proc/net/ipv6_route | tr '\\n' ';'); "+
+			"echo NETDONE; sleep 3600")
+		doc.NetworkConfig = &containercfg.ContainerNetwork{
+			NetworkMode: configcontainer.ContainerNetworkModeBridge,
+			InterfacesConfig: []containercfg.ContainerNetworkInterface{
+				{
+					InterfaceName: "eth0",
+					InterfaceLink: firstBridge,
+					AddressingConfig: containercfg.ContainerAddressing{StaticConfig: &containercfg.ContainerStaticAddressing{
+						AddressesConfig: prefixes("198.18.252.10/24"),
+						RoutesConfig:    []containercfg.ContainerRoute{route("", "198.18.252.1")},
+					}},
+				},
+				{
+					InterfaceName: "eth1",
+					InterfaceLink: secondBridge,
+					AddressingConfig: containercfg.ContainerAddressing{StaticConfig: &containercfg.ContainerStaticAddressing{
+						AddressesConfig: prefixes("198.18.253.10/24", "fd00:5::10/64"),
+						RoutesConfig:    []containercfg.ContainerRoute{route("198.18.254.0/24", "198.18.253.1"), route("", "fd00:5::1")},
+					}},
+				},
+			},
+		}
+
+		suite.applyContainers(ctx, doc)
+
+		logs := suite.assertContainerLogged(ctx, name, "NETDONE")
+
+		suite.Assert().Contains(logs, "eth0,", "the first interface")
+		suite.Assert().Contains(logs, "eth1,", "the second interface")
+
+		// /proc/net/route prints addresses as little-endian hex
+		suite.Assert().Contains(logs, "eth0 00000000 01FC12C6", "the IPv4 default route via 198.18.252.1")
+		suite.Assert().Contains(logs, "eth1 00FE12C6 01FD12C6", "the route to 198.18.254.0/24 via 198.18.253.1")
+
+		suite.Assert().Contains(logs, "fd000005000000000000000000000010", "the IPv6 address fd00:5::10")
+		suite.Assert().Contains(logs, "fd000005000000000000000000000001", "the IPv6 default route via fd00:5::1")
+	})
+
+	// The host reaches a bridged container through an address on the bridge.
+	suite.Run("bridge host reachability", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		bridgeName := suite.setupBridge(node, "198.18.255.1/24")
+
+		ctx, serverName := suite.setupContainerOn("net-bridge-host-server", node)
+		_, clientName := suite.setupContainerOn("net-bridge-host-client", node)
+
+		client := suite.shellContainer(clientName, bridgeClientCommand("198.18.255.11"))
+		client.NetworkConfig = &containercfg.ContainerNetwork{NetworkMode: configcontainer.ContainerNetworkModeHost}
+
+		suite.applyContainers(ctx,
+			bridgedContainer(suite.shellContainer(serverName, bridgeServerCommand), bridgeName, "198.18.255.11/24"), client)
+
+		suite.Assert().Contains(suite.assertContainerLogged(ctx, clientName, "REACH=ok", "REACH=fail"), "REACH=ok",
+			"a container on the host network should reach a bridged one through the bridge's address")
+	})
+
+	// What the kernel would refuse at start is refused when the configuration is applied.
+	suite.Run("bridge rejects invalid config", func() {
+		node := suite.RandomDiscoveredNodeInternalIP()
+		ctx := client.WithNode(suite.ctx, node)
+
+		for _, test := range []struct {
+			name    string
+			doc     func(name string) *containercfg.ContainerConfigV1Alpha1
+			wantErr string
+		}{
+			{
+				name: "reserved interface name",
+				doc: func(name string) *containercfg.ContainerConfigV1Alpha1 {
+					doc := bridgedContainer(suite.shellContainer(name, "true"), "br0", "198.18.244.10/24")
+					doc.NetworkConfig.InterfacesConfig[0].InterfaceName = "sit0"
+
+					return doc
+				},
+				wantErr: `"sit0" is reserved`,
+			},
+			{
+				name: "gateway not on-link",
+				doc: func(name string) *containercfg.ContainerConfigV1Alpha1 {
+					doc := bridgedContainer(suite.shellContainer(name, "true"), "br0", "198.18.244.10/24")
+					doc.NetworkConfig.InterfacesConfig[0].AddressingConfig.StaticConfig.RoutesConfig = []containercfg.ContainerRoute{
+						{RouteGateway: meta.Addr{Addr: netip.MustParseAddr("198.18.245.1")}},
+					}
+
+					return doc
+				},
+				wantErr: "is not on-link",
+			},
+			{
+				name: "duplicate default route",
+				doc: func(name string) *containercfg.ContainerConfigV1Alpha1 {
+					doc := bridgedContainer(suite.shellContainer(name, "true"), "br0", "198.18.244.10/24")
+					doc.NetworkConfig.InterfacesConfig[0].AddressingConfig.StaticConfig.RoutesConfig = append(
+						doc.NetworkConfig.InterfacesConfig[0].AddressingConfig.StaticConfig.RoutesConfig,
+						containercfg.ContainerRoute{RouteGateway: meta.Addr{Addr: netip.MustParseAddr("198.18.244.2")}},
+					)
+
+					return doc
+				},
+				wantErr: "has the same destination",
+			},
+		} {
+			suite.Run(test.name, func() {
+				cfg, err := suite.ReadConfigFromNode(ctx)
+				suite.Require().NoError(err)
+
+				newCfg, err := cfgcontainer.New(append(cfg.Documents(), test.doc(fmt.Sprintf("test-net-invalid-%d", time.Now().UnixNano())))...)
+				suite.Require().NoError(err)
+
+				data, err := newCfg.Bytes()
+				suite.Require().NoError(err)
+
+				_, err = suite.Client.ApplyConfiguration(ctx, &machine.ApplyConfigurationRequest{
+					Data:   data,
+					Mode:   machine.ApplyConfigurationRequest_NO_REBOOT,
+					DryRun: true,
+				})
+				suite.Require().Error(err)
+				suite.Assert().Contains(err.Error(), test.wantErr)
+			})
+		}
+	})
 }
 
-// perNamespaceInterfaces are created by the kernel in every network namespace for which the matching
-// tunnel module is loaded, so their presence says nothing about which namespace a process is in.
-var perNamespaceInterfaces = []string{
-	"lo", "tunl0", "sit0", "ip6tnl0", "erspan0", "gre0", "gretap0", "ip_vti0", "ip6_vti0", "ip6gre0",
+// setupBridge declares a host bridge with a random name on node, with the given host addresses,
+// and removes it once the test's containers are gone.
+//
+// The addresses go in the bridge document: a separate LinkConfig of the same name conflicts with it.
+func (suite *ContainersSuite) setupBridge(node string, addresses ...string) string {
+	nodeCtx := client.WithNode(suite.ctx, node)
+	name := fmt.Sprintf("brtest%04x", rand.Int31n(0x10000))
+
+	bridge := networkcfg.NewBridgeConfigV1Alpha1(name)
+
+	for _, address := range addresses {
+		bridge.LinkAddresses = append(bridge.LinkAddresses, networkcfg.AddressConfig{AddressAddress: netip.MustParsePrefix(address)})
+	}
+
+	suite.PatchMachineConfig(nodeCtx, bridge)
+
+	// registered before the containers', so it runs after them
+	suite.T().Cleanup(func() {
+		suite.RemoveMachineConfigDocumentsByName(client.WithNode(context.Background(), node), networkcfg.BridgeKind, name)
+	})
+
+	return name
+}
+
+// bridgePorts returns the names of the veth links which are ports of bridge.
+func (suite *ContainersSuite) bridgePorts(ctx context.Context, bridge string) []string {
+	bridgeLink, err := safe.StateGetByID[*network.LinkStatus](ctx, suite.Client.State(), bridge)
+	suite.Require().NoError(err)
+
+	links, err := safe.StateListAll[*network.LinkStatus](ctx, suite.Client.State())
+	suite.Require().NoError(err)
+
+	var ports []string
+
+	for link := range links.All() {
+		if link.TypedSpec().Kind == "veth" && link.TypedSpec().MasterIndex == bridgeLink.TypedSpec().Index {
+			ports = append(ports, link.Metadata().ID())
+		}
+	}
+
+	return ports
+}
+
+// netnsPinned reports whether the network namespace of the instance is pinned on the node.
+func (suite *ContainersSuite) netnsPinned(ctx context.Context, instanceID string) bool {
+	stream, err := suite.Client.LS(ctx, &machine.ListRequest{Root: constants.TalosContainersNetNSPath})
+	if err != nil {
+		return false
+	}
+
+	found := false
+
+	// an error is the directory missing, which pins nothing either
+	_ = helpers.ReadGRPCStream(stream, func(info *machine.FileInfo, _ string, _ bool) error { //nolint:errcheck
+		if info.Name == filepath.Join(constants.TalosContainersNetNSPath, instanceID) {
+			found = true
+		}
+
+		return nil
+	})
+
+	return found
+}
+
+// replaceContainer swaps the document of the container for doc, rather than merging doc into it.
+func (suite *ContainersSuite) replaceContainer(ctx context.Context, doc *containercfg.ContainerConfigV1Alpha1) {
+	suite.UpdateMachineConfig(ctx,
+		func(*machine.ApplyConfigurationRequest) {},
+		func(cfg config.Provider) (config.Provider, error) {
+			return cfgcontainer.New(append(xslices.Filter(cfg.Documents(), func(existing configcontainer.Document) bool {
+				named, ok := existing.(configcontainer.NamedDocument)
+
+				return !ok || existing.Kind() != containercfg.ContainerConfigKind || named.Name() != doc.Name()
+			}), doc)...)
+		})
+}
+
+// bridgeServerCommand answers every connection to port 8080 with bridge-hello.
+const bridgeServerCommand = "while true; do echo bridge-hello | nc -l -p 8080; done"
+
+// bridgeClientCommand reports whether the bridgeServerCommand at server answers within 30 attempts.
+func bridgeClientCommand(server string) string {
+	return "for i in $(seq 1 30); do out=$(timeout 3 nc " + server + " 8080 </dev/null); " +
+		"[ \"$out\" = bridge-hello ] && break; sleep 1; done; " +
+		"[ \"$out\" = bridge-hello ] && echo REACH=ok || echo REACH=fail"
+}
+
+// bridgedContainer puts doc in network mode bridge, with eth0 on bridge at address, whose /24 has
+// its gateway at .1.
+func bridgedContainer(doc *containercfg.ContainerConfigV1Alpha1, bridge, address string) *containercfg.ContainerConfigV1Alpha1 {
+	prefix := netip.MustParsePrefix(address)
+	gateway := prefix.Masked().Addr().Next()
+
+	doc.NetworkConfig = &containercfg.ContainerNetwork{
+		NetworkMode: configcontainer.ContainerNetworkModeBridge,
+		InterfacesConfig: []containercfg.ContainerNetworkInterface{{
+			InterfaceName: "eth0",
+			InterfaceLink: bridge,
+			AddressingConfig: containercfg.ContainerAddressing{
+				StaticConfig: &containercfg.ContainerStaticAddressing{
+					AddressesConfig: []meta.Prefix{{Prefix: prefix}},
+					RoutesConfig:    []containercfg.ContainerRoute{{RouteGateway: meta.Addr{Addr: gateway}}},
+				},
+			},
+		}},
+	}
+
+	return doc
 }
 
 // hostOnlyInterfaces returns the node's network interfaces which would not exist in an empty
@@ -1268,7 +1727,9 @@ func (suite *ContainersSuite) hostOnlyInterfaces(ctx context.Context) []string {
 
 		name = strings.TrimSpace(name)
 
-		if name == "" || slices.Contains(perNamespaceInterfaces, name) {
+		// Created by the kernel in every namespace, so their presence says nothing about which one a
+		// process is in.
+		if name == "" || slices.Contains(constants.NetNSInterfaceNames, name) {
 			continue
 		}
 

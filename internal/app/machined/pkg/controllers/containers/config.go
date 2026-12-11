@@ -213,6 +213,7 @@ func applyConfig(containerSpecSpec *containers.ContainerSpecSpec, containerConfi
 
 	containerSpecSpec.Network = containers.ContainerNetworkSpec{
 		HostNetwork: containerConfig.Network().Mode() == configcfg.ContainerNetworkModeHost,
+		Interfaces:  xslices.Map(containerConfig.Network().Interfaces(), networkInterfaceSpec),
 	}
 
 	resources := containerConfig.Resources()
@@ -253,6 +254,22 @@ func applyConfig(containerSpecSpec *containers.ContainerSpecSpec, containerConfi
 	containerSpecSpec.HealthCheck = resolveHealthCheck(containerConfig.HealthCheck())
 
 	return nil
+}
+
+func networkInterfaceSpec(iface configcfg.ContainerNetworkInterfaceConfig) containers.ContainerNetworkInterfaceSpec {
+	spec := containers.ContainerNetworkInterfaceSpec{
+		Name: iface.Name(),
+		Link: iface.Link(),
+	}
+
+	if static, ok := iface.Addressing().Static().Get(); ok {
+		spec.Addresses = static.Addresses()
+		spec.Routes = xslices.Map(static.Routes(), func(route configcfg.ContainerRouteConfig) containers.ContainerRouteSpec {
+			return containers.ContainerRouteSpec{Destination: route.Destination(), Gateway: route.Gateway()}
+		})
+	}
+
+	return spec
 }
 
 func restartPolicy(policy configcfg.ContainerRestartPolicy) containers.ContainerRestartPolicy {

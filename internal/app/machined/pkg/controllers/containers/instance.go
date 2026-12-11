@@ -73,6 +73,12 @@ func (ctrl *InstanceController) Inputs() []controller.Input {
 			ID:        optional.Some(network.StatusID),
 			Kind:      controller.InputWeak,
 		},
+		// Gates on the bridges of network.interfaces existing.
+		{
+			Namespace: network.NamespaceName,
+			Type:      network.LinkStatusType,
+			Kind:      controller.InputWeak,
+		},
 		// Gate on dependsOn.time.
 		{
 			Namespace: v1alpha1.NamespaceName,

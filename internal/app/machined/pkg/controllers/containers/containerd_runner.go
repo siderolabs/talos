@@ -25,6 +25,7 @@ import (
 	"github.com/containerd/errdefs"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	specs "github.com/opencontainers/runtime-spec/specs-go"
+	"go.uber.org/zap"
 
 	containersadapter "github.com/siderolabs/talos/internal/app/machined/pkg/adapters/containers"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
@@ -47,9 +48,10 @@ const (
 type containerdRunner struct {
 	client  *containerdapi.Client
 	logging runtime.LoggingManager
+	logger  *zap.Logger
 }
 
-func newContainerdRunner(logging runtime.LoggingManager) (TaskRunner, error) {
+func newContainerdRunner(logging runtime.LoggingManager, logger *zap.Logger) (TaskRunner, error) {
 	client, err := containerdapi.New(constants.CRIContainerdAddress)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to containerd: %w", err)
@@ -58,6 +60,7 @@ func newContainerdRunner(logging runtime.LoggingManager) (TaskRunner, error) {
 	return &containerdRunner{
 		client:  client,
 		logging: logging,
+		logger:  logger,
 	}, nil
 }
 
@@ -89,8 +92,12 @@ func (r *containerdRunner) List(ctx context.Context) ([]string, error) {
 
 // Remove implements TaskRunner interface.
 func (r *containerdRunner) Remove(ctx context.Context, id string) error {
-	ctx = withNamespace(ctx)
+	// The network namespace goes last: its errors must not leave the task running, and the task's own
+	// reference to it is gone by then.
+	return errors.Join(r.removeContainer(withNamespace(ctx), id), teardownNetNS(id, nil))
+}
 
+func (r *containerdRunner) removeContainer(ctx context.Context, id string) error {
 	container, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		if errdefs.IsNotFound(err) {
@@ -127,6 +134,23 @@ func (r *containerdRunner) Run(
 	}
 
 	cgroupPath := containerCgroupPath(spec.ContainerID)
+
+	var netNSPath string
+
+	if len(spec.Network.Interfaces) > 0 {
+		if err = setupNetNS(id, spec.Network.Interfaces); err != nil {
+			return 0, fmt.Errorf("failed to set up network of container %q: %w", id, err)
+		}
+
+		defer func() {
+			// Remove retries it, should the instance go away before running again.
+			if teardownErr := teardownNetNS(id, spec.Network.Interfaces); teardownErr != nil {
+				r.logger.Warn("failed to tear down container network", zap.String("instance", id), zap.Error(teardownErr))
+			}
+		}()
+
+		netNSPath = pinnedNetNSPath(id)
+	}
 
 	// The mount alone does not make the socket usable: only the machined-access domain is permitted to
 	// connect to it, so a container that asked for the socket has to be labeled for it as well.
@@ -166,7 +190,7 @@ func (r *containerdRunner) Run(
 		// A non-root container (runAs or the image USER) would otherwise lose every capability it
 		// was granted on execve.
 		runner.WithAmbientCapabilitiesForNonRoot(true),
-		runner.WithOCISpecOpts(r.ociSpecOpts(spec, image)...),
+		runner.WithOCISpecOpts(r.ociSpecOpts(spec, image, netNSPath)...),
 	)
 
 	if err := svc.Open(); err != nil {
@@ -196,8 +220,22 @@ func (r *containerdRunner) removeSnapshot(ctx context.Context, id string) error 
 	return nil
 }
 
+// networkNamespaceOpt joins the host or the pinned network namespace; nil leaves the default new one.
+func networkNamespaceOpt(network containersres.ContainerNetworkSpec, netNSPath string) oci.SpecOpts {
+	switch {
+	case network.HostNetwork:
+		return oci.WithHostNamespace(specs.NetworkNamespace)
+	case netNSPath != "":
+		return oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.NetworkNamespace, Path: netNSPath})
+	default:
+		return nil
+	}
+}
+
 // ociSpecOpts builds the OCI spec for a container.
-func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecSpec, image containerdapi.Image) []oci.SpecOpts {
+//
+// netNSPath is the network namespace to join, empty for a new one.
+func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecSpec, image containerdapi.Image, netNSPath string) []oci.SpecOpts {
 	// No-new-privileges, the cgroup, the OOM score, seccomp and the SELinux label are the shared
 	// runner's, applied around these; what is left here is the translation of the container's own
 	// declared spec.
@@ -217,8 +255,8 @@ func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecS
 		opts = append(opts, WithRunAs(spec.RunAs))
 	}
 
-	if spec.Network.HostNetwork {
-		opts = append(opts, oci.WithHostNamespace(specs.NetworkNamespace))
+	if opt := networkNamespaceOpt(spec.Network, netNSPath); opt != nil {
+		opts = append(opts, opt)
 	}
 
 	if mounts := MountsResolvedToOCI(spec.Mounts); len(mounts) > 0 {

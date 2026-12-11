@@ -487,9 +487,11 @@ description: Talos gRPC API reference.
     - [ContainerLifecycleSpec](#talos.resource.definitions.containers.ContainerLifecycleSpec)
     - [ContainerMountSpec](#talos.resource.definitions.containers.ContainerMountSpec)
     - [ContainerMountStatusSpec](#talos.resource.definitions.containers.ContainerMountStatusSpec)
+    - [ContainerNetworkInterfaceSpec](#talos.resource.definitions.containers.ContainerNetworkInterfaceSpec)
     - [ContainerNetworkSpec](#talos.resource.definitions.containers.ContainerNetworkSpec)
     - [ContainerResourcesSpec](#talos.resource.definitions.containers.ContainerResourcesSpec)
     - [ContainerRestartSpec](#talos.resource.definitions.containers.ContainerRestartSpec)
+    - [ContainerRouteSpec](#talos.resource.definitions.containers.ContainerRouteSpec)
     - [ContainerRunAsSpec](#talos.resource.definitions.containers.ContainerRunAsSpec)
     - [ContainerRunStatusSpec](#talos.resource.definitions.containers.ContainerRunStatusSpec)
     - [ContainerSecuritySpec](#talos.resource.definitions.containers.ContainerSecuritySpec)
@@ -8623,6 +8625,24 @@ ContainerMountStatusSpec is the spec for ContainerMountStatus.
 
 
 
+<a name="talos.resource.definitions.containers.ContainerNetworkInterfaceSpec"></a>
+
+### ContainerNetworkInterfaceSpec
+ContainerNetworkInterfaceSpec is a container interface connected to a host bridge.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  |  |
+| link | [string](#string) |  |  |
+| addresses | [common.NetIPPrefix](#common.NetIPPrefix) | repeated |  |
+| routes | [ContainerRouteSpec](#talos.resource.definitions.containers.ContainerRouteSpec) | repeated |  |
+
+
+
+
+
+
 <a name="talos.resource.definitions.containers.ContainerNetworkSpec"></a>
 
 ### ContainerNetworkSpec
@@ -8632,6 +8652,7 @@ ContainerNetworkSpec is the resolved network configuration.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | host_network | [bool](#bool) |  | HostNetwork shares the host network namespace instead of creating an empty one. |
+| interfaces | [ContainerNetworkInterfaceSpec](#talos.resource.definitions.containers.ContainerNetworkInterfaceSpec) | repeated | Interfaces are connected to host bridges, in the container's own network namespace. |
 
 
 
@@ -8670,6 +8691,24 @@ ContainerRestartSpec describes how a container is restarted after it exits.
 | max_retries | [uint32](#uint32) | optional | MaxRetries is how many times a failed container is restarted at most; nil is unlimited. |
 | delay | [google.protobuf.Duration](#google.protobuf.Duration) |  |  |
 | max_delay | [google.protobuf.Duration](#google.protobuf.Duration) |  |  |
+
+
+
+
+
+
+<a name="talos.resource.definitions.containers.ContainerRouteSpec"></a>
+
+### ContainerRouteSpec
+ContainerRouteSpec is a route via a container interface.
+
+An invalid destination is the default route, an invalid gateway an on-link route.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| destination | [common.NetIPPrefix](#common.NetIPPrefix) |  |  |
+| gateway | [common.NetIP](#common.NetIP) |  |  |
 
 
 

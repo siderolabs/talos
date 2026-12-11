@@ -21,6 +21,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
@@ -145,6 +146,54 @@ func (suite *InstanceSuite) TestDependencyStatusReportsUnmetGates() {
 	suite.assertWaitingFor("image")
 
 	suite.markImageReady()
+
+	suite.assertWaitingFor()
+	suite.assertInstance(0)
+}
+
+// createLink fakes the network controllers' status of a host link, administratively up.
+func (suite *InstanceSuite) createLink(name, kind string) {
+	link := network.NewLinkStatus(network.NamespaceName, name)
+	link.TypedSpec().Kind = kind
+	link.TypedSpec().Flags = nethelpers.LinkFlags(nethelpers.LinkUp)
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), link))
+}
+
+// TestBridgeGatesStart covers a bridge-mode container declared before its bridge exists: it waits
+// for the bridge rather than failing to start without it.
+func (suite *InstanceSuite) TestBridgeGatesStart() {
+	suite.createSpec(func(spec *containers.ContainerSpecSpec) {
+		spec.Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+	})
+	suite.markImageReady()
+
+	suite.assertWaitingFor("link: br0")
+	suite.assertNoInstance(0)
+
+	// A link of that name which isn't a bridge doesn't satisfy the gate.
+	suite.createLink("br0", "dummy")
+
+	suite.tick()
+	suite.assertWaitingFor("link: br0")
+
+	suite.Require().NoError(suite.State().Destroy(suite.Ctx(), network.NewLinkStatus(network.NamespaceName, "br0").Metadata()))
+
+	// A bridge that is down doesn't either.
+	down := network.NewLinkStatus(network.NamespaceName, "br0")
+	down.TypedSpec().Kind = containers.BridgeLinkKind
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), down))
+
+	suite.tick()
+	suite.assertWaitingFor("link: br0")
+	suite.assertNoInstance(0)
+
+	ctest.UpdateWithConflicts(suite, network.NewLinkStatus(network.NamespaceName, "br0"), func(link *network.LinkStatus) error {
+		link.TypedSpec().Flags = nethelpers.LinkFlags(nethelpers.LinkUp)
+
+		return nil
+	})
 
 	suite.assertWaitingFor()
 	suite.assertInstance(0)
@@ -801,6 +850,7 @@ func (suite *InstanceSuite) TestSpecChangeReplacesInstance() {
 func (suite *InstanceSuite) TestEveryComparedFieldReplacesInstance() {
 	suite.createSpec()
 	suite.markImageReady()
+	suite.createLink("br0", containers.BridgeLinkKind)
 
 	suite.assertInstance(0)
 
@@ -817,6 +867,9 @@ func (suite *InstanceSuite) TestEveryComparedFieldReplacesInstance() {
 		func(spec *containers.ContainerSpecSpec) { spec.Security.CapabilitiesAdd = []string{"NET_ADMIN"} },
 		func(spec *containers.ContainerSpecSpec) { spec.Security.CapabilitiesDrop = []string{"ALL"} },
 		func(spec *containers.ContainerSpecSpec) { spec.Network.HostNetwork = true },
+		func(spec *containers.ContainerSpecSpec) {
+			spec.Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+		},
 		func(spec *containers.ContainerSpecSpec) { spec.Resources.MemoryLimit = 1 << 29 },
 		func(spec *containers.ContainerSpecSpec) { spec.Resources.CPULimit = 1500 },
 		// nil and zero differ for the swap limit, so the comparison must see the pointer appear.

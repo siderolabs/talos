@@ -539,6 +539,9 @@ func TestExecutionHash(t *testing.T) {
 		func(spec *containers.ContainerSpecSpec) { spec.Args = []string{"-v"} },
 		func(spec *containers.ContainerSpecSpec) { spec.Network.HostNetwork = true },
 		func(spec *containers.ContainerSpecSpec) {
+			spec.Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+		},
+		func(spec *containers.ContainerSpecSpec) {
 			spec.Mounts = []containers.ContainerMountSpec{{Kind: containers.MountKindTmpfs, Destination: "/tmp"}}
 		},
 	} {

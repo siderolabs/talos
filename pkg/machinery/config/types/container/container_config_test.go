@@ -5,6 +5,7 @@
 package container_test
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -337,6 +338,98 @@ lifecycle:
 	assert.Equal(t, 30*time.Second, healthCheck.Interval())
 }
 
+func TestContainerConfigBridgeNetwork(t *testing.T) {
+	t.Parallel()
+
+	cfg := load(t, `apiVersion: v1alpha1
+kind: ContainerConfig
+name: nginx
+image: nginx
+network:
+  mode: bridge
+  interfaces:
+    - name: eth0
+      link: br0
+      addressing:
+        static:
+          addresses: [10.5.0.10/24, "fd00::10/64"]
+          routes:
+            - gateway: 10.5.0.1
+            - destination: 10.6.0.0/16
+`)
+
+	_, err := cfg.Validate(validationMode{})
+	require.NoError(t, err)
+
+	assert.Equal(t, config.ContainerNetworkModeBridge, cfg.Network().Mode())
+
+	interfaces := cfg.Network().Interfaces()
+	require.Len(t, interfaces, 1)
+	assert.Equal(t, "eth0", interfaces[0].Name())
+	assert.Equal(t, "br0", interfaces[0].Link())
+
+	static, ok := interfaces[0].Addressing().Static().Get()
+	require.True(t, ok)
+	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.5.0.10/24"), netip.MustParsePrefix("fd00::10/64")}, static.Addresses())
+
+	routes := static.Routes()
+	require.Len(t, routes, 2)
+	assert.False(t, routes[0].Destination().IsValid())
+	assert.Equal(t, netip.MustParseAddr("10.5.0.1"), routes[0].Gateway())
+	assert.Equal(t, netip.MustParsePrefix("10.6.0.0/16"), routes[1].Destination())
+	assert.False(t, routes[1].Gateway().IsValid())
+}
+
+func TestContainerConfigBridgeNetworkValidRoutes(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name       string
+		interfaces string
+	}{
+		{
+			name: "default routes of both families",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24, \"fd00::10/64\"], " +
+				"routes: [{gateway: 10.5.0.1}, {gateway: \"fd00::1\"}]}}}",
+		},
+		{
+			name:       "gateway behind an earlier gateway-less route",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/32], routes: [{destination: 10.5.0.1/32}, {gateway: 10.5.0.1}]}}}",
+		},
+		{
+			name:       "route to the prefix of an IPv6 address",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [\"fd00::10/64\"], routes: [{destination: \"fd00::/64\"}]}}}",
+		},
+		{
+			name: "route to the prefix of a later interface's address",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [10.6.0.10/24], routes: [{destination: 10.5.0.0/24, gateway: 10.6.0.1}]}}}\n" +
+				"    - {name: eth1, link: br1, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+		},
+		{
+			name:       "two addresses in one prefix",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24, 10.5.0.11/24]}}}",
+		},
+		{
+			name:       "IPv6 link-local gateway",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [\"fd00::10/64\"], routes: [{gateway: \"fe80::1\"}]}}}",
+		},
+		{
+			name: "default route on one interface, subnet route on another",
+			interfaces: "    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24], routes: [{gateway: 10.5.0.1}]}}}\n" +
+				"    - {name: eth1, link: br1, addressing: {static: {addresses: [10.6.0.10/24], routes: [{destination: 10.7.0.0/16, gateway: 10.6.0.1}]}}}",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := load(t, "apiVersion: v1alpha1\nkind: ContainerConfig\nname: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n"+test.interfaces+"\n")
+
+			_, err := cfg.Validate(validationMode{})
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestContainerConfigValidationErrors(t *testing.T) {
 	t.Parallel()
 
@@ -484,8 +577,121 @@ mounts:
 		},
 		{
 			name:        "unknown network mode",
-			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: macvlan",
 			expectedErr: "unsupported network mode",
+		},
+		{
+			name:        "bridge without interfaces",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge",
+			expectedErr: `network.interfaces is required with the "bridge" mode`,
+		},
+		{
+			name:        "interfaces without bridge",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  interfaces:\n    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: `network.interfaces is only supported with the "bridge" mode`,
+		},
+		{
+			name:        "interface name too long",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: abcdefghijklmnop, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: `network.interfaces[0].name "abcdefghijklmnop" must not exceed 15 bytes`,
+		},
+		{
+			name:        "interface named lo",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: lo, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: `network.interfaces[0].name "lo" is reserved: the kernel may create it in every network namespace`,
+		},
+		{
+			name:        "interface named after a tunnel fallback device",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: sit0, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: `network.interfaces[0].name "sit0" is reserved: the kernel may create it in every network namespace`,
+		},
+		{
+			name: "duplicate interface name",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}\n" +
+				"    - {name: eth0, link: br1, addressing: {static: {addresses: [10.6.0.10/24]}}}",
+			expectedErr: `network.interfaces[1].name "eth0" is used more than once`,
+		},
+		{
+			name:        "interface link with slash",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: eth0, link: br/0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: `network.interfaces[0].link "br/0" must not contain '/' or ':'`,
+		},
+		{
+			name:        "interface without link",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: eth0, addressing: {static: {addresses: [10.5.0.10/24]}}}",
+			expectedErr: "network.interfaces[0].link is required",
+		},
+		{
+			name:        "interface without addressing",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: eth0, link: br0}",
+			expectedErr: "network.interfaces[0].addressing.static is required",
+		},
+		{
+			name:        "empty static addressing",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: eth0, link: br0, addressing: {static: {}}}",
+			expectedErr: "network.interfaces[0].addressing.static must have at least one address or route",
+		},
+		{
+			name:        "empty route",
+			doc:         "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n    - {name: eth0, link: br0, addressing: {static: {routes: [{}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0] must have a destination or a gateway",
+		},
+		{
+			name: "route with mixed address families",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {routes: [{destination: 10.0.0.0/8, gateway: \"fd00::1\"}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0] destination and gateway address families differ",
+		},
+		{
+			name: "gateway without addresses",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {routes: [{gateway: 10.5.0.1}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0].gateway 10.5.0.1 is not on-link",
+		},
+		{
+			name: "gateway outside the address prefix",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/32], routes: [{gateway: 10.5.0.1}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0].gateway 10.5.0.1 is not on-link",
+		},
+		{
+			name: "gateway of a family the interface has no address of",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24], routes: [{gateway: \"fd00::1\"}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0].gateway fd00::1 is not on-link",
+		},
+		{
+			name: "gateway covered only by a later route",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {routes: [{gateway: 10.5.0.1}, {destination: 10.5.0.0/24}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0].gateway 10.5.0.1 is not on-link",
+		},
+		{
+			name: "default route on two interfaces",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24], routes: [{gateway: 10.5.0.1}]}}}\n" +
+				"    - {name: eth1, link: br1, addressing: {static: {addresses: [10.6.0.10/24], routes: [{gateway: 10.6.0.1}]}}}",
+			expectedErr: "network.interfaces[1].addressing.static.routes[0] has the same destination 0.0.0.0/0 as network.interfaces[0].addressing.static.routes[0]",
+		},
+		{
+			name: "route to the prefix of an IPv4 address",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24], routes: [{destination: 10.5.0.0/24}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[0] has the same destination 10.5.0.0/24 as the prefix route of network.interfaces[0].addressing.static.addresses[0]",
+		},
+		{
+			name: "route to the prefix of an earlier interface's address",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24]}}}\n" +
+				"    - {name: eth1, link: br1, addressing: {static: {addresses: [10.6.0.10/24], routes: [{destination: 10.5.0.0/24, gateway: 10.6.0.1}]}}}",
+			expectedErr: "network.interfaces[1].addressing.static.routes[0] has the same destination 10.5.0.0/24 as the prefix route of network.interfaces[0].addressing.static.addresses[0]",
+		},
+		{
+			name: "explicit and implicit default route",
+			doc: "name: nginx\nimage: nginx\nnetwork:\n  mode: bridge\n  interfaces:\n" +
+				"    - {name: eth0, link: br0, addressing: {static: {addresses: [10.5.0.10/24], routes: [{gateway: 10.5.0.1}, {destination: 0.0.0.0/0, gateway: 10.5.0.2}]}}}",
+			expectedErr: "network.interfaces[0].addressing.static.routes[1] has the same destination 0.0.0.0/0 as network.interfaces[0].addressing.static.routes[0]",
 		},
 		{
 			name:        "cpu without millicores",
