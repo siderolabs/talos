@@ -7,18 +7,20 @@ package block
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
-// SystemDiskController provides a detailed view of blockdevices of type 'disk'.
+// SystemDiskController determines the system disk: the disk of the META volume.
 type SystemDiskController struct{}
 
 // Name implements controller.Controller interface.
@@ -31,7 +33,8 @@ func (ctrl *SystemDiskController) Inputs() []controller.Input {
 	return []controller.Input{
 		{
 			Namespace: block.NamespaceName,
-			Type:      block.DiscoveredVolumeType,
+			Type:      block.VolumeStatusType,
+			ID:        optional.Some(constants.MetaPartitionLabel),
 			Kind:      controller.InputWeak,
 		},
 	}
@@ -48,8 +51,6 @@ func (ctrl *SystemDiskController) Outputs() []controller.Output {
 }
 
 // Run implements controller.Controller interface.
-//
-//nolint:gocyclo
 func (ctrl *SystemDiskController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
 	for {
 		select {
@@ -58,33 +59,31 @@ func (ctrl *SystemDiskController) Run(ctx context.Context, r controller.Runtime,
 			return nil
 		}
 
-		discoveredVolumes, err := safe.ReaderListAll[*block.DiscoveredVolume](ctx, r)
-		if err != nil {
-			return fmt.Errorf("failed to list discovered volumes: %w", err)
+		metaStatus, err := safe.ReaderGetByID[*block.VolumeStatus](ctx, r, constants.MetaPartitionLabel)
+		if err != nil && !state.IsNotFoundError(err) {
+			return fmt.Errorf("failed to get META volume status: %w", err)
 		}
 
-		var (
-			systemDiskID   string
-			systemDiskPath string
-		)
+		var systemDiskPath string
 
-		for volume := range discoveredVolumes.All() {
-			// ignore loop devices, a disk image of Talos might be mounted there, and we don't want to consider it as a candidate for the system disk.
-			if strings.HasPrefix(volume.TypedSpec().Parent, "loop") {
-				continue
-			}
-
-			if volume.TypedSpec().PartitionLabel == constants.MetaPartitionLabel {
-				systemDiskID = volume.TypedSpec().Parent
-				systemDiskPath = volume.TypedSpec().ParentDevPath
-
-				break
-			}
+		// The system disk is the disk of the META partition Talos is using: a META partition label is not enough,
+		// as other disks might carry it as well, e.g. a disk of a Talos guest which shows up on the host.
+		//
+		// The META volume is located once, and machined holds it with a finalizer when the other volumes are closed,
+		// so the system disk doesn't change when another disk shows up, and it is still known late in the upgrade
+		// and reboot sequences.
+		if metaStatus != nil {
+			systemDiskPath = metaStatus.TypedSpec().ParentLocation
 		}
 
-		if systemDiskID != "" {
+		// ignore loop devices, a disk image of Talos might be mounted there, and it is never the system disk.
+		if strings.HasPrefix(filepath.Base(systemDiskPath), "loop") {
+			systemDiskPath = ""
+		}
+
+		if systemDiskPath != "" {
 			if err = safe.WriterModify(ctx, r, block.NewSystemDisk(block.NamespaceName, block.SystemDiskID), func(d *block.SystemDisk) error {
-				d.TypedSpec().DiskID = systemDiskID
+				d.TypedSpec().DiskID = filepath.Base(systemDiskPath)
 				d.TypedSpec().DevPath = systemDiskPath
 
 				return nil

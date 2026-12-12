@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
@@ -32,30 +34,65 @@ func TestSystemDiskSuite(t *testing.T) {
 	})
 }
 
-func (suite *SystemDiskSuite) TestReconcile() {
-	ctest.AssertNoResource[*block.SystemDisk](suite, block.SystemDiskID)
-
-	discoveredVolumeLoop := block.NewDiscoveredVolume(block.NamespaceName, "loop11p4")
-	discoveredVolumeLoop.TypedSpec().PartitionLabel = constants.MetaPartitionLabel
-	discoveredVolumeLoop.TypedSpec().Parent = "loop11"
-	discoveredVolumeLoop.TypedSpec().ParentDevPath = "/dev/loop11"
-	suite.Create(discoveredVolumeLoop)
-
-	// loop devices should be ignored, so the system disk should not be created.
-	ctest.AssertNoResource[*block.SystemDisk](suite, block.SystemDiskID)
-
-	discoveredVolume := block.NewDiscoveredVolume(block.NamespaceName, "vda4")
-	discoveredVolume.TypedSpec().PartitionLabel = constants.MetaPartitionLabel
-	discoveredVolume.TypedSpec().Parent = "vda"
-	discoveredVolume.TypedSpec().ParentDevPath = "/dev/vda"
-	suite.Create(discoveredVolume)
-
+func (suite *SystemDiskSuite) assertSystemDisk(diskID, devPath string) {
 	ctest.AssertResource(suite, block.SystemDiskID, func(r *block.SystemDisk, asrt *assert.Assertions) {
-		asrt.Equal("vda", r.TypedSpec().DiskID)
-		asrt.Equal("/dev/vda", r.TypedSpec().DevPath)
+		asrt.Equal(diskID, r.TypedSpec().DiskID)
+		asrt.Equal(devPath, r.TypedSpec().DevPath)
 	})
+}
 
-	suite.Require().NoError(suite.State().Destroy(suite.Ctx(), discoveredVolume.Metadata()))
+func (suite *SystemDiskSuite) TestReconcile() {
+	metaStatus := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaStatus.TypedSpec().Phase = block.VolumePhaseReady
+	metaStatus.TypedSpec().Location = "/dev/vda4"
+	metaStatus.TypedSpec().ParentLocation = "/dev/vda"
+	suite.Create(metaStatus)
+
+	suite.assertSystemDisk("vda", "/dev/vda")
+
+	suite.Destroy(metaStatus)
+
+	ctest.AssertNoResource[*block.SystemDisk](suite, block.SystemDiskID)
+}
+
+func (suite *SystemDiskSuite) TestTearingDown() {
+	// the META volume is not located yet
+	metaStatus := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaStatus.TypedSpec().Phase = block.VolumePhaseWaiting
+	suite.Create(metaStatus)
+
+	// machined holds the META volume, so it is torn down with the other volumes, but it is not closed
+	suite.AddFinalizer(metaStatus.Metadata(), constants.MetaPartitionLabel)
+
+	ready, err := suite.State().Teardown(suite.Ctx(), metaStatus.Metadata())
+	suite.Require().NoError(err)
+	suite.Assert().False(ready)
+
+	metaStatus, err = safe.StateGetByID[*block.VolumeStatus](suite.Ctx(), suite.State(), constants.MetaPartitionLabel)
+	suite.Require().NoError(err)
+
+	metaStatus.TypedSpec().Phase = block.VolumePhaseReady
+	metaStatus.TypedSpec().Location = "/dev/vda4"
+	metaStatus.TypedSpec().ParentLocation = "/dev/vda"
+	suite.Update(metaStatus, state.WithExpectedPhaseAny())
+
+	// the system disk is still known late in the upgrade and reboot sequences
+	suite.assertSystemDisk("vda", "/dev/vda")
+}
+
+func (suite *SystemDiskSuite) TestLoopDevice() {
+	metaStatus := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaStatus.TypedSpec().Phase = block.VolumePhaseReady
+	metaStatus.TypedSpec().Location = "/dev/vda4"
+	metaStatus.TypedSpec().ParentLocation = "/dev/vda"
+	suite.Create(metaStatus)
+
+	suite.assertSystemDisk("vda", "/dev/vda")
+
+	// loop devices should be ignored, so the system disk should be removed.
+	metaStatus.TypedSpec().Location = "/dev/loop11p4"
+	metaStatus.TypedSpec().ParentLocation = "/dev/loop11"
+	suite.Update(metaStatus)
 
 	ctest.AssertNoResource[*block.SystemDisk](suite, block.SystemDiskID)
 }
