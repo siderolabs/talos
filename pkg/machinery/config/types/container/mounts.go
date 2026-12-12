@@ -44,6 +44,7 @@ type ContainerMount struct {
 	//     under `/run/inline-data-volumes`, which picks up file updates live. The container waits for the
 	//     volume to be ready before it starts.
 	VolumeMount *VolumeMount `yaml:"volume,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use `volume` instead.

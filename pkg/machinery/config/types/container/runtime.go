@@ -197,6 +197,7 @@ type ContainerDependsOn struct {
 	//     - hostname
 	//     - etcfiles
 	NetworkConfig []string `yaml:"network,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use `network` instead.

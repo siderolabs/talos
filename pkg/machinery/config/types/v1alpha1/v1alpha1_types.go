@@ -66,6 +66,7 @@ type Config struct {
 	//     - false
 	//     - no
 	ConfigDebug *bool `yaml:"debug,omitempty"`
+	// docgen:deprecated v1.6
 	// docgen:nodoc
 	//
 	// Deprecated: Not supported anymore.
@@ -142,55 +143,68 @@ type MachineConfig struct {
 	//     - name: Uncomment this to enable SANs.
 	//       value: '[]string{"10.0.0.10", "172.16.0.10", "192.168.0.10"}'
 	MachineCertSANs []string `yaml:"certSANs"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeControllerManagerConfig`/`KubeSchedulerConfig` instead.
 	MachineControlPlane *MachineControlPlaneConfig `yaml:"controlPlane,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeletConfig` instead.
 	MachineKubelet *KubeletConfig `yaml:"kubelet,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeStaticPodConfig` instead.
 	MachinePods []meta.Unstructured `yaml:"pods,omitempty"`
+	// docgen:deprecated v1.13
 	// docgen:nodoc
 	//
 	// Deprecated: All fields within NetworkConfig are deprecated. Use multi-document network config types instead:
 	// HostnameConfig, NetworkDeviceConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig.
 	MachineNetwork *NetworkConfig `yaml:"network,omitempty"`
+	// docgen:deprecated v1.10
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'UserVolumeConfig' instead.
 	MachineDisks []*MachineDisk `yaml:"disks,omitempty"` // Note: `size` is in units of bytes.
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use the 'UnattendedInstall' multi-document config instead.
 	MachineInstall *InstallConfig `yaml:"install,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use dedicated configuration documents such as EtcFileConfig and CRICustomizationConfig instead.
 	MachineFiles []*MachineFile `yaml:"files,omitempty"` // Note: The specified `path` is relative to `/var`.
+	// docgen:deprecated v1.13
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'EnvironmentConfig' instead.
 	MachineEnv Env `yaml:"env,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'TimeSyncConfig' instead.
 	MachineTime *TimeConfig `yaml:"time,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'SysctlConfig' instead.
 	MachineSysctls map[string]string `yaml:"sysctls,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'SysfsConfig' instead.
 	MachineSysfs map[string]string `yaml:"sysfs,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `Registry*Config` instead.
 	MachineRegistries RegistriesConfig `yaml:"registries,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `VolumeConfig` instead.
@@ -200,6 +214,7 @@ type MachineConfig struct {
 	//   examples:
 	//     - value: machineFeaturesExample()
 	MachineFeatures *FeaturesConfig `yaml:"features,omitempty"`
+	// docgen:deprecated v1.14
 	//   description: |
 	//     Configures the udev system.
 	//   examples:
@@ -215,26 +230,32 @@ type MachineConfig struct {
 	//     - value: machineLoggingExample1()
 	//     - value: machineLoggingExample2()
 	MachineLogging *LoggingConfig `yaml:"logging,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'KernelModuleConfig' instead.
 	MachineKernel *KernelConfig `yaml:"kernel,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use SeccompProfileConfig documents instead.
 	MachineSeccompProfiles []*MachineSeccompProfile `yaml:"seccompProfiles,omitempty" talos:"omitonlyifnil"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use the CRIBaseRuntimeSpecConfig configuration document instead.
 	MachineBaseRuntimeSpecOverrides meta.Unstructured `yaml:"baseRuntimeSpecOverrides,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	MachineNodeLabels map[string]string `yaml:"nodeLabels,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	MachineNodeAnnotations map[string]string `yaml:"nodeAnnotations,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
@@ -264,22 +285,27 @@ var (
 
 // ClusterConfig represents the cluster-wide config values.
 type ClusterConfig struct {
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'DiscoveryIdentityConfig' document instead.
 	ClusterID string `yaml:"id,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'DiscoveryIdentityConfig' document instead.
 	ClusterSecret string `yaml:"secret,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeClusterConfig` instead.
 	ControlPlane *ControlPlaneConfig `yaml:"controlPlane,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeClusterConfig` instead.
 	ClusterName string `yaml:"clusterName,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeNetworkConfig` and `KubeFlannelCNIConfig` instead.
@@ -290,54 +316,67 @@ type ClusterConfig struct {
 	//     - name: Bootstrap token example (do not use in production!).
 	//       value: '"wlzjyw.bei2zfylhs2by0wd"'
 	BootstrapToken string `yaml:"token,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeEtcdEncryptionConfig` instead.
 	ClusterAESCBCEncryptionSecret string `yaml:"aescbcEncryptionSecret,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeEtcdEncryptionConfig` instead.
 	ClusterSecretboxEncryptionSecret string `yaml:"secretboxEncryptionSecret,omitempty"`
+	// docgen:deprecated v1.14
 	//  docgen:nodoc
 	//
 	// Deprecated: Use `KubeAPIServerCAConfig` instead.
 	ClusterCA *x509.PEMEncodedCertificateAndKey `yaml:"ca,omitempty"`
+	// docgen:deprecated v1.14
 	//  docgen:nodoc
 	//
 	// Deprecated: Use `KubeAPIServerCAConfig` instead.
 	ClusterAcceptedCAs []*x509.PEMEncodedCertificate `yaml:"acceptedCAs,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAPIServerAggregatorCAConfig` instead.
 	ClusterAggregatorCA *x509.PEMEncodedCertificateAndKey `yaml:"aggregatorCA,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeServiceAccountConfig` instead.
 	ClusterServiceAccount *x509.PEMEncodedKey `yaml:"serviceAccount,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAPIServerConfig` instead.
 	APIServerConfig *APIServerConfig `yaml:"apiServer,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeControllerManagerConfig` instead.
 	ControllerManagerConfig *ControllerManagerConfig `yaml:"controllerManager,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeProxyConfig` instead.
 	ProxyConfig *ProxyConfig `yaml:"proxy,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeSchedulerConfig` instead.
 	SchedulerConfig *SchedulerConfig `yaml:"scheduler,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use 'DiscoveryServiceConfig' instead
 	ClusterDiscoveryConfig *ClusterDiscoveryConfig `yaml:"discovery,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use `EtcdCAConfig` and `EtcdMemberConfig` instead.
 	EtcdConfig *EtcdConfig `yaml:"etcd,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeCoreDNSConfig` instead.
@@ -347,14 +386,17 @@ type ClusterConfig struct {
 	//   examples:
 	//     - value: clusterExternalCloudProviderConfigExample()
 	ExternalCloudProviderConfig *ExternalCloudProviderConfig `yaml:"externalCloudProvider,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeExternalManifestConfig` instead.
 	ExtraManifests []string `yaml:"extraManifests,omitempty" talos:"omitonlyifnil"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeExternalManifestConfig` instead.
 	ExtraManifestHeaders map[string]string `yaml:"extraManifestHeaders,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeInlineManifestConfig` instead.
@@ -365,10 +407,12 @@ type ClusterConfig struct {
 	//   examples:
 	//     - value: clusterAdminKubeconfigExample()
 	AdminKubeconfigConfig *AdminKubeconfigConfig `yaml:"adminKubeconfig,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	AllowSchedulingOnMasters *bool `yaml:"allowSchedulingOnMasters,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
@@ -423,10 +467,12 @@ type ExtraMount struct {
 //
 // docgen:nodoc
 type MachineControlPlaneConfig struct {
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeControllerManagerConfig` instead.
 	MachineControllerManager *MachineControllerManagerConfig `yaml:"controllerManager,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeSchedulerConfig` instead.
@@ -461,22 +507,27 @@ type MachineSchedulerConfig struct {
 //
 // docgen:nodoc
 type KubeletConfig struct {
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeletConfig` instead.
 	KubeletImage string `yaml:"image,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeletConfig` instead.
 	KubeletClusterDNS []string `yaml:"clusterDNS,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeletConfig` instead.
 	KubeletExtraArgs meta.Args `yaml:"extraArgs,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: removed in multi-doc config.
 	KubeletExtraMounts []ExtraMount `yaml:"extraMounts,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeletConfig` instead.
@@ -488,22 +539,27 @@ type KubeletConfig struct {
 	//  schema:
 	//    type: object
 	KubeletCredentialProviderConfig meta.Unstructured `yaml:"credentialProviderConfig,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeletConfig` instead.
 	KubeletDefaultRuntimeSeccompProfileEnabled *bool `yaml:"defaultRuntimeSeccompProfileEnabled,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	KubeletRegisterWithFQDN *bool `yaml:"registerWithFQDN,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	KubeletNodeIP *KubeletNodeIPConfig `yaml:"nodeIP,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use `KubeNodeConfig` instead.
 	KubeletSkipNodeRegistration *bool `yaml:"skipNodeRegistration,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: locked to true in multi-doc config.
@@ -529,30 +585,37 @@ type KubeletNodeIPConfig struct {
 //
 //docgen:nodoc
 type NetworkConfig struct {
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: use `HostnameConfig` instead.
 	NetworkHostname string `yaml:"hostname,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: use multi-doc network config.
 	NetworkInterfaces NetworkDeviceList `yaml:"interfaces,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `ResolverConfig` instead.
 	NameServers []string `yaml:"nameservers,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `ResolverConfig` instead.
 	Searches []string `yaml:"searchDomains,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `StaticHostConfig` instead.
 	ExtraHostEntries []*ExtraHost `yaml:"extraHostEntries,omitempty"`
+	// docgen:deprecated v1.13
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeSpanConfig` document instead.
 	NetworkKubeSpan *NetworkKubeSpan `yaml:"kubespan,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use `ResolverConfig` instead.
@@ -627,6 +690,7 @@ type InstallConfig struct {
 	//   examples:
 	//     - value: machineInstallDiskSelectorExample()
 	InstallDiskSelector *InstallDiskSelector `yaml:"diskSelector,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: Use Image Factory/imager instead to build a proper installer.
@@ -638,10 +702,12 @@ type InstallConfig struct {
 	//   examples:
 	//     - value: '"factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:latest"'
 	InstallImage string `yaml:"image,omitempty"`
+	// docgen:deprecated v1.10
 	// docgen:nodoc
 	//
 	// Deprecated: Use custom `InstallImage` instead.
 	InstallExtensions []InstallExtensionConfig `yaml:"extensions,omitempty"`
+	// docgen:deprecated v1.6
 	// docgen:nodoc
 	//
 	// Deprecated: It never worked.
@@ -910,6 +976,7 @@ type ControlPlaneConfig struct {
 	//     format: uri
 	//     pattern: "^https://"
 	Endpoint *Endpoint `yaml:"endpoint"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAPIServerConfig` instead.
@@ -952,10 +1019,12 @@ type APIServerConfig struct {
 	ExtraCertSANs []string `yaml:"certSANs,omitempty"`
 	// docgen:nodoc
 	DisablePodSecurityPolicyConfig *bool `yaml:"disablePodSecurityPolicy,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAdmissionControlConfig` instead.
 	AdmissionControlConfig AdmissionPluginConfigList `yaml:"admissionControl,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAuditPolicyConfig` instead.
@@ -965,6 +1034,7 @@ type APIServerConfig struct {
 	//   schema:
 	//     type: object
 	ResourcesConfig *ResourcesConfig `yaml:"resources,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use `KubeAuthorizerConfig` instead.
@@ -1218,6 +1288,7 @@ type EtcdConfig struct {
 	//           items:
 	//             type: string
 	EtcdExtraArgs meta.Args `yaml:"extraArgs,omitempty"`
+	// docgen:deprecated v1.2
 	// docgen:nodoc
 	//
 	// Deprecated: use EtcdAdvertistedSubnets
@@ -2130,10 +2201,12 @@ var _ config.Features = (*FeaturesConfig)(nil)
 type FeaturesConfig struct {
 	// docgen:nodoc
 	RBAC *bool `yaml:"rbac,omitempty"`
+	// docgen:deprecated v1.12
 	// docgen:nodoc
 	//
 	// Deprecated: use HostConfig instead.
 	StableHostname *bool `yaml:"stableHostname,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: use KubeTalosAPIAccessConfig instead.
@@ -2149,14 +2222,17 @@ type FeaturesConfig struct {
 	//     Enable XFS project quota support for EPHEMERAL partition and user disks.
 	//     Also enables kubelet tracking of ephemeral disk usage in the kubelet via quota.
 	DiskQuotaSupport *bool `yaml:"diskQuotaSupport,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use KubePrismConfig document instead.
 	KubePrismSupport *KubePrism `yaml:"kubePrism,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use ResolverConfig document instead.
 	HostDNSSupport *HostDNSConfig `yaml:"hostDNS,omitempty"`
+	// docgen:deprecated v1.14
 	// docgen:nodoc
 	//
 	// Deprecated: Use ImageCacheConfig document instead.
@@ -2399,6 +2475,7 @@ type NetworkDeviceSelector struct {
 //
 // Deprecated: Use 'DiscoveryServiceConfig' document instead.
 type ClusterDiscoveryConfig struct {
+	// docgen:deprecated v1.14
 	// description: |
 	//   Enable the cluster membership discovery feature.
 	//   Cluster discovery is based on individual registries which are configured under the registries field.
@@ -2407,6 +2484,7 @@ type ClusterDiscoveryConfig struct {
 	//
 	// Deprecated: Use 'DiscoveryServiceConfig' document instead.
 	DiscoveryEnabled *bool `yaml:"enabled,omitempty"`
+	// docgen:deprecated v1.14
 	// description: |
 	//   Configure registries used for cluster member discovery.
 	//
@@ -2422,6 +2500,7 @@ type ClusterDiscoveryConfig struct {
 //
 // Deprecated: Use 'DiscoveryServiceConfig' document instead.
 type DiscoveryRegistriesConfig struct {
+	// docgen:deprecated v1.14
 	// description: |
 	//   Kubernetes registry uses Kubernetes API server to discover cluster members and stores additional information
 	//   as annotations on the Node resources.
@@ -2433,6 +2512,7 @@ type DiscoveryRegistriesConfig struct {
 	//
 	// Deprecated: Use 'DiscoveryServiceConfig' document instead.
 	RegistryKubernetes RegistryKubernetesConfig `yaml:"kubernetes"`
+	// docgen:deprecated v1.14
 	// description: |
 	//   Service registry is using an external service to push and pull information about cluster members.
 	//
@@ -2459,6 +2539,7 @@ type RegistryKubernetesConfig struct {
 //
 // Deprecated: Use 'DiscoveryServiceConfig' document instead.
 type RegistryServiceConfig struct {
+	// docgen:deprecated v1.14
 	// description: |
 	//   Disable external service discovery registry.
 	//
@@ -2466,6 +2547,7 @@ type RegistryServiceConfig struct {
 	//
 	// Deprecated: Use 'DiscoveryServiceConfig' document instead.
 	RegistryDisabled *bool `yaml:"disabled,omitempty"`
+	// docgen:deprecated v1.14
 	// description: |
 	//   External service endpoint.
 	// examples:
@@ -2483,6 +2565,7 @@ type RegistryServiceConfig struct {
 //
 // Deprecated: Use `UdevRulesConfig` instead.
 type UdevConfig struct {
+	// docgen:deprecated v1.14
 	//   description: |
 	//     List of udev rules to apply to the udev system
 	//
@@ -2520,6 +2603,7 @@ type LoggingDestination struct {
 //
 // Deprecated: Use multi-doc `KernelModuleConfig` instead.
 type KernelConfig struct {
+	// docgen:deprecated v1.14
 	// description: |
 	//   Kernel modules to load.
 	//
@@ -2533,11 +2617,13 @@ type KernelConfig struct {
 //
 // Deprecated: Use multi-doc `KernelModuleConfig` instead.
 type KernelModuleConfig struct {
+	// docgen:deprecated v1.14
 	// description: |
 	//   Module name.
 	//
 	// Deprecated: Use multi-doc `KernelModuleConfig` instead.
 	ModuleName string `yaml:"name"`
+	// docgen:deprecated v1.14
 	// description: |
 	//   Module parameters, changes applied after reboot.
 	//

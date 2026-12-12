@@ -39,7 +39,10 @@ func (Config) Doc() *encoder.Doc {
 					"no",
 				},
 			},
-			{},
+			{
+				Deprecated:      "Not supported anymore.",
+				DeprecatedSince: "v1.6",
+			},
 			{
 				Name:        "machine",
 				Type:        "MachineConfig",
@@ -113,19 +116,58 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Extra certificate subject alternative names for the machine's certificate.\nBy default, all non-loopback interface IPs are automatically added to the certificate's SANs.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Extra certificate subject alternative names for the machine's certificate." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeControllerManagerConfig`/`KubeSchedulerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeStaticPodConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "All fields within NetworkConfig are deprecated. Use multi-document network config types instead: HostnameConfig, NetworkDeviceConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig.",
+				DeprecatedSince: "v1.13",
+			},
+			{
+				Deprecated:      "Use 'UserVolumeConfig' instead.",
+				DeprecatedSince: "v1.10",
+			},
+			{
+				Deprecated:      "Use the 'UnattendedInstall' multi-document config instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use dedicated configuration documents such as EtcFileConfig and CRICustomizationConfig instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'EnvironmentConfig' instead.",
+				DeprecatedSince: "v1.13",
+			},
+			{
+				Deprecated:      "Use 'TimeSyncConfig' instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use 'SysctlConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'SysfsConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `Registry*Config` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `VolumeConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
 			{
 				Name:        "features",
 				Type:        "FeaturesConfig",
@@ -133,7 +175,10 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Features describe individual Talos features that can be switched on or off.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Features describe individual Talos features that can be switched on or off." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
+			{
+				Deprecated:      "Use `UdevRulesConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "logging",
 				Type:        "LoggingConfig",
@@ -141,12 +186,30 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Configures the logging system.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Configures the logging system." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use 'KernelModuleConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use SeccompProfileConfig documents instead.",
+				DeprecatedSince: "v1.15",
+			},
+			{
+				Deprecated:      "Use the CRIBaseRuntimeSpecConfig configuration document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 		},
 	}
 
@@ -174,11 +237,26 @@ func (ClusterConfig) Doc() *encoder.Doc {
 			},
 		},
 		Fields: []encoder.Doc{
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use 'DiscoveryIdentityConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryIdentityConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeClusterConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeClusterConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeNetworkConfig` and `KubeFlannelCNIConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "token",
 				Type:        "string",
@@ -186,19 +264,58 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "The [bootstrap token](https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/) used to join the cluster.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "The [bootstrap token](https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/) used to join the cluster." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeEtcdEncryptionConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeEtcdEncryptionConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerAggregatorCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeServiceAccountConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeControllerManagerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeProxyConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeSchedulerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' instead",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `EtcdCAConfig` and `EtcdMemberConfig` instead.",
+				DeprecatedSince: "v1.15",
+			},
+			{
+				Deprecated:      "Use `KubeCoreDNSConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "externalCloudProvider",
 				Type:        "ExternalCloudProviderConfig",
@@ -206,9 +323,18 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "External cloud provider configuration.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "External cloud provider configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeExternalManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeExternalManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeInlineManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "adminKubeconfig",
 				Type:        "AdminKubeconfigConfig",
@@ -216,8 +342,14 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "Settings for admin kubeconfig generation.\nCertificate lifetime can be configured.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Settings for admin kubeconfig generation." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 		},
 	}
 
@@ -332,8 +464,14 @@ func (FeaturesConfig) Doc() *encoder.Doc {
 		},
 		Fields: []encoder.Doc{
 			{},
-			{},
-			{},
+			{
+				Deprecated:      "use HostConfig instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "use KubeTalosAPIAccessConfig instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{},
 			{
 				Name:        "trustdCheckExtKeyUsage",
@@ -349,9 +487,18 @@ func (FeaturesConfig) Doc() *encoder.Doc {
 				Description: "Enable XFS project quota support for EPHEMERAL partition and user disks.\nAlso enables kubelet tracking of ephemeral disk usage in the kubelet via quota.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Enable XFS project quota support for EPHEMERAL partition and user disks." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use KubePrismConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use ResolverConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use ImageCacheConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "nodeAddressSortAlgorithm",
 				Type:        "string",

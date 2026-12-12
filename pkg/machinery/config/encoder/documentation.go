@@ -44,6 +44,12 @@ type Doc struct {
 	AppearsIn []Appearance
 	// Inline indicates that this field is inlined (embedded).
 	Inline bool
+	// Deprecated says what replaces a deprecated field, from the paragraph of
+	// its comment that starts "Deprecated:".
+	Deprecated string
+	// DeprecatedSince is the Talos version from which a field is deprecated,
+	// such as v1.14: the first that supports what replaces it.
+	DeprecatedSince string
 }
 
 // AddExample adds a new example snippet to the doc.
