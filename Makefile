@@ -100,7 +100,7 @@ PKG_ZSTD ?= $(PKGS_PREFIX)/zstd:$(PKGS)
 # renovate: datasource=github-tags depName=golang/go
 GO_VERSION ?= 1.27
 # renovate: datasource=npm depName=markdownlint-cli
-MARKDOWNLINTCLI_VERSION ?= 0.49.1
+MARKDOWNLINTCLI_VERSION ?= 0.50.1
 OPERATING_SYSTEM := $(shell uname -s | tr "[:upper:]" "[:lower:]")
 ARCH := $(shell uname -m | sed 's/x86_64/amd64/' | sed 's/aarch64/arm64/')
 TALOSCTL_DEFAULT_TARGET := talosctl-$(OPERATING_SYSTEM)
@@ -124,7 +124,7 @@ LIBVIRT_VERSION ?= v12.10.0
 # SHA-256 of https://download.libvirt.org/libvirt-$(patsubst v%,%,$(LIBVIRT_VERSION)).tar.xz; update with LIBVIRT_VERSION.
 LIBVIRT_SHA256 ?= 1971a88810afa93f9b82699e6c4a948664edef5aa91b19f1ffacb98b7093c588
 # renovate: datasource=docker depName=alpine
-ALPINE_VERSION ?= 3.24.4
+ALPINE_VERSION ?= 3.25.0
 # Update the checksums with the image; mirrors of identical bytes can reuse them.
 ALPINE_AMD64_ISO_SHA256 ?= 157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f
 ALPINE_ARM64_ISO_SHA256 ?= cf88d8ba67389d20d9ed307366b52e487c15d7d3ee3233b62b95f709daa1d430
