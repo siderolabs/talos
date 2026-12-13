@@ -21,6 +21,13 @@ BGPInstanceConfigs.net.talos.dev BGPInstanceConfigSpec.ImportRoutes[].BGPInstanc
 BGPInstanceConfigs.net.talos.dev BGPInstanceConfigSpec.Neighbors[].Link
 BGPInstanceConfigs.net.talos.dev BGPInstanceConfigSpec.VRF
 CloudInitSpecs.hypervisor.talos.dev CloudInitSpecSpec.Pool
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.Error
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.Name
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.ObservedGeneration
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.Path
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.Pool
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.VirtualMachine
+CloudInitStatuses.hypervisor.talos.dev CloudInitStatusSpec.VolumeID
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.ContainerID
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Devices[].Destination
 ContainerInstanceSpecs.containers.talos.dev ContainerInstanceSpecSpec.Devices[].Kind

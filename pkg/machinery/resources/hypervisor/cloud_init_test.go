@@ -52,3 +52,24 @@ func TestCloudInitSecretRedactionAndIdentity(t *testing.T) {
 	require.Equal(t, "secret", seed.TypedSpec().UserData)
 	require.NotEmpty(t, hypervisor.CloudInitStatusID("guest", *seed.TypedSpec()))
 }
+
+func TestCloudInitStatusDigestsRedacted(t *testing.T) {
+	status := hypervisor.NewCloudInitStatus(hypervisor.NamespaceName, "guest@id")
+	*status.TypedSpec() = hypervisor.CloudInitStatusSpec{
+		VirtualMachine: "guest",
+		Pool:           "images",
+		Name:           "cloud-init-id.iso",
+		Digest:         "sha256:iso",
+		InputDigest:    "sha256:input",
+		Phase:          hypervisor.CloudInitPhaseReady,
+	}
+
+	require.True(t, status.TypedSpec().HasSecrets(*status.Metadata()))
+
+	redacted := redactable.Redact(*status.TypedSpec(), *status.Metadata())
+	require.Equal(t, constants.Redacted, redacted.Digest)
+	require.Equal(t, constants.Redacted, redacted.InputDigest)
+	require.Equal(t, "cloud-init-id.iso", redacted.Name)
+	require.Equal(t, hypervisor.CloudInitPhaseReady, redacted.Phase)
+	require.Equal(t, "sha256:input", status.TypedSpec().InputDigest)
+}

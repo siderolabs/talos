@@ -15,6 +15,7 @@ import (
 
 var (
 	_ redactable.Spec = &CloudInitSpecSpec{}
+	_ redactable.Spec = &CloudInitStatusSpec{}
 	_ redactable.Spec = &VirtualMachineSpecSpec{}
 )
 
@@ -26,6 +27,16 @@ func (spec *CloudInitSpecSpec) HasSecrets(resource.Metadata) bool {
 // RedactSecrets implements redactable.Spec interface.
 func (spec *CloudInitSpecSpec) RedactSecrets(resource.Metadata) {
 	redactCloudInitSpecSpec(spec)
+}
+
+// HasSecrets implements redactable.Spec interface.
+func (spec *CloudInitStatusSpec) HasSecrets(resource.Metadata) bool {
+	return hasSecretsCloudInitStatusSpec(spec)
+}
+
+// RedactSecrets implements redactable.Spec interface.
+func (spec *CloudInitStatusSpec) RedactSecrets(resource.Metadata) {
+	redactCloudInitStatusSpec(spec)
 }
 
 // HasSecrets implements redactable.Spec interface.
@@ -67,6 +78,30 @@ func redactCloudInitSpecSpec(spec *CloudInitSpecSpec) {
 
 	if spec.NetworkConfig != "" {
 		spec.NetworkConfig = constants.Redacted
+	}
+}
+
+// hasSecretsCloudInitStatusSpec checks if CloudInitStatusSpec carries any sensitive value.
+func hasSecretsCloudInitStatusSpec(spec *CloudInitStatusSpec) bool {
+	if spec.Digest != "" {
+		return true
+	}
+
+	if spec.InputDigest != "" {
+		return true
+	}
+
+	return false
+}
+
+// redactCloudInitStatusSpec redacts sensitive values in CloudInitStatusSpec in place.
+func redactCloudInitStatusSpec(spec *CloudInitStatusSpec) {
+	if spec.Digest != "" {
+		spec.Digest = constants.Redacted
+	}
+
+	if spec.InputDigest != "" {
+		spec.InputDigest = constants.Redacted
 	}
 }
 
