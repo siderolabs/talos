@@ -101,6 +101,7 @@ type CloudInitStatus = typed.Resource[CloudInitStatusSpec, CloudInitStatusExtens
 // CloudInitStatusSpec never contains the raw guest seed.
 //
 //gotagsrewrite:gen
+//redactgen:gen
 type CloudInitStatusSpec struct {
 	VirtualMachine string `yaml:"virtualMachine" protobuf:"1"`
 	Pool           string `yaml:"pool" protobuf:"2"`
@@ -109,9 +110,9 @@ type CloudInitStatusSpec struct {
 	// Path and VolumeID pin the backing identity and prevent stale readiness across remounts.
 	Path               string         `yaml:"path,omitempty" protobuf:"4"`
 	VolumeID           string         `yaml:"volumeID,omitempty" protobuf:"5"`
-	Digest             string         `yaml:"digest,omitempty" protobuf:"6"`
+	Digest             string         `yaml:"digest,omitempty" protobuf:"6" redact:"replace"`
 	SizeBytes          uint64         `yaml:"sizeBytes" protobuf:"7"`
-	InputDigest        string         `yaml:"inputDigest" protobuf:"8"`
+	InputDigest        string         `yaml:"inputDigest" protobuf:"8" redact:"replace"`
 	ObservedGeneration string         `yaml:"observedGeneration,omitempty" protobuf:"9"`
 	Phase              CloudInitPhase `yaml:"phase" protobuf:"10"`
 	Error              string         `yaml:"error,omitempty" protobuf:"11"`
@@ -125,7 +126,7 @@ func NewCloudInitStatus(namespace resource.Namespace, id resource.ID) *CloudInit
 	)
 }
 
-// CloudInitStatusExtension defines a status containing no raw guest secrets.
+// CloudInitStatusExtension defines the sensitive seed status, readable in the redacted form.
 type CloudInitStatusExtension struct{}
 
 // ResourceDefinition implements meta.ResourceDefinitionProvider.
@@ -133,6 +134,7 @@ func (CloudInitStatusExtension) ResourceDefinition() meta.ResourceDefinitionSpec
 	return meta.ResourceDefinitionSpec{
 		Type:             CloudInitStatusType,
 		DefaultNamespace: NamespaceName,
+		Sensitivity:      meta.Sensitive,
 		PrintColumns: []meta.PrintColumn{
 			{
 				Name:     "Phase",
@@ -153,6 +155,7 @@ func init() {
 		panic(err)
 	}
 
-	// the spec is sensitive, but it is safe to be read in the redacted form
+	// the specs are sensitive, but they are safe to be read in the redacted form
 	redactable.Register[CloudInitSpecSpec, CloudInitSpecExtension]()
+	redactable.Register[CloudInitStatusSpec, CloudInitStatusExtension]()
 }
