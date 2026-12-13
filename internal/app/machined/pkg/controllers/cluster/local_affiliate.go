@@ -97,6 +97,11 @@ func (ctrl *LocalAffiliateController) Inputs() []controller.Input {
 			Kind:      controller.InputWeak,
 		},
 		{
+			Namespace: network.NamespaceName,
+			Type:      network.AddressStatusType,
+			Kind:      controller.InputWeak,
+		},
+		{
 			Namespace: k8s.ControlPlaneNamespaceName,
 			Type:      k8s.APIServerConfigType,
 			ID:        optional.Some(k8s.FinalAPIServerConfigID),
@@ -211,6 +216,11 @@ func (ctrl *LocalAffiliateController) Run(ctx context.Context, r controller.Runt
 			return fmt.Errorf("error getting discovered public IP: %w", err)
 		}
 
+		networkAddresses, err := safe.ReaderList[*network.AddressStatus](ctx, r, resource.NewMetadata(network.NamespaceName, network.AddressStatusType, "", resource.VersionUndefined))
+		if err != nil {
+			return fmt.Errorf("error getting network addresses: %w", err)
+		}
+
 		// optional resources (kubernetes)
 		apiServerConfig, err := safe.ReaderGetByID[*k8s.APIServerConfig](ctx, r, k8s.FinalAPIServerConfigID)
 		if err != nil && !state.IsNotFoundError(err) {
@@ -260,13 +270,25 @@ func (ctrl *LocalAffiliateController) Run(ctx context.Context, r controller.Runt
 
 					spec.KubeSpan.ExcludeAdvertisedNetworks = kubespanConfig.TypedSpec().ExcludeAdvertisedNetworks
 
+					sideroLinkIPs := map[netip.Addr]struct{}{}
+
+					for res := range networkAddresses.All() {
+						addr := res.TypedSpec().Address.Addr()
+
+						// SideroLink address is a SideroLink ULA assigned to the SideroLink interface (Wireguard or tunnel)
+						if network.IsULA(addr, network.ULASideroLink) &&
+							(res.TypedSpec().LinkName == constants.SideroLinkName || res.TypedSpec().LinkName == constants.SideroLinkTunnelName) {
+							sideroLinkIPs[addr] = struct{}{}
+						}
+					}
+
 					endpointIPs := xslices.Filter(currentNodeIPs, func(ip netip.Addr) bool {
 						if ip == spec.KubeSpan.Address {
 							// skip kubespan local address
 							return false
 						}
 
-						if network.IsULA(ip, network.ULASideroLink) {
+						if _, ok := sideroLinkIPs[ip]; ok {
 							// ignore SideroLink addresses, as they are point-to-point addresses
 							return false
 						}

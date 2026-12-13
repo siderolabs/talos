@@ -21,6 +21,7 @@ import (
 	clusterctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/cluster"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
@@ -68,7 +69,7 @@ func (suite *LocalAffiliateSuite) TestGeneration() {
 	suite.Create(ksIdentity)
 
 	ksConfig := kubespan.NewConfig(config.NamespaceName, kubespan.ConfigID)
-	ksConfig.TypedSpec().EndpointFilters = []string{"0.0.0.0/0", "!192.168.0.0/16", "2001::/16"}
+	ksConfig.TypedSpec().EndpointFilters = []string{"0.0.0.0/0", "!192.168.0.0/16", "2001::/16", "fd00::/8"}
 	ksConfig.TypedSpec().AdvertiseKubernetesNetworks = true
 	ksConfig.TypedSpec().ExtraEndpoints = []netip.AddrPort{netip.MustParseAddrPort("10.5.0.1:51820"), netip.MustParseAddrPort("1.2.3.4:5678")}
 	ksConfig.TypedSpec().ExcludeAdvertisedNetworks = []netip.Prefix{netip.MustParsePrefix("2001:123:4567::/64")}
@@ -125,6 +126,7 @@ func (suite *LocalAffiliateSuite) TestGeneration() {
 				"10.5.0.1:51820",
 				"1.1.1.1:51820",
 				"[2001:123:4567::1]:51820",
+				"[fd00:4853:4:103::1]:51820",
 				"1.2.3.4:5678",
 			},
 			xslices.Map(spec.KubeSpan.Endpoints, netip.AddrPort.String),
@@ -218,8 +220,22 @@ func (suite *LocalAffiliateSuite) createResources() (*cluster.Identity, *network
 		netip.MustParsePrefix("2001:123:4567::1/64"),
 		netip.MustParsePrefix("2001:123:4567::1/128"),
 		netip.MustParsePrefix("fdae:41e4:649b:9303:60be:7e36:c270:3238/128"), // SideroLink, should be ignored
+		netip.MustParsePrefix("fd00:4853:4:103::1/64"),                       // regular ULA, should be kept
 	}
 	suite.Create(nonK8sCurrentAddresses)
+
+	for _, address := range []struct {
+		prefix   string
+		linkName string
+	}{
+		{prefix: "fdae:41e4:649b:9303:60be:7e36:c270:3238/128", linkName: constants.SideroLinkName},
+		{prefix: "fd00:4853:4:103::1/64", linkName: "eth0"},
+	} {
+		addressStatus := network.NewAddressStatus(network.NamespaceName, address.prefix)
+		addressStatus.TypedSpec().Address = netip.MustParsePrefix(address.prefix)
+		addressStatus.TypedSpec().LinkName = address.linkName
+		suite.Create(addressStatus)
+	}
 
 	nonK8sRoutedAddresses := network.NewNodeAddress(network.NamespaceName, network.FilteredNodeAddressID(network.NodeAddressRoutedID, k8s.NodeAddressFilterNoK8s))
 	nonK8sRoutedAddresses.TypedSpec().Addresses = []netip.Prefix{ // routed node addresses don't contain SideroLink addresses
