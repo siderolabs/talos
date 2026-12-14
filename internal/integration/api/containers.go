@@ -795,6 +795,22 @@ func (suite *ContainersSuite) TestRunAs() {
 		"the container process did not run as the configured user and group")
 }
 
+// TestDefaultRlimits verifies that containers get the Talos default open file limit instead of
+// containerd's 1024.
+func (suite *ContainersSuite) TestDefaultRlimits() {
+	ctx, name, _ := suite.setupContainer("rlimits")
+
+	doc := suite.shellContainer(name, "echo nofile=$(ulimit -Sn)/$(ulimit -Hn)")
+
+	suite.applyContainers(ctx, doc)
+
+	logs := suite.assertContainerLogged(ctx, name, "nofile=")
+
+	suite.Assert().Contains(logs,
+		fmt.Sprintf("nofile=%d/%d", constants.TalosContainersDefaultNofile, constants.TalosContainersDefaultNofile),
+		"the container did not get the default open file limit")
+}
+
 // TestCapabilities verifies that the capability set the container ends up with follows the profile
 // and the explicit add/drop lists.
 func (suite *ContainersSuite) TestCapabilities() {

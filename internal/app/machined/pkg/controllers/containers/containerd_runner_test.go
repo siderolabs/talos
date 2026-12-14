@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -399,4 +400,21 @@ func TestWithResolvedDevicesMissingSource(t *testing.T) {
 		{Kind: containers.DeviceKindRawVolume, Source: "/dev/does-not-exist", Destination: "/dev/data"},
 	})(t.Context(), nil, nil, spec)
 	require.ErrorContains(t, err, `failed to add device "/dev/data"`)
+}
+
+func TestWithDefaultRlimits(t *testing.T) {
+	t.Parallel()
+
+	// containerd's default spec carries RLIMIT_NOFILE 1024/1024, which must be replaced, not duplicated.
+	spec := &specs.Spec{
+		Process: &specs.Process{
+			Rlimits: []specs.POSIXRlimit{{Type: "RLIMIT_NOFILE", Soft: 1024, Hard: 1024}},
+		},
+	}
+
+	require.NoError(t, containersctrl.WithDefaultRlimits()(t.Context(), nil, nil, spec))
+
+	assert.Equal(t, []specs.POSIXRlimit{
+		{Type: "RLIMIT_NOFILE", Soft: constants.TalosContainersDefaultNofile, Hard: constants.TalosContainersDefaultNofile},
+	}, spec.Process.Rlimits)
 }

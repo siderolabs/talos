@@ -207,6 +207,7 @@ func (r *containerdRunner) ociSpecOpts(spec containersres.ContainerInstanceSpecS
 		// Always applied: it is what resolves each half of the argv against the image, so leaving it
 		// out when neither is overridden would run a container with no argv at all.
 		WithProcessArgs(spec, image),
+		WithDefaultRlimits(),
 	}
 
 	if spec.WorkingDir != "" {
@@ -398,6 +399,15 @@ func WithProcessArgs(containerInstanceSpec containersres.ContainerInstanceSpecSp
 
 		return nil
 	}
+}
+
+// WithDefaultRlimits replaces containerd's default 1024 open file limit.
+func WithDefaultRlimits() oci.SpecOpts {
+	return oci.WithRlimit(&specs.POSIXRlimit{
+		Type: "RLIMIT_NOFILE",
+		Soft: constants.TalosContainersDefaultNofile,
+		Hard: constants.TalosContainersDefaultNofile,
+	})
 }
 
 // WithRunAs applies the configured uid and gid, leaving whichever half is unset at what the image's
