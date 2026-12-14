@@ -26,7 +26,16 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
-const keyHandlerTimeout = time.Second * 20
+const (
+	// keyHandlerTimeout limits getting a key from a key handler (e.g. TPM unseal, KMS call).
+	//
+	// It doesn't cover cryptsetup operations which use the key: Argon2 key derivation might be slow,
+	// and killing cryptsetup halfway through luksOpen might leave the device open.
+	keyHandlerTimeout = 20 * time.Second
+
+	// staleCloseTimeout limits closing a device left open by an earlier attempt.
+	staleCloseTimeout = 10 * time.Second
+)
 
 // Helpers provides helper methods for encryption handling.
 type Helpers struct {
@@ -111,41 +120,49 @@ func (h *Handler) Name() string {
 }
 
 // Open encrypted partition.
+//
+// If the device is already open (e.g. an earlier attempt was interrupted after cryptsetup created the mapping),
+// the mapping is reused, but one of the keys is still verified against the device, so that the slot used is known,
+// and other key slots can be synced with it. If none of the keys match, the mapping is closed.
 func (h *Handler) Open(ctx context.Context, logger *zap.Logger, devicePath, mappedName string) (string, int, []string, error) {
 	isOpen, path, err := h.encryptionProvider.IsOpen(ctx, devicePath, mappedName)
 	if err != nil {
 		return "", -1, nil, err
 	}
 
-	var usedKey *encryption.Key
-
-	if !isOpen {
-		handler, key, _, err := h.tryHandlers(ctx, logger, func(ctx context.Context, handler keys.Handler) (*encryption.Key, token.Token, error) {
-			slotToken, err := h.readToken(ctx, devicePath, handler.Slot())
-			if err != nil {
-				return nil, nil, err
-			}
-
-			slotKey, err := handler.GetKey(ctx, slotToken)
-			if err != nil {
-				return nil, nil, err
-			}
-
-			// try to open with the key, if it fails, tryHandlers will try the next handler
-			path, err = h.encryptionProvider.Open(ctx, devicePath, mappedName, slotKey)
-			if err != nil {
-				return nil, nil, err
-			}
-
-			return slotKey, slotToken, nil
-		})
+	handler, usedKey, _, err := h.tryHandlers(ctx, logger, func(ctx context.Context, handler keys.Handler) (*encryption.Key, token.Token, error) {
+		slotKey, err := h.getKey(ctx, devicePath, handler)
 		if err != nil {
-			return "", -1, nil, err
+			return nil, nil, err
 		}
 
-		logger.Info("opened encrypted device", zap.Int("slot", handler.Slot()), zap.String("type", fmt.Sprintf("%T", handler)))
+		// if the key doesn't match, tryHandlers will try the next handler
+		if isOpen {
+			err = h.verifyKey(ctx, devicePath, slotKey)
+		} else {
+			path, err = h.encryptionProvider.Open(ctx, devicePath, mappedName, slotKey)
+		}
 
-		usedKey = key
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return slotKey, nil, nil
+	})
+	if err != nil {
+		if isOpen {
+			h.closeStale(ctx, logger, path)
+
+			return "", -1, nil, fmt.Errorf("encrypted device is already open, but no key could be verified: %w", err)
+		}
+
+		return "", -1, nil, err
+	}
+
+	if isOpen {
+		logger.Info("verified key of the already open encrypted device", zap.Int("slot", handler.Slot()), zap.String("type", fmt.Sprintf("%T", handler)))
+	} else {
+		logger.Info("opened encrypted device", zap.Int("slot", handler.Slot()), zap.String("type", fmt.Sprintf("%T", handler)))
 	}
 
 	failedSyncs, err := h.syncKeys(ctx, logger, devicePath, usedKey)
@@ -154,6 +171,37 @@ func (h *Handler) Open(ctx context.Context, logger *zap.Logger, devicePath, mapp
 	}
 
 	return path, usedKey.Slot, failedSyncs, nil
+}
+
+// verifyKey checks that the key opens the device.
+func (h *Handler) verifyKey(ctx context.Context, devicePath string, key *encryption.Key) error {
+	valid, err := h.encryptionProvider.CheckKey(ctx, devicePath, key)
+	if err != nil {
+		return err
+	}
+
+	if !valid {
+		return encryption.ErrEncryptionKeyRejected
+	}
+
+	return nil
+}
+
+// closeStale closes the device left open by an earlier attempt, so that the next attempt starts from scratch.
+//
+// It is best-effort: luksClose refuses to close a device which is in use.
+func (h *Handler) closeStale(ctx context.Context, logger *zap.Logger, path string) {
+	// the caller's context might have expired already
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), staleCloseTimeout)
+	defer cancel()
+
+	if err := h.Close(ctx, path); err != nil {
+		logger.Warn("failed to close the already open encrypted device", zap.String("path", path), zap.Error(err))
+
+		return
+	}
+
+	logger.Info("closed the already open encrypted device", zap.String("path", path))
 }
 
 // Close encrypted partition.
@@ -171,9 +219,7 @@ func (h *Handler) Close(ctx context.Context, encryptedPath string) error {
 
 // FormatAndEncrypt formats and encrypts the volume.
 func (h *Handler) FormatAndEncrypt(ctx context.Context, logger *zap.Logger, path string) error {
-	_, key, token, err := h.tryHandlers(ctx, logger, func(ctx context.Context, h keys.Handler) (*encryption.Key, token.Token, error) {
-		return h.NewKey(ctx)
-	})
+	_, key, token, err := h.tryHandlers(ctx, logger, newKey)
 	if err != nil {
 		return err
 	}
@@ -203,6 +249,10 @@ func (h *Handler) FormatAndEncrypt(ctx context.Context, logger *zap.Logger, path
 
 //nolint:gocyclo
 func (h *Handler) syncKeys(ctx context.Context, logger *zap.Logger, path string, k *encryption.Key) ([]string, error) {
+	if k == nil {
+		return nil, errors.New("no key to sync the key slots with")
+	}
+
 	keyslots, err := h.encryptionProvider.ReadKeyslots(path)
 	if err != nil {
 		return nil, err
@@ -216,7 +266,7 @@ func (h *Handler) syncKeys(ctx context.Context, logger *zap.Logger, path string,
 		slot := strconv.Itoa(handler.Slot())
 		visited[slot] = true
 		// no need to update the key which we already detected as unchanged
-		if k != nil && k.Slot == handler.Slot() {
+		if k.Slot == handler.Slot() {
 			continue
 		}
 
@@ -287,12 +337,7 @@ func (h *Handler) updateKey(ctx context.Context, path string, existingKey *encry
 }
 
 func (h *Handler) checkKey(ctx context.Context, path string, handler keys.Handler) (bool, error) {
-	token, err := h.readToken(ctx, path, handler.Slot())
-	if err != nil {
-		return false, err
-	}
-
-	key, err := handler.GetKey(ctx, token)
+	key, err := h.getKey(ctx, path, handler)
 	if err != nil {
 		if errors.Is(err, keys.ErrTokenInvalid) {
 			return false, nil
@@ -305,7 +350,7 @@ func (h *Handler) checkKey(ctx context.Context, path string, handler keys.Handle
 }
 
 func (h *Handler) addKey(ctx context.Context, path string, existingKey *encryption.Key, handler keys.Handler) error {
-	key, token, err := handler.NewKey(ctx)
+	key, token, err := newKey(ctx, handler)
 	if err != nil {
 		return err
 	}
@@ -337,17 +382,10 @@ func (h *Handler) tryHandlers(
 		return nil, nil, nil, errors.New("no encryption keys found")
 	}
 
-	callback := func(ctx context.Context, h keys.Handler) (*encryption.Key, token.Token, error) {
-		ctx, cancel := context.WithTimeout(ctx, keyHandlerTimeout)
-		defer cancel()
-
-		return cb(ctx, h)
-	}
-
 	var errs error
 
 	for _, h := range h.keyHandlers {
-		key, token, err := callback(ctx, h)
+		key, token, err := cb(ctx, h)
 		if err != nil {
 			errs = multierror.Append(errs, err)
 
@@ -360,6 +398,31 @@ func (h *Handler) tryHandlers(
 	}
 
 	return nil, nil, nil, fmt.Errorf("no handlers available to get encryption keys from: %w", errs)
+}
+
+// getKey gets the key of the handler's slot, using the token stored in the slot.
+//
+// Getting the key is limited by keyHandlerTimeout.
+func (h *Handler) getKey(ctx context.Context, path string, handler keys.Handler) (*encryption.Key, error) {
+	ctx, cancel := context.WithTimeout(ctx, keyHandlerTimeout)
+	defer cancel()
+
+	slotToken, err := h.readToken(ctx, path, handler.Slot())
+	if err != nil {
+		return nil, err
+	}
+
+	return handler.GetKey(ctx, slotToken)
+}
+
+// newKey creates a new key with the handler.
+//
+// Creating the key is limited by keyHandlerTimeout.
+func newKey(ctx context.Context, handler keys.Handler) (*encryption.Key, token.Token, error) {
+	ctx, cancel := context.WithTimeout(ctx, keyHandlerTimeout)
+	defer cancel()
+
+	return handler.NewKey(ctx)
 }
 
 func (h *Handler) readToken(ctx context.Context, path string, id int) (token.Token, error) {
