@@ -18,4 +18,6 @@
 !go.work
 !README.md
 !CONTRIBUTING.md
+!RELEASE.md
+!THREAT_MODEL.md
 !_out/uki-certs
