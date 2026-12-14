@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -287,8 +286,10 @@ func retryImages(images []string, fn func(src string) error) error {
 
 		if err := r.Retry(func() error {
 			if err := fn(src); err != nil {
+				transportErr, isTransportErr := errors.AsType[*transport.Error](err)
+
 				switch {
-				case errors.Is(err, new(name.ErrBadName)):
+				case errors.Is(err, new(name.ErrBadName)), isTransportErr && !transportErr.Temporary():
 					return err
 
 				default:
@@ -477,8 +478,7 @@ func processCosignSignature(
 
 		sigManifest, err := crane.Manifest(sigRef.String(), craneOpts...)
 		if err != nil {
-			var transportErr *transport.Error
-			if errors.As(err, &transportErr) && transportErr.StatusCode == http.StatusNotFound {
+			if transportErr, ok := errors.AsType[*transport.Error](err); ok && !transportErr.Temporary() {
 				continue
 			}
 
@@ -487,8 +487,7 @@ func processCosignSignature(
 
 		sigRmt, err := remote.Get(sigRef, remoteOpts...)
 		if err != nil {
-			var transportErr *transport.Error
-			if errors.As(err, &transportErr) && transportErr.StatusCode == http.StatusNotFound {
+			if transportErr, ok := errors.AsType[*transport.Error](err); ok && !transportErr.Temporary() {
 				continue
 			}
 

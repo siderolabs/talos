@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -203,4 +204,52 @@ func TestGenerateReproducible(t *testing.T) {
 	}
 
 	require.Equal(t, indexes[0], indexes[1], "image cache index is not reproducible")
+}
+
+func TestGenerateRetriesRegistryErrors(t *testing.T) {
+	// go-containerregistry retries 5xx itself before returning the error to the image cache.
+	const transportAttempts = 3
+
+	for _, test := range []struct {
+		status   int
+		requests int32
+	}{
+		{http.StatusUnauthorized, 1},
+		{http.StatusForbidden, 1},
+		{http.StatusNotFound, 1},
+		// the image cache retries once the transport gives up, and stops on the following 404
+		{http.StatusInternalServerError, transportAttempts + 1},
+	} {
+		t.Run(http.StatusText(test.status), func(t *testing.T) {
+			var manifestRequests atomic.Int32
+
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				if strings.Contains(request.URL.Path, "/manifests/") {
+					if manifestRequests.Add(1) <= transportAttempts {
+						writer.WriteHeader(test.status)
+					} else {
+						writer.WriteHeader(http.StatusNotFound)
+					}
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			ref := strings.TrimPrefix(server.URL, "http://") + "/test/image:missing"
+
+			errCh := make(chan error, 1)
+
+			go func() {
+				errCh <- cache.Generate([]string{ref}, []string{"linux/amd64"}, true /* insecure */, "", filepath.Join(t.TempDir(), "cache"), true /* flat */, false /* cosign */)
+			}()
+
+			select {
+			case err := <-errCh:
+				require.Error(t, err)
+			case <-time.After(30 * time.Second):
+				t.Fatalf("image cache generation is still retrying after HTTP %d", test.status)
+			}
+
+			require.Equal(t, test.requests, manifestRequests.Load())
+		})
+	}
 }
