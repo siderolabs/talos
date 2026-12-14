@@ -132,7 +132,14 @@ func (c *domainClient) Info(domain libvirtdomain.Domain) (libvirtdomain.Info, er
 		return libvirtdomain.Info{}, fmt.Errorf("domain %q disappeared", domain.Name)
 	}
 
-	return libvirtdomain.Info{State: 1, MaxMemoryKiB: 1048576, MemoryKiB: 524288, VCPUs: 2}, nil
+	info := libvirtdomain.Info{State: 1, MaxMemoryKiB: 1048576, MemoryKiB: 524288, VCPUs: 2}
+
+	// Like libvirt, report the definition the domain was last started from.
+	if text, ok := c.texts[domain.Name]; ok {
+		info.Definition, _ = libvirtdomain.DefinitionDigest(domain, text) //nolint:errcheck // unparsable text reads as unowned
+	}
+
+	return info, nil
 }
 
 func (c *domainClient) GuestInterfaces(domain libvirtdomain.Domain) ([]libvirtdomain.GuestInterface, error) {

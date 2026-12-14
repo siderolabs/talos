@@ -202,6 +202,8 @@ message VirtualMachineDomainStatusSpec {
   uint64 memory_ki_b = 6;
   uint32 vcp_us = 7;
   repeated VirtualMachineGuestInterfaceSpec interfaces = 8;
+  // Definition is the digest of the definition Talos started the domain from, empty when unowned.
+  string definition = 9;
 }
 
 // VirtualMachineFirmwareSpec describes firmware selection without host firmware paths.
@@ -338,6 +340,9 @@ message VirtualMachineStatusSpec {
   string observed_generation = 6;
   // StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
   google.protobuf.Timestamp state_since = 7;
+  // RestartPending reports that the running domain was started from an older definition, which
+  // differs only in its hardware profile: the change applies at the next cold boot.
+  bool restart_pending = 8;
 }
 
 // VirtualMachineVCPUPinSpec pins one guest vCPU to a host CPU list.

@@ -331,6 +331,7 @@ func (ctrl *VirtualMachineDomainStatusController) observeDomain(ctx context.Cont
 	status.MaxMemoryKiB = info.MaxMemoryKiB
 	status.MemoryKiB = info.MemoryKiB
 	status.VCPUs = info.VCPUs
+	status.Definition = info.Definition
 
 	switch libvirt.DomainState(info.State) {
 	case libvirt.DomainRunning, libvirt.DomainBlocked:

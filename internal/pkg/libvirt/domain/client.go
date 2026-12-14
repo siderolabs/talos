@@ -133,6 +133,7 @@ type Info struct {
 	MaxMemoryKiB uint64
 	MemoryKiB    uint64
 	VCPUs        uint32
+	Definition   string
 }
 
 // GuestInterface is one network interface as reported by the qemu-guest-agent.
@@ -256,12 +257,18 @@ func (c *client) Info(domain Domain) (Info, error) {
 		return Info{}, err
 	}
 
-	return Info{
+	info := Info{
 		State:        uint32(state),
 		MaxMemoryKiB: maxMemory,
 		MemoryKiB:    memory,
 		VCPUs:        uint32(vcpus),
-	}, nil
+	}
+
+	if digests, metaErr := c.definitionMetadata(found); metaErr == nil {
+		info.Definition = digests.Full
+	}
+
+	return info, nil
 }
 
 // GuestInterfaces reports interfaces as seen by the qemu-guest-agent running inside the guest.
@@ -487,6 +494,14 @@ func domainDefinition(d Domain, renderedXML string) (string, definitionDigests, 
 	}
 
 	return definition, digests, nil
+}
+
+// DefinitionDigest is the digest Start records for d rendered from renderedXML: it matches
+// Info.Definition once the running domain was started from exactly this definition.
+func DefinitionDigest(d Domain, renderedXML string) (string, error) {
+	_, digests, err := domainDefinition(d, renderedXML)
+
+	return digests.Full, err
 }
 
 func setSerialCapture(desc *libvirtxml.Domain, id uuid.UUID) {

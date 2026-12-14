@@ -46,6 +46,9 @@ type VirtualMachineStatusSpec struct {
 	ObservedGeneration string `yaml:"observedGeneration,omitempty" protobuf:"6"`
 	// StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
 	StateSince time.Time `yaml:"stateSince,omitempty" protobuf:"7"`
+	// RestartPending reports that the running domain was started from an older definition, which
+	// differs only in its hardware profile: the change applies at the next cold boot.
+	RestartPending bool `yaml:"restartPending,omitempty" protobuf:"8"`
 }
 
 // NewVirtualMachineStatus initializes a VirtualMachineStatus resource.
@@ -72,6 +75,10 @@ func (VirtualMachineStatusExtension) ResourceDefinition() meta.ResourceDefinitio
 			{
 				Name:     "Stage",
 				JSONPath: "{.stage}",
+			},
+			{
+				Name:     "Restart Pending",
+				JSONPath: "{.restartPending}",
 			},
 			{
 				Name:     "Addresses",

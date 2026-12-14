@@ -249,6 +249,7 @@ func (ctrl *VirtualMachineStatusController) reconcile(ctx context.Context, runti
 
 		status := composeVirtualMachineStatus(&effective, stopMode, name, released, machineUUID, machineErr, renderErr, byName[name])
 		setVirtualMachineStatusGeneration(&status, &effective, generation, definition, rendered)
+		status.RestartPending = restartPending(&status, definition, byName[name], libvirtdomain.Domain{Name: name, UUID: libvirtdomain.UUID(machineUUID, name)})
 
 		now := time.Now()
 
@@ -285,6 +286,23 @@ func setVirtualMachineStatusGeneration(status *hypervisor.VirtualMachineStatusSp
 	if definition != nil && definition.TypedSpec().ObservedGeneration == generation {
 		status.ObservedGeneration = hypervisor.VirtualMachineStatusGeneration(generation, definition)
 	}
+}
+
+// restartPending reports a running, ready VM whose domain was started from a definition other than
+// the live one. VirtualMachineController replaces a domain on any other difference, so on a ready VM
+// this is a deferred hardware profile edit: it waits for a cold boot, which a graceful reboot is not.
+// The stage stays ready, as a forced reboot (the way to apply it) requires.
+func restartPending(status *hypervisor.VirtualMachineStatusSpec, definition *hypervisor.VirtualMachineDomainSpec,
+	observed *hypervisor.VirtualMachineDomainStatus, domain libvirtdomain.Domain,
+) bool {
+	if status.Stage != hypervisorhelpers.VirtualMachineStageReady || status.PowerState != hypervisorhelpers.VirtualMachinePowerStateRunning ||
+		definition == nil || observed == nil || observed.TypedSpec().Definition == "" {
+		return false
+	}
+
+	desired, err := libvirtdomain.DefinitionDigest(domain, definition.TypedSpec().DomainXML)
+
+	return err == nil && desired != observed.TypedSpec().Definition
 }
 
 // stateSince carries the previous transition time forward while the power state and stage hold,

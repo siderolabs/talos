@@ -1177,15 +1177,17 @@ func (x *VirtualMachineDomainSpecSpec) GetStopRequest() string {
 
 // VirtualMachineDomainStatusSpec describes a domain as observed in libvirt.
 type VirtualMachineDomainStatusSpec struct {
-	state         protoimpl.MessageState                          `protogen:"open.v1"`
-	Uuid          string                                          `protobuf:"bytes,1,opt,name=uuid,proto3" json:"uuid,omitempty"`
-	PowerState    enums.HypervisorhelpersVirtualMachinePowerState `protobuf:"varint,2,opt,name=power_state,json=powerState,proto3,enum=talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerState" json:"power_state,omitempty"`
-	Error         string                                          `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
-	State         uint32                                          `protobuf:"varint,4,opt,name=state,proto3" json:"state,omitempty"`
-	MaxMemoryKiB  uint64                                          `protobuf:"varint,5,opt,name=max_memory_ki_b,json=maxMemoryKiB,proto3" json:"max_memory_ki_b,omitempty"`
-	MemoryKiB     uint64                                          `protobuf:"varint,6,opt,name=memory_ki_b,json=memoryKiB,proto3" json:"memory_ki_b,omitempty"`
-	VcpUs         uint32                                          `protobuf:"varint,7,opt,name=vcp_us,json=vcpUs,proto3" json:"vcp_us,omitempty"`
-	Interfaces    []*VirtualMachineGuestInterfaceSpec             `protobuf:"bytes,8,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	state        protoimpl.MessageState                          `protogen:"open.v1"`
+	Uuid         string                                          `protobuf:"bytes,1,opt,name=uuid,proto3" json:"uuid,omitempty"`
+	PowerState   enums.HypervisorhelpersVirtualMachinePowerState `protobuf:"varint,2,opt,name=power_state,json=powerState,proto3,enum=talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerState" json:"power_state,omitempty"`
+	Error        string                                          `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	State        uint32                                          `protobuf:"varint,4,opt,name=state,proto3" json:"state,omitempty"`
+	MaxMemoryKiB uint64                                          `protobuf:"varint,5,opt,name=max_memory_ki_b,json=maxMemoryKiB,proto3" json:"max_memory_ki_b,omitempty"`
+	MemoryKiB    uint64                                          `protobuf:"varint,6,opt,name=memory_ki_b,json=memoryKiB,proto3" json:"memory_ki_b,omitempty"`
+	VcpUs        uint32                                          `protobuf:"varint,7,opt,name=vcp_us,json=vcpUs,proto3" json:"vcp_us,omitempty"`
+	Interfaces   []*VirtualMachineGuestInterfaceSpec             `protobuf:"bytes,8,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	// Definition is the digest of the definition Talos started the domain from, empty when unowned.
+	Definition    string `protobuf:"bytes,9,opt,name=definition,proto3" json:"definition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1274,6 +1276,13 @@ func (x *VirtualMachineDomainStatusSpec) GetInterfaces() []*VirtualMachineGuestI
 		return x.Interfaces
 	}
 	return nil
+}
+
+func (x *VirtualMachineDomainStatusSpec) GetDefinition() string {
+	if x != nil {
+		return x.Definition
+	}
+	return ""
 }
 
 // VirtualMachineFirmwareSpec describes firmware selection without host firmware paths.
@@ -2180,9 +2189,12 @@ type VirtualMachineStatusSpec struct {
 	// ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from.
 	ObservedGeneration string `protobuf:"bytes,6,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
 	// StateSince is when PowerState or Stage last changed: how long the VM has been in its current state.
-	StateSince    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=state_since,json=stateSince,proto3" json:"state_since,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StateSince *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=state_since,json=stateSince,proto3" json:"state_since,omitempty"`
+	// RestartPending reports that the running domain was started from an older definition, which
+	// differs only in its hardware profile: the change applies at the next cold boot.
+	RestartPending bool `protobuf:"varint,8,opt,name=restart_pending,json=restartPending,proto3" json:"restart_pending,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *VirtualMachineStatusSpec) Reset() {
@@ -2262,6 +2274,13 @@ func (x *VirtualMachineStatusSpec) GetStateSince() *timestamppb.Timestamp {
 		return x.StateSince
 	}
 	return nil
+}
+
+func (x *VirtualMachineStatusSpec) GetRestartPending() bool {
+	if x != nil {
+		return x.RestartPending
+	}
+	return false
 }
 
 // VirtualMachineVCPUPinSpec pins one guest vCPU to a host CPU list.
@@ -2470,7 +2489,7 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"cloud_init\x18\x04 \x01(\tR\tcloudInit\x12/\n" +
 	"\x13observed_generation\x18\x05 \x01(\tR\x12observedGeneration\x12\x1b\n" +
 	"\tstop_mode\x18\x06 \x01(\tR\bstopMode\x12!\n" +
-	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\x95\x03\n" +
+	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\xb5\x03\n" +
 	"\x1eVirtualMachineDomainStatusSpec\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12l\n" +
 	"\vpower_state\x18\x02 \x01(\x0e2K.talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerStateR\n" +
@@ -2482,7 +2501,10 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"\x06vcp_us\x18\a \x01(\rR\x05vcpUs\x12g\n" +
 	"\n" +
 	"interfaces\x18\b \x03(\v2G.talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpecR\n" +
-	"interfaces\"Q\n" +
+	"interfaces\x12\x1e\n" +
+	"\n" +
+	"definition\x18\t \x01(\tR\n" +
+	"definition\"Q\n" +
 	"\x1aVirtualMachineFirmwareSpec\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1f\n" +
 	"\vsecure_boot\x18\x02 \x01(\bR\n" +
@@ -2551,7 +2573,7 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"\x05guest\x18\t \x01(\v2>.talos.resource.definitions.hypervisor.VirtualMachineGuestSpecR\x05guest\x12T\n" +
 	"\x05video\x18\n" +
 	" \x01(\v2>.talos.resource.definitions.hypervisor.VirtualMachineVideoSpecR\x05video\x12\x18\n" +
-	"\aprofile\x18\v \x01(\tR\aprofile\"\xf1\x03\n" +
+	"\aprofile\x18\v \x01(\tR\aprofile\"\x9a\x04\n" +
 	"\x18VirtualMachineStatusSpec\x12l\n" +
 	"\vpower_state\x18\x01 \x01(\x0e2K.talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerStateR\n" +
 	"powerState\x12\\\n" +
@@ -2563,7 +2585,8 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"interfaces\x12/\n" +
 	"\x13observed_generation\x18\x06 \x01(\tR\x12observedGeneration\x12;\n" +
 	"\vstate_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"stateSince\"D\n" +
+	"stateSince\x12'\n" +
+	"\x0frestart_pending\x18\b \x01(\bR\x0erestartPending\"D\n" +
 	"\x19VirtualMachineVCPUPinSpec\x12\x12\n" +
 	"\x04vcpu\x18\x01 \x01(\rR\x04vcpu\x12\x13\n" +
 	"\x05cp_us\x18\x02 \x01(\tR\x04cpUs\"K\n" +
