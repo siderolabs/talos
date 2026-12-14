@@ -903,6 +903,11 @@ const (
 	// calculation the kubelet applies to kubepods with KubeletSystemReservedPid.
 	CgroupTalosContainersReservedPids = 100
 
+	// TalosContainersDefaultNofile is the default RLIMIT_NOFILE (soft and hard) for containers declared via ContainerConfig.
+	//
+	// It replaces containerd's 1024 default, matching the limit inherited by Kubernetes pods and extension services.
+	TalosContainersDefaultNofile = 1048576
+
 	// CgroupVirtualMachinesRoot is the root name for virtual machine cgroups.
 	CgroupVirtualMachinesRoot = "virtualmachines"
 
