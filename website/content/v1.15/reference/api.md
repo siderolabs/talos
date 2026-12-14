@@ -10056,6 +10056,7 @@ VirtualMachineDomainStatusSpec describes a domain as observed in libvirt.
 | memory_ki_b | [uint64](#uint64) |  |  |
 | vcp_us | [uint32](#uint32) |  |  |
 | interfaces | [VirtualMachineGuestInterfaceSpec](#talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec) | repeated |  |
+| definition | [string](#string) |  | Definition is the digest of the definition Talos started the domain from, empty when unowned. |
 
 
 
@@ -10317,6 +10318,7 @@ VirtualMachineStatusSpec describes observed power state and reconciliation stage
 | interfaces | [VirtualMachineGuestInterfaceSpec](#talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec) | repeated | Interfaces is the per-interface view returned by qemu-guest-agent. |
 | observed_generation | [string](#string) |  | ObservedGeneration identifies the effective intent and exact domain incarnation and version this status was composed from. |
 | state_since | [google.protobuf.Timestamp](#google.protobuf.Timestamp) |  | StateSince is when PowerState or Stage last changed: how long the VM has been in its current state. |
+| restart_pending | [bool](#bool) |  | RestartPending reports that the running domain was started from an older definition, which differs only in its hardware profile: the change applies at the next cold boot. |
 
 
 

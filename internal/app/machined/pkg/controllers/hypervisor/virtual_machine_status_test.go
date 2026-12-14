@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -570,6 +571,57 @@ func (s *VirtualMachineStatusSuite) TestRunningStatusWaitsForAMissingRenderedDef
 	s.Require().NoError(s.Runtime().RegisterController(&hypervisorctrl.VirtualMachineStatusController{}))
 
 	s.assertStatus(name, "running", hypervisorhelpers.VirtualMachineStagePending, "domain definition has not caught up")
+}
+
+func (s *VirtualMachineStatusSuite) TestRunningStatusReportsRestartPending() {
+	const name = "deferred"
+
+	s.Create(newRenderableSpec(name, "running"))
+	domain := libvirtdomain.Domain{Name: name, UUID: libvirtdomain.UUID(uuid.MustParse(machineUUID), name)}
+	s.client.domains[name] = domain
+
+	s.start()
+	s.assertStatus(name, "running", hypervisorhelpers.VirtualMachineStageReady, "")
+
+	live, err := safe.StateGetByID[*hypervisor.VirtualMachineDomainSpec](s.Ctx(), s.State(), name)
+	s.Require().NoError(err)
+
+	assertRestartPending := func(want bool) {
+		s.Require().Eventually(func() bool {
+			status, getErr := safe.StateGetByID[*hypervisor.VirtualMachineStatus](s.Ctx(), s.State(), name)
+
+			return getErr == nil && status.TypedSpec().Stage == hypervisorhelpers.VirtualMachineStageReady &&
+				status.TypedSpec().RestartPending == want
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+
+	// Started from the live definition: nothing to apply.
+	s.client.mu.Lock()
+	s.client.texts[name] = live.TypedSpec().DomainXML
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	assertRestartPending(false)
+
+	// Still running an older definition, as after a deferred profile edit: pending, yet ready, so
+	// the forced reboot which applies it is not refused.
+	s.client.mu.Lock()
+	s.client.texts[name] = strings.Replace(live.TypedSpec().DomainXML, "</domain>", "<description>older</description></domain>", 1)
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	assertRestartPending(true)
+
+	// A cold boot from the live definition clears it.
+	s.client.mu.Lock()
+	s.client.texts[name] = live.TypedSpec().DomainXML
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	assertRestartPending(false)
 }
 
 func (s *VirtualMachineStatusSuite) TestRunningStatusWaitsForCurrentRenderedDefinition() {

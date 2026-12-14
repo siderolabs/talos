@@ -34,6 +34,8 @@ type VirtualMachineDomainStatusSpec struct {
 	MemoryKiB    uint64                                     `yaml:"memoryKiB" protobuf:"6"`
 	VCPUs        uint32                                     `yaml:"vCPUs" protobuf:"7"`
 	Interfaces   []VirtualMachineGuestInterfaceSpec         `yaml:"interfaces,omitempty" protobuf:"8"`
+	// Definition is the digest of the definition Talos started the domain from, empty when unowned.
+	Definition string `yaml:"definition,omitempty" protobuf:"9"`
 }
 
 // VirtualMachineGuestInterfaceSpec is one guest interface reported by the qemu-guest-agent.

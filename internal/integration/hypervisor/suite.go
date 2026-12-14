@@ -84,6 +84,20 @@ func (suite *LibvirtSuite) assertVirtualMachineStatus(ctx context.Context, name 
 	)
 }
 
+// assertRestartPending checks a running, ready VM reports whether a deferred definition change waits
+// for its next cold boot. Stage stays ready either way: a forced reboot, which applies it, requires that.
+func (suite *LibvirtSuite) assertRestartPending(ctx context.Context, name string, pending bool) {
+	suite.T().Helper()
+
+	rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), name,
+		func(status *hypervisor.VirtualMachineStatus, asrt *assert.Assertions) {
+			asrt.Equal(hypervisorhelpers.VirtualMachinePowerStateRunning, status.TypedSpec().PowerState)
+			asrt.Equal(hypervisorhelpers.VirtualMachineStageReady, status.TypedSpec().Stage)
+			asrt.Equal(pending, status.TypedSpec().RestartPending)
+		},
+	)
+}
+
 func (suite *LibvirtSuite) assertNoDomain(node, name string) {
 	suite.T().Helper()
 

@@ -241,7 +241,7 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 		}
 	})
 
-	assertProjected := func(profile builtinProfile, power string) {
+	assertProjected := func(profile builtinProfile, power string) string {
 		suite.T().Helper()
 
 		rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), name,
@@ -251,12 +251,16 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 				asrt.EqualValues(cpuCount, spec.TypedSpec().CPU.Count)
 				asrt.EqualValues(memoryBytes, spec.TypedSpec().Memory.Size)
 			})
+
+		var renderedXML string
+
 		rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), name,
 			func(spec *hypervisor.VirtualMachineDomainSpec, asrt *assert.Assertions) {
 				asrt.Equal(power, spec.TypedSpec().PowerState)
+				renderedXML = spec.TypedSpec().DomainXML
 
 				var domain libvirtxml.Domain
-				if !asrt.NoError(domain.Unmarshal(spec.TypedSpec().DomainXML)) || !asrt.NotNil(domain.OS) ||
+				if !asrt.NoError(domain.Unmarshal(renderedXML)) || !asrt.NotNil(domain.OS) ||
 					!asrt.NotNil(domain.OS.Type) || !asrt.NotNil(domain.CPU) {
 					return
 				}
@@ -274,6 +278,8 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 					asrt.Nil(domain.CPU.Model)
 				}
 			})
+
+		return renderedXML
 	}
 
 	readLive := func() libvirtxml.Domain {
@@ -289,7 +295,7 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 		return domain
 	}
 
-	assertProjected(arch.profile("host"), "running")
+	bootXML := assertProjected(arch.profile("host"), "running")
 
 	console := suite.loginAlpineConsole(nodeCtx, name)
 	consoles := make([]*alpineConsole, 0, 4)
@@ -304,6 +310,8 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 			attached.cancel()
 		}
 	}()
+
+	suite.assertRestartPending(nodeCtx, name, false)
 
 	initial := readLive()
 	suite.Require().NotEmpty(initial.UUID)
@@ -320,10 +328,12 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 
 		doc.ProfileConfig = &next.name
 		suite.PatchMachineConfig(nodeCtx, doc)
-		assertProjected(next, "running")
-		// Desired XML moved ahead; QEMU must still be the original domain.
+
+		desiredXML := assertProjected(next, "running")
+		// On arm64, host and passthrough render the same hardware.
 		suite.Require().Equal(beforeID, suite.runVirsh(node, "domid", name))
 		suite.Require().Equal(beforeXML, suite.runVirsh(node, "dumpxml", name))
+		suite.assertRestartPending(nodeCtx, name, desiredXML != bootXML)
 		suite.assertAlpineCPU(console, arch)
 		stillBootID, stillMarker := suite.alpineProfileBootIdentity(console)
 		suite.Require().Equal(bootID, stillBootID)
@@ -338,8 +348,11 @@ func (suite *AlpineSuite) TestAlpineProfileSwitch() {
 
 		doc.PowerStateConfig = hypervisorhelpers.PowerStateRunning
 		suite.PatchMachineConfig(nodeCtx, doc)
-		assertProjected(next, "running")
+
+		bootXML = assertProjected(next, "running")
+
 		suite.assertRunningTransientDomainWithDevices(node, name, cpuCount, 1, 0)
+		suite.assertRestartPending(nodeCtx, name, false)
 
 		live := readLive()
 		suite.Require().Equal(initial.UUID, live.UUID)
@@ -484,6 +497,7 @@ func (suite *AlpineSuite) TestAlpineCustomProfileTimers() {
 	assertProfile(hypervisor.DefaultVirtualMachineProfileTimersSpec())
 	assertRendered("running", defaults)
 	suite.Require().Equal(beforeID, suite.runVirsh(node, "domid", name))
+	suite.assertRestartPending(nodeCtx, name, true)
 	suite.assertLiveClock(node, name, custom)
 	suite.assertAlpineHPET(console, true)
 	suite.detachAlpineConsole(console)
@@ -497,6 +511,7 @@ func (suite *AlpineSuite) TestAlpineCustomProfileTimers() {
 	suite.PatchMachineConfig(nodeCtx, doc)
 	assertRendered("running", defaults)
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
+	suite.assertRestartPending(nodeCtx, name, false)
 	suite.assertLiveClock(node, name, defaults)
 
 	console = suite.loginAlpineConsole(nodeCtx, name)
