@@ -2055,7 +2055,7 @@ spec:
           nonMakeStep: true
           command: cat _out/talos-metadata >> "$GITHUB_ENV"
         - name: build extensions
-          command: iscsi-tools multipath-tools nfs-utils trident-iscsi-tools util-linux-tools extensions-metadata
+          command: iscsi-tools multipath-tools nfs-utils nvme-cli trident-iscsi-tools util-linux-tools extensions-metadata
           arguments:
             - -C
             - _out/extensions
@@ -2066,7 +2066,7 @@ spec:
         - name: installer extensions
           command: installer-with-extensions
           environment:
-            EXTENSIONS_FILTER_COMMAND: "grep -E '/iscsi-tools|multipath-tools|nfs-utils|trident-iscsi-tools|util-linux-tools'"
+            EXTENSIONS_FILTER_COMMAND: "grep -E '/iscsi-tools|multipath-tools|nfs-utils|nvme-cli|trident-iscsi-tools|util-linux-tools'"
             IMAGE_REGISTRY: registry.dev.siderolabs.io
         - name: e2e-qemu-csi-netapp
           command: e2e-qemu

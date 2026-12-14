@@ -31,11 +31,17 @@ var (
 	//go:embed testdata/trident-backend-nas.yaml
 	tridentBackendNASTemplate string
 
+	//go:embed testdata/trident-backend-nvme.yaml
+	tridentBackendNVMeTemplate string
+
 	//go:embed testdata/trident-storageclass-san.yaml
 	tridentStorageClassSAN []byte
 
 	//go:embed testdata/trident-storageclass-nas.yaml
 	tridentStorageClassNAS []byte
+
+	//go:embed testdata/trident-storageclass-nvme.yaml
+	tridentStorageClassNVMe []byte
 
 	//go:embed testdata/trident-fio.fio
 	tridentFIOConfig []byte
@@ -51,7 +57,7 @@ type tridentONTAPConfig struct {
 	Password      string
 }
 
-// NetAppSuite tests deploying NetApp Trident against ONTAP SAN and NAS backends.
+// NetAppSuite tests deploying NetApp Trident against ONTAP SAN (iSCSI, NVMe/TCP) and NAS backends.
 type NetAppSuite struct {
 	base.K8sSuite
 }
@@ -61,7 +67,7 @@ func (suite *NetAppSuite) SuiteName() string {
 	return "k8s.NetAppSuite"
 }
 
-// TestDeploy tests deploying Trident and running fio against ONTAP SAN and NAS storage classes.
+// TestDeploy tests deploying Trident and running fio against ONTAP iSCSI, NVMe/TCP and NAS storage classes.
 func (suite *NetAppSuite) TestDeploy() {
 	if suite.Cluster == nil {
 		suite.T().Skip("without full cluster state reaching out to the node IP is not reliable")
@@ -124,8 +130,8 @@ func (suite *NetAppSuite) TestDeploy() {
 	suite.Mapper.Reset()
 
 	// On failure, dump the trident-node CSI plugin logs. Attach/mount errors (iSCSI login,
-	// multipath, NFS mount) are reported by the node plugin, not the fio pod. Registered here so
-	// it covers the backend applies and both fio runs.
+	// multipath, NVMe connect, NFS mount) are reported by the node plugin, not the fio pod.
+	// Registered here so it covers the backend applies and all fio runs.
 	suite.T().Cleanup(func() {
 		if !suite.T().Failed() {
 			return
@@ -140,25 +146,32 @@ func (suite *NetAppSuite) TestDeploy() {
 
 	sanBackend := suite.ParseManifests(suite.renderTridentBackend(tridentBackendSANTemplate, ontap))
 	nasBackend := suite.ParseManifests(suite.renderTridentBackend(tridentBackendNASTemplate, ontap))
+	nvmeBackend := suite.ParseManifests(suite.renderTridentBackend(tridentBackendNVMeTemplate, ontap))
 
 	sanStorageClass := suite.ParseManifests(tridentStorageClassSAN)
 	nasStorageClass := suite.ParseManifests(tridentStorageClassNAS)
+	nvmeStorageClass := suite.ParseManifests(tridentStorageClassNVMe)
 
 	suite.ApplyManifests(ctx, sanBackend)
 	suite.ApplyManifests(ctx, nasBackend)
+	suite.ApplyManifests(ctx, nvmeBackend)
 	suite.ApplyManifests(ctx, sanStorageClass)
 	suite.ApplyManifests(ctx, nasStorageClass)
+	suite.ApplyManifests(ctx, nvmeStorageClass)
 
 	suite.T().Cleanup(func() {
 		suite.DeleteManifests(ctx, sanStorageClass)
 		suite.DeleteManifests(ctx, nasStorageClass)
+		suite.DeleteManifests(ctx, nvmeStorageClass)
 		suite.DeleteManifests(ctx, sanBackend)
 		suite.DeleteManifests(ctx, nasBackend)
+		suite.DeleteManifests(ctx, nvmeBackend)
 	})
 
 	// A TridentBackendConfig reaches phase "Bound" once Trident has validated the ONTAP connection.
 	suite.Require().NoError(suite.WaitForResource(ctx, "trident", "trident.netapp.io", "TridentBackendConfig", "v1", "backend-ontap-san", "{.status.phase}", "Bound"))
 	suite.Require().NoError(suite.WaitForResource(ctx, "trident", "trident.netapp.io", "TridentBackendConfig", "v1", "backend-ontap-nas", "{.status.phase}", "Bound"))
+	suite.Require().NoError(suite.WaitForResource(ctx, "trident", "trident.netapp.io", "TridentBackendConfig", "v1", "backend-ontap-nvme", "{.status.phase}", "Bound"))
 
 	// The CSI node plugin must be running on every node before a volume can attach/mount, so wait
 	// for the trident-node DaemonSet to be fully ready before exercising fio.
@@ -173,6 +186,10 @@ func (suite *NetAppSuite) TestDeploy() {
 
 	suite.Run("fio-ontap-nas", func() {
 		suite.Require().NoError(suite.RunFIOTestWithConfig(ctx, "trident-ontap-nas", "10G", tridentFIOConfig))
+	})
+
+	suite.Run("fio-ontap-nvme", func() {
+		suite.Require().NoError(suite.RunFIOTestWithConfig(ctx, "trident-ontap-nvme", "10G", tridentFIOConfig))
 	})
 }
 

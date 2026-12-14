@@ -4705,10 +4705,10 @@ jobs:
           PUSH: "true"
           REGISTRY: registry.dev.siderolabs.io
         run: |
-          make iscsi-tools multipath-tools nfs-utils trident-iscsi-tools util-linux-tools extensions-metadata -C _out/extensions
+          make iscsi-tools multipath-tools nfs-utils nvme-cli trident-iscsi-tools util-linux-tools extensions-metadata -C _out/extensions
       - name: installer extensions
         env:
-          EXTENSIONS_FILTER_COMMAND: grep -E '/iscsi-tools|multipath-tools|nfs-utils|trident-iscsi-tools|util-linux-tools'
+          EXTENSIONS_FILTER_COMMAND: grep -E '/iscsi-tools|multipath-tools|nfs-utils|nvme-cli|trident-iscsi-tools|util-linux-tools'
           IMAGE_REGISTRY: registry.dev.siderolabs.io
         run: |
           make installer-with-extensions

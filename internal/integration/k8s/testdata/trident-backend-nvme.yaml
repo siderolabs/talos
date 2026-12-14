@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backend-ontap-nvme-secret
+  namespace: trident
+type: Opaque
+stringData:
+  username: "{{ .Username }}"
+  password: "{{ .Password }}"
+---
+apiVersion: trident.netapp.io/v1
+kind: TridentBackendConfig
+metadata:
+  name: backend-ontap-nvme
+  namespace: trident
+spec:
+  version: 1
+  storageDriverName: ontap-san
+  backendName: ontap-nvme
+  managementLIF: "{{ .ManagementLIF }}"
+  svm: "{{ .SVM }}"
+  credentials:
+    name: backend-ontap-nvme-secret
+  labels:
+    protocol: nvme
+  sanType: nvme
+  useREST: true
