@@ -8,6 +8,7 @@ internal/app/machined/pkg/controllers/block/internal/volumes TestCheckDiskForPro
 internal/app/machined/pkg/controllers/runtime TestKernelModuleStatusSuite/TestParseFromLiveKernel
 internal/app/machined/pkg/runtime/v1alpha1/bootloader TestCleanup
 internal/app/machined/pkg/runtime/v1alpha1/bootloader/sdboot/internal/espmirror TestPinESPFiles
+internal/pkg/encryption TestOpenAlreadyOpen
 internal/pkg/md TestRAID1RebuildKernel/replace-member
 internal/pkg/md TestRepairRangeKernel
 internal/pkg/mount/v3 TestDetachedMountHardened
