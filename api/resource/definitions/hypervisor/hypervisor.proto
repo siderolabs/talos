@@ -204,6 +204,10 @@ message VirtualMachineDomainStatusSpec {
   repeated VirtualMachineGuestInterfaceSpec interfaces = 8;
   // Definition is the digest of the definition Talos started the domain from, empty when unowned.
   string definition = 9;
+  // CPULimit is the CPU limit in millicores of the running definition, zero without one.
+  uint64 cpu_limit = 10;
+  // Partition is the resource partition of the running definition.
+  string partition = 11;
 }
 
 // VirtualMachineFirmwareSpec describes firmware selection without host firmware paths.

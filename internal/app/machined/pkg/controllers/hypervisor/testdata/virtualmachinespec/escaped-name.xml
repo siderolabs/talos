@@ -2,6 +2,9 @@
   <name>guest/&amp;&lt;雪&gt;&#x9;&#xD;🙂</name>
   <memory unit="bytes">4294967296</memory>
   <vcpu>3</vcpu>
+  <cputune>
+    <shares>118</shares>
+  </cputune>
   <resource>
     <partition>/virtualmachines.partition</partition>
   </resource>

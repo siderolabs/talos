@@ -10151,6 +10151,8 @@ VirtualMachineDomainStatusSpec describes a domain as observed in libvirt.
 | vcp_us | [uint32](#uint32) |  |  |
 | interfaces | [VirtualMachineGuestInterfaceSpec](#talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec) | repeated |  |
 | definition | [string](#string) |  | Definition is the digest of the definition Talos started the domain from, empty when unowned. |
+| cpu_limit | [uint64](#uint64) |  | CPULimit is the CPU limit in millicores of the running definition, zero without one. |
+| partition | [string](#string) |  | Partition is the resource partition of the running definition. |
 
 
 

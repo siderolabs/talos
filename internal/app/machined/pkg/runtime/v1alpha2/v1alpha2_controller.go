@@ -294,6 +294,9 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 		},
 		&cri.RuntimeSpecConfigController{},
 		&containerctrls.ConfigController{},
+		&containerctrls.CPUWeightController{
+			V1Alpha1Mode: ctrl.v1alpha1Runtime.State().Platform().Mode(),
+		},
 		containerctrls.NewImageController(ctrl.v1alpha1Runtime.State().V1Alpha2().Resources()),
 		&containerctrls.MountController{},
 		&containerctrls.NetworkController{},
@@ -309,6 +312,9 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 		&hypervisorctrls.CloudInitSpecController{},
 		&hypervisorctrls.CloudInitISOController{},
 		&hypervisorctrls.VirtualMachineDiskController{},
+		&hypervisorctrls.VirtualMachineCPUWeightController{
+			V1Alpha1Mode: ctrl.v1alpha1Runtime.State().Platform().Mode(),
+		},
 		&hypervisorctrls.VirtualMachineDomainSpecController{},
 		&hypervisorctrls.VirtualMachineDomainStatusController{
 			V1Alpha1Mode: ctrl.v1alpha1Runtime.State().Platform().Mode(),

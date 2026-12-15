@@ -19,11 +19,13 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/google/uuid"
 	"github.com/opencontainers/go-digest"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	hypervisorctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor"
 	libvirtdomain "github.com/siderolabs/talos/internal/pkg/libvirt/domain"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
@@ -174,6 +176,39 @@ func (s *VirtualMachineStatusSuite) TestLifecycleEventRefreshesUnmanagedDomainWi
 		return err == nil && status.TypedSpec().UUID == domain.UUID.String()
 	}, 5*time.Second, 10*time.Millisecond)
 	s.Require().EqualValues(1, s.opens.Load(), "lifecycle events must reuse the startup inventory session")
+}
+
+func (s *VirtualMachineStatusSuite) TestFailedObservationKeepsCPUPlacement() {
+	domain := libvirtdomain.Domain{Name: "placed", UUID: uuid.New()}
+
+	s.client.mu.Lock()
+	s.client.domains[domain.Name] = domain
+	s.client.cpuLimit = 2500
+	s.client.partition = "/" + constants.CgroupVirtualMachines
+	s.client.mu.Unlock()
+
+	s.startObserver()
+
+	ctest.AssertResource(s, domain.Name, func(status *hypervisor.VirtualMachineDomainStatus, asrt *assert.Assertions) {
+		asrt.EqualValues(2500, status.TypedSpec().CPULimit)
+		asrt.Equal("/"+constants.CgroupVirtualMachines, status.TypedSpec().Partition)
+		asrt.EqualValues(2, status.TypedSpec().VCPUs)
+	})
+
+	s.client.mu.Lock()
+	s.client.infoErr = errors.New("info failed")
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	// VirtualMachineCPUWeightController keeps charging a guest it cannot see for what it last used
+	ctest.AssertResource(s, domain.Name, func(status *hypervisor.VirtualMachineDomainStatus, asrt *assert.Assertions) {
+		asrt.Equal(hypervisorhelpers.VirtualMachinePowerStateUnknown, status.TypedSpec().PowerState)
+		asrt.Equal("info failed", status.TypedSpec().Error)
+		asrt.EqualValues(2500, status.TypedSpec().CPULimit)
+		asrt.Equal("/"+constants.CgroupVirtualMachines, status.TypedSpec().Partition)
+		asrt.EqualValues(2, status.TypedSpec().VCPUs)
+	})
 }
 
 func (s *VirtualMachineStatusSuite) registerReadinessObserver(

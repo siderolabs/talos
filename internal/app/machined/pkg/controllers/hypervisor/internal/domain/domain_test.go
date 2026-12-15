@@ -11,6 +11,7 @@ import (
 	"libvirt.org/go/libvirtxml"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain"
+	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
@@ -180,6 +181,37 @@ func TestBuildDiskSources(t *testing.T) {
 		t.Run(disk.Name+" without source", func(t *testing.T) {
 			_, _, err := domain.Build(build(disk, ""))
 			require.ErrorIs(t, err, domain.ErrDiskNotReady)
+		})
+	}
+}
+
+func TestSharesFollowCPUDemand(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name   string
+		count  uint32
+		limit  uint64
+		demand uint64
+	}{
+		{name: "unlimited", count: 4, demand: 4000},
+		{name: "limited", count: 4, limit: 2500, demand: 2500},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			platform, err := domain.PlatformFor(constants.ArchAmd64)
+			require.NoError(t, err)
+
+			input := testInputs(platform)
+			input.Spec.CPU.Count = test.count
+			input.Spec.CPU.Limit = test.limit
+
+			definition, _, err := domain.Build(input)
+			require.NoError(t, err)
+
+			require.Equal(t, test.demand, domain.CPUDemand(test.limit, test.count))
+			require.EqualValues(t, cgroup.WorkloadCPUWeight(test.demand), definition.CPUTune.Shares.Value)
 		})
 	}
 }
