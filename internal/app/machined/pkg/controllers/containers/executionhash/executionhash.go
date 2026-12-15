@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+// Package executionhash caches the execution hashes of container specs.
+package executionhash
 
 import (
 	"time"
@@ -12,20 +13,20 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
-// executionHashCache keeps the execution hash of each ContainerSpec, so that it is computed once per
+// Cache keeps the execution hash of each ContainerSpec, so that it is computed once per
 // version of the spec rather than on every pass.
 //
 // It is only used from the controller's own goroutine.
-type executionHashCache map[resource.ID]executionHashEntry
+type Cache map[resource.ID]entry
 
-type executionHashEntry struct {
+type entry struct {
 	created time.Time
 	version resource.Version
 	hash    string
 }
 
-// get returns the execution hash of the spec.
-func (c *executionHashCache) get(containerSpec *containers.ContainerSpec) string {
+// Get returns the execution hash of the spec.
+func (c *Cache) Get(containerSpec *containers.ContainerSpec) string {
 	md := containerSpec.Metadata()
 
 	// a spec removed and created again starts over with its version, but not with its creation time
@@ -34,18 +35,18 @@ func (c *executionHashCache) get(containerSpec *containers.ContainerSpec) string
 	}
 
 	if *c == nil {
-		*c = executionHashCache{}
+		*c = Cache{}
 	}
 
 	hash := containerSpec.TypedSpec().ExecutionHash()
 
-	(*c)[md.ID()] = executionHashEntry{created: md.Created(), version: md.Version(), hash: hash}
+	(*c)[md.ID()] = entry{created: md.Created(), version: md.Version(), hash: hash}
 
 	return hash
 }
 
-// retain forgets the specs which are gone.
-func (c executionHashCache) retain(ids map[string]struct{}) {
+// Retain forgets the specs which are gone.
+func (c Cache) Retain(ids map[string]struct{}) {
 	for id := range c {
 		if _, ok := ids[id]; !ok {
 			delete(c, id)

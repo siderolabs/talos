@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+package seccomp_test
 
 import (
 	"testing"
@@ -11,17 +11,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/seccomp"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
 func TestDecodeSeccompProfile(t *testing.T) {
 	t.Parallel()
 
-	profile, err := decodeSeccompProfile(containers.ContainerSecuritySpec{})
+	profile, err := seccomp.Decode(containers.ContainerSecuritySpec{})
 	require.NoError(t, err)
 	assert.Nil(t, profile, "no localhost profile keeps the default one")
 
-	profile, err = decodeSeccompProfile(containers.ContainerSecuritySpec{
+	profile, err = seccomp.Decode(containers.ContainerSecuritySpec{
 		SeccompLocalhostProfile:        "no-ns.json",
 		SeccompLocalhostProfileContent: `{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["unshare"],"action":"SCMP_ACT_ERRNO"}]}`,
 	})
@@ -31,7 +32,7 @@ func TestDecodeSeccompProfile(t *testing.T) {
 		Syscalls:      []specs.LinuxSyscall{{Names: []string{"unshare"}, Action: specs.ActErrno}},
 	}, profile)
 
-	_, err = decodeSeccompProfile(containers.ContainerSecuritySpec{
+	_, err = seccomp.Decode(containers.ContainerSecuritySpec{
 		SeccompLocalhostProfile:        "broken.json",
 		SeccompLocalhostProfileContent: `{`,
 	})

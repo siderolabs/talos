@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+package selinux
 
 import (
 	"fmt"
@@ -14,12 +14,12 @@ import (
 )
 
 const (
-	selinuxCategoryStart = constants.SELinuxCRICategoryRange
-	selinuxCategoryCount = constants.SELinuxReservedCategoryStart - constants.SELinuxCRICategoryRange
-	selinuxPairCount     = selinuxCategoryCount * (selinuxCategoryCount - 1) / 2
+	categoryStart = constants.SELinuxCRICategoryRange
+	categoryCount = constants.SELinuxReservedCategoryStart - constants.SELinuxCRICategoryRange
+	PairCount     = categoryCount * (categoryCount - 1) / 2
 )
 
-// allocateSELinuxLevels gives each container a pair of MCS categories from the share of the Talos containers.
+// AllocateLevels gives each container a pair of MCS categories from the share of the Talos containers.
 //
 // The files a container writes carry its categories, so the pair has to survive restarts and reboots without
 // being stored anywhere: it is derived from the name of the container. Two containers hashing to the same pair
@@ -27,7 +27,7 @@ const (
 // container colliding with it comes or goes.
 //
 // Privileged containers get no categories, like privileged pods: they have the run of the host anyway.
-func allocateSELinuxLevels(containerConfigs []configcfg.ContainerConfig) map[string]string {
+func AllocateLevels(containerConfigs []configcfg.ContainerConfig) map[string]string {
 	names := make([]string, 0, len(containerConfigs))
 
 	for _, containerConfig := range containerConfigs {
@@ -47,30 +47,30 @@ func allocateSELinuxLevels(containerConfigs []configcfg.ContainerConfig) map[str
 		hash := fnv.New64a()
 		hash.Write([]byte(name)) //nolint:errcheck
 
-		pair := hash.Sum64() % selinuxPairCount
+		pair := hash.Sum64() % PairCount
 
 		for {
 			if _, collides := taken[pair]; !collides {
 				break
 			}
 
-			pair = (pair + 1) % selinuxPairCount
+			pair = (pair + 1) % PairCount
 		}
 
 		taken[pair] = struct{}{}
 
-		low, high := selinuxPair(pair)
-		levels[name] = fmt.Sprintf("s0:c%d,c%d", selinuxCategoryStart+low, selinuxCategoryStart+high)
+		low, high := Pair(pair)
+		levels[name] = fmt.Sprintf("s0:c%d,c%d", categoryStart+low, categoryStart+high)
 	}
 
 	return levels
 }
 
-// selinuxPair maps an index in [0, selinuxPairCount) to the pair of distinct categories it stands for, in the
+// Pair maps an index in [0, PairCount) to the pair of distinct categories it stands for, in the
 // order (0, 1), (0, 2), ..., (1, 2), ...
-func selinuxPair(index uint64) (low, high uint64) {
-	for low = 0; index >= selinuxCategoryCount-1-low; low++ {
-		index -= selinuxCategoryCount - 1 - low
+func Pair(index uint64) (low, high uint64) {
+	for low = 0; index >= categoryCount-1-low; low++ {
+		index -= categoryCount - 1 - low
 	}
 
 	return low, low + 1 + index
