@@ -17,6 +17,7 @@ import (
 	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/executionhash"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	timeres "github.com/siderolabs/talos/pkg/machinery/resources/time"
@@ -26,7 +27,7 @@ import (
 // InstanceController creates and replaces the ContainerInstanceSpec for each container, one
 // generation per execution.
 type InstanceController struct {
-	executionHashes executionHashCache
+	executionHashes executionhash.Cache
 }
 
 // Name implements controller.Controller interface.
@@ -180,7 +181,7 @@ func (ctrl *InstanceController) reconcile(ctx context.Context, runtime controlle
 		return optional.None[time.Duration](), err
 	}
 
-	ctrl.executionHashes.retain(wantedContainers)
+	ctrl.executionHashes.Retain(wantedContainers)
 
 	if err := runtime.CleanupOutputs(ctx,
 		resource.NewMetadata(containers.NamespaceName, containers.ContainerDependencyStatusType, "", resource.VersionUndefined),
@@ -239,7 +240,7 @@ func (ctrl *InstanceController) reconcileInstance(
 	}
 
 	// a different execution configuration or restart policy starts the counting over
-	runStatus = runStatus.For(ctrl.executionHashes.get(containerSpec), containerSpec.TypedSpec().Restart.Policy)
+	runStatus = runStatus.For(ctrl.executionHashes.Get(containerSpec), containerSpec.TypedSpec().Restart.Policy)
 
 	// Babysit the existing instance until the spec changes.
 	if currentContainerInstanceSpec != nil {

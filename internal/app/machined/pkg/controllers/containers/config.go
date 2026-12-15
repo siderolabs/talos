@@ -18,6 +18,7 @@ import (
 	"github.com/siderolabs/gen/xslices"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/selinux"
 	configcfg "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cri"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
@@ -103,7 +104,7 @@ func (ctrl *ConfigController) reconcile(ctx context.Context, runtime controller.
 		var selinuxLevels map[string]string
 
 		if securityProfile := machineConfig.Config().SecurityProfileConfig(); securityProfile != nil && securityProfile.SELinuxCategories() {
-			selinuxLevels = allocateSELinuxLevels(machineConfig.Config().ContainerConfigs())
+			selinuxLevels = selinux.AllocateLevels(machineConfig.Config().ContainerConfigs())
 		}
 
 		seccompProfiles := map[string]configcfg.SeccompProfile{}

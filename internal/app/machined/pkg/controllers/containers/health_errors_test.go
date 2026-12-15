@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+package containers_test
 
 import (
 	"context"
@@ -17,8 +17,11 @@ import (
 	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 
+	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/probe"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
@@ -39,12 +42,18 @@ type faultyRuntime struct {
 	failList    resource.Type
 	failModify  bool
 	failCleanup bool
+
+	// modifies counts the writes attempted, and reconciled gets a value for every pass which succeeded.
+	modifies   atomic.Int32
+	reconciled chan struct{}
 }
 
 func newFaultyRuntime() *faultyRuntime {
 	return &faultyRuntime{
 		state:  state.WrapCore(inmem.NewState()),
 		events: make(chan controller.ReconcileEvent, 1),
+
+		reconciled: make(chan struct{}, 16),
 	}
 }
 
@@ -65,6 +74,8 @@ func (r *faultyRuntime) List(ctx context.Context, kind resource.Kind, opts ...st
 }
 
 func (r *faultyRuntime) Modify(context.Context, resource.Resource, func(resource.Resource) error, ...controller.ModifyOption) error {
+	r.modifies.Add(1)
+
 	if r.failModify {
 		return errInjected
 	}
@@ -91,7 +102,12 @@ func (r *faultyRuntime) QueueReconcile() {
 	}
 }
 
-func (r *faultyRuntime) ResetRestartBackoff() {}
+func (r *faultyRuntime) ResetRestartBackoff() {
+	select {
+	case r.reconciled <- struct{}{}:
+	default:
+	}
+}
 
 const faultyTestContainer = "app"
 
@@ -127,9 +143,52 @@ func seedRunningContainer(t *testing.T, st state.State) {
 	require.NoError(t, st.Create(ctx, instanceStatus))
 }
 
-// passingProbe is a probe provider whose checks always pass.
-func passingProbe(ProbeTarget) Probe {
-	return func(context.Context) error { return nil }
+// gatedProvider is a probe provider whose checks pass once gate is closed.
+func gatedProvider(gate <-chan struct{}) func(probe.Target) probe.Probe {
+	return func(probe.Target) probe.Probe {
+		return func(ctx context.Context) error {
+			select {
+			case <-gate:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+}
+
+// runController runs the controller until it returns, or the context is canceled.
+func runController(ctx context.Context, ctrl controller.Controller, rt *faultyRuntime, logger *zap.Logger) <-chan error {
+	errCh := make(chan error, 1)
+
+	go func() { errCh <- ctrl.Run(ctx, rt, logger) }()
+
+	return errCh
+}
+
+func waitReconciled(t *testing.T, rt *faultyRuntime) {
+	t.Helper()
+
+	select {
+	case <-rt.reconciled:
+	case <-t.Context().Done():
+		t.Fatal("canceled before the reconcile finished")
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for the reconcile to finish")
+	}
+}
+
+func waitReturned(t *testing.T, errCh <-chan error) error {
+	t.Helper()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for the controller to return")
+
+		return nil
+	}
 }
 
 // TestHealthReconcileErrors covers the reads and writes of a reconcile failing: the error is
@@ -174,32 +233,22 @@ func TestHealthReconcileErrors(t *testing.T) {
 			rt := newFaultyRuntime()
 			seedRunningContainer(t, rt.state)
 
-			ctrl := &HealthController{
-				ProbeProvider: passingProbe,
-				probes:        map[string]*probeRun{},
-			}
+			gate := make(chan struct{})
+			ctrl := containersctrl.NewHealthController(containersctrl.WithProbeProvider(gatedProvider(gate)))
 
-			t.Cleanup(func() {
-				for _, run := range ctrl.probes {
-					run.stop()
-				}
-			})
+			errCh := runController(t.Context(), ctrl, rt, zaptest.NewLogger(t))
 
-			// A first pass starts the probe; once it has decided, the next pass reaches every read
-			// and write, including that of its outcome.
-			require.NoError(t, ctrl.reconcile(t.Context(), rt, zaptest.NewLogger(t)))
+			// A first pass starts the probe. Once the gate opens it decides, which queues the next
+			// pass: that one reaches every read and write, including that of the outcome.
+			rt.events <- controller.ReconcileEvent{}
 
-			id := containers.InstanceID(faultyTestContainer, 0)
-
-			require.Eventually(t, func() bool {
-				_, decided := ctrl.probes[id].result()
-
-				return decided
-			}, 5*time.Second, 10*time.Millisecond)
+			waitReconciled(t, rt)
 
 			test.fault(rt)
 
-			err := ctrl.reconcile(t.Context(), rt, zaptest.NewLogger(t))
+			close(gate)
+
+			err := waitReturned(t, errCh)
 			assert.ErrorIs(t, err, errInjected)
 			assert.ErrorContains(t, err, test.wantErr)
 		})
@@ -215,34 +264,28 @@ func TestHealthRestartStartsUndecided(t *testing.T) {
 	rt := newFaultyRuntime()
 	seedRunningContainer(t, rt.state)
 
-	id := containers.InstanceID(faultyTestContainer, 0)
-
-	published := containers.NewContainerHealthStatus(containers.NamespaceName, id)
+	published := containers.NewContainerHealthStatus(containers.NamespaceName, containers.InstanceID(faultyTestContainer, 0))
 	published.TypedSpec().Healthy = true
 	require.NoError(t, rt.state.Create(t.Context(), published))
 
-	ctrl := &HealthController{
-		// Never decides by itself: whether the probe is decided is down to a carried outcome.
-		ProbeProvider: func(ProbeTarget) Probe {
-			return func(ctx context.Context) error {
-				<-ctx.Done()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
-				return ctx.Err()
-			}
-		},
-		probes: map[string]*probeRun{},
-	}
+	// Never decides by itself: whether the probe is decided is down to a carried outcome.
+	ctrl := containersctrl.NewHealthController(containersctrl.WithProbeProvider(gatedProvider(nil)))
 
-	t.Cleanup(func() {
-		for _, run := range ctrl.probes {
-			run.stop()
-		}
-	})
+	errCh := runController(ctx, ctrl, rt, zaptest.NewLogger(t))
 
-	require.NoError(t, ctrl.reconcile(t.Context(), rt, zaptest.NewLogger(t)))
+	rt.events <- controller.ReconcileEvent{}
 
-	_, decided := ctrl.probes[id].result()
-	assert.False(t, decided)
+	waitReconciled(t, rt)
+
+	// Nothing is written for a probe which has not decided.
+	assert.Zero(t, rt.modifies.Load())
+
+	cancel()
+
+	assert.NoError(t, waitReturned(t, errCh))
 }
 
 // TestHealthRunReturnsReconcileError covers Run giving up on a failed reconcile, with the default
@@ -255,45 +298,9 @@ func TestHealthRunReturnsReconcileError(t *testing.T) {
 	rt.failList = containers.ContainerInstanceStatusType
 	rt.events <- controller.ReconcileEvent{}
 
-	ctrl := &HealthController{}
+	ctrl := containersctrl.NewHealthController()
 
 	assert.ErrorIs(t, ctrl.Run(t.Context(), rt, zaptest.NewLogger(t)), errInjected)
-	assert.NotNil(t, ctrl.ProbeProvider)
-}
-
-// TestHealthReportQueuesReconcile covers a probe changing its outcome: it queues a reconcile on the
-// runtime, which publishes the outcome, and goes on checking with one already queued.
-func TestHealthReportQueuesReconcile(t *testing.T) {
-	t.Parallel()
-
-	var checks atomic.Int32
-
-	ctrl := &HealthController{
-		ProbeProvider: func(ProbeTarget) Probe {
-			return func(context.Context) error {
-				checks.Add(1)
-
-				return nil
-			}
-		},
-	}
-
-	// Nothing drains the events: once the first wake-up is queued, the later ones find it pending.
-	rt := newFaultyRuntime()
-
-	run := ctrl.start(zaptest.NewLogger(t), rt, "app-0", ProbeTarget{
-		ContainerID: faultyTestContainer,
-		HealthCheck: faultyTestHealthCheck,
-	}, nil)
-
-	t.Cleanup(run.stop)
-
-	assert.Eventually(t, func() bool { return checks.Load() >= 3 }, 5*time.Second, 10*time.Millisecond)
-
-	result, decided := run.result()
-	assert.True(t, decided)
-	assert.True(t, result.Healthy)
-	assert.Len(t, rt.events, 1)
 }
 
 // TestStatusHealthStatusReadError covers the health outcome of the latest instance failing to be
@@ -303,12 +310,11 @@ func TestStatusHealthStatusReadError(t *testing.T) {
 
 	rt := newFaultyRuntime()
 	seedRunningContainer(t, rt.state)
+
 	rt.failGet = containers.ContainerHealthStatusType
+	rt.events <- controller.ReconcileEvent{}
 
-	spec, err := rt.state.Get(t.Context(), containers.NewContainerSpec(containers.NamespaceName, faultyTestContainer).Metadata())
-	require.NoError(t, err)
-
-	err = (&StatusController{}).reconcileContainerStatus(t.Context(), rt, zaptest.NewLogger(t), spec.(*containers.ContainerSpec)) //nolint:forcetypeassert,errcheck
+	err := (&containersctrl.StatusController{}).Run(t.Context(), rt, zaptest.NewLogger(t))
 	assert.ErrorIs(t, err, errInjected)
 	assert.ErrorContains(t, err, `failed to get health status "app-0"`)
 }

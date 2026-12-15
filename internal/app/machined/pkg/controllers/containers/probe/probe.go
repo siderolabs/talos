@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+package probe
 
 import (
 	"context"
@@ -22,6 +22,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -31,10 +32,10 @@ import (
 // so loopback is the one address that is reachable in every mode.
 const probeHost = "127.0.0.1"
 
-// ProbeTarget identifies the container execution to probe, and how.
+// Target identifies the container execution to probe, and how.
 //
 // It is comparable: a change to any field means the running probe no longer matches.
-type ProbeTarget struct {
+type Target struct {
 	// ContainerID of the container whose task is probed. Its cgroup tells the task apart from
 	// another process which got its PID after it exited.
 	ContainerID string
@@ -56,35 +57,35 @@ type Probe func(ctx context.Context) error
 // ContextDialer opens a TCP connection to an address.
 type ContextDialer func(ctx context.Context, address string) (net.Conn, error)
 
-// NewProbe builds the probe for a target.
+// New builds the probe for a target.
 //
 // The container's network namespace is opened for every connection, and closed once it is made: each
 // one checks afresh that the PID still names the container's task. A failure to open it is a failed
 // check like any other, so it is retried on the next one.
-func NewProbe(target ProbeTarget) Probe {
+func New(target Target) Probe {
 	if target.HostNetwork {
 		var dialer net.Dialer
 
-		return NewProbeWithDialer(target.HealthCheck, func(ctx context.Context, address string) (net.Conn, error) {
+		return NewWithDialer(target.HealthCheck, func(ctx context.Context, address string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp", address)
 		})
 	}
 
-	return NewProbeWithDialer(target.HealthCheck, taskNetNSDialer(target.PID, taskCgroupPath(target.ContainerID)))
+	return NewWithDialer(target.HealthCheck, TaskNetNSDialer(target.PID, TaskCgroupPath(target.ContainerID)))
 }
 
-// taskNetNSDialer connects from within the network namespace of the container task pid, which runs
+// TaskNetNSDialer connects from within the network namespace of the container task pid, which runs
 // in cgroupPath, opening it for each connection.
-func taskNetNSDialer(pid uint32, cgroupPath string) ContextDialer {
+func TaskNetNSDialer(pid uint32, cgroupPath string) ContextDialer {
 	return func(ctx context.Context, address string) (net.Conn, error) {
-		netNS, err := openTaskNetNS(pid, cgroupPath)
+		netNS, err := OpenTaskNetNS(pid, cgroupPath)
 		if err != nil {
 			return nil, err
 		}
 
 		defer netNS.Close() //nolint:errcheck
 
-		return netNSDialer(netNS)(ctx, address)
+		return NetNSDialer(netNS)(ctx, address)
 	}
 }
 
@@ -92,13 +93,13 @@ func taskNetNSDialer(pid uint32, cgroupPath string) ContextDialer {
 // runner could not resolve: there is no network namespace to connect from.
 var errPIDUnknown = errors.New("container PID is not known, its network namespace cannot be probed")
 
-// openTaskNetNS opens the network namespace of the container task pid, which runs in cgroupPath.
+// OpenTaskNetNS opens the network namespace of the container task pid, which runs in cgroupPath.
 //
 // By the time it is opened, pid may name another process: the task may have exited and its PID been
 // reused. So the process is pinned with a pidfd first, checked to run in the container's cgroup, and
 // checked to be still alive once its network namespace is open. While it is alive its PID cannot be
 // reused, so the cgroup read and the namespace opened in between are both its own.
-func openTaskNetNS(pid uint32, cgroupPath string) (ns.NetNS, error) {
+func OpenTaskNetNS(pid uint32, cgroupPath string) (ns.NetNS, error) {
 	if pid == 0 {
 		return nil, errPIDUnknown
 	}
@@ -114,7 +115,7 @@ func openTaskNetNS(pid uint32, cgroupPath string) (ns.NetNS, error) {
 		return nil, fmt.Errorf("PID %d is not the container task: %w", pid, err)
 	}
 
-	netNS, err := ns.GetNS(netNSPath(pid))
+	netNS, err := ns.GetNS(NetNSPath(pid))
 	if err != nil {
 		return nil, fmt.Errorf("failed to open network namespace of PID %d: %w", pid, err)
 	}
@@ -128,14 +129,14 @@ func openTaskNetNS(pid uint32, cgroupPath string) (ns.NetNS, error) {
 	return netNS, nil
 }
 
-// taskCgroupPath returns the cgroup the task of a container runs in, as /proc/<pid>/cgroup shows it
+// TaskCgroupPath returns the cgroup the task of a container runs in, as /proc/<pid>/cgroup shows it
 // to machined: below the cgroup root of machined when it is nested.
-func taskCgroupPath(containerID string) string {
-	return filepath.Join("/", cgroup.Path(containerCgroupPath(containerID)))
+func TaskCgroupPath(containerID string) string {
+	return filepath.Join("/", cgroup.Path(filepath.Join(constants.CgroupTalosContainersRoot, containerID)))
 }
 
-// netNSPath returns the path of the network namespace of pid, a PID in machined's PID namespace.
-func netNSPath(pid uint32) string {
+// NetNSPath returns the path of the network namespace of pid, a PID in machined's PID namespace.
+func NetNSPath(pid uint32) string {
 	return fmt.Sprintf("/proc/%d/ns/net", pid)
 }
 
@@ -144,8 +145,8 @@ func procCgroupPath(pid uint32) string {
 	return fmt.Sprintf("/proc/%d/cgroup", pid)
 }
 
-// NewProbeWithDialer builds the probe for a health check, connecting through dial.
-func NewProbeWithDialer(healthCheck containers.ContainerHealthCheckSpec, dial ContextDialer) Probe {
+// NewWithDialer builds the probe for a health check, connecting through dial.
+func NewWithDialer(healthCheck containers.ContainerHealthCheckSpec, dial ContextDialer) Probe {
 	address := net.JoinHostPort(probeHost, strconv.FormatUint(uint64(healthCheck.Port), 10))
 
 	switch config.ContainerHealthCheckKind(healthCheck.Kind) {
@@ -166,11 +167,11 @@ func NewProbeWithDialer(healthCheck containers.ContainerHealthCheckSpec, dial Co
 	}
 }
 
-// netNSDialer connects from within an already-open network namespace.
+// NetNSDialer connects from within an already-open network namespace.
 //
 // The socket is created while the calling thread is in that namespace, and stays bound to it: once
 // the dial returns, the connection can be used from any thread.
-func netNSDialer(netNS ns.NetNS) ContextDialer {
+func NetNSDialer(netNS ns.NetNS) ContextDialer {
 	return func(ctx context.Context, address string) (net.Conn, error) {
 		var (
 			dialer net.Dialer

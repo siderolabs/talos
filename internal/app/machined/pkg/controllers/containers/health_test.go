@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	containersctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers"
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/probe"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
@@ -31,11 +32,11 @@ type fakeProber struct {
 	mu      sync.Mutex
 	err     error
 	panic   bool
-	targets []containersctrl.ProbeTarget
+	targets []probe.Target
 	checks  int
 }
 
-func (prober *fakeProber) provide(target containersctrl.ProbeTarget) containersctrl.Probe {
+func (prober *fakeProber) provide(target probe.Target) probe.Probe {
 	prober.mu.Lock()
 	defer prober.mu.Unlock()
 
@@ -95,11 +96,11 @@ func (prober *fakeProber) checksRun() int {
 }
 
 // probed returns a condition on target having been probed; see probeCount.
-func (prober *fakeProber) probed(target containersctrl.ProbeTarget) func() bool {
+func (prober *fakeProber) probed(target probe.Target) func() bool {
 	return func() bool { return slices.Contains(prober.probedTargets(), target) }
 }
 
-func (prober *fakeProber) probedTargets() []containersctrl.ProbeTarget {
+func (prober *fakeProber) probedTargets() []probe.Target {
 	prober.mu.Lock()
 	defer prober.mu.Unlock()
 
@@ -122,9 +123,9 @@ func TestHealthSuite(t *testing.T) {
 		AfterSetup: func(suite *ctest.DefaultSuite) {
 			healthSuite.prober = &fakeProber{}
 
-			suite.Require().NoError(suite.Runtime().RegisterController(&containersctrl.HealthController{
-				ProbeProvider: healthSuite.prober.provide,
-			}))
+			suite.Require().NoError(suite.Runtime().RegisterController(containersctrl.NewHealthController(
+				containersctrl.WithProbeProvider(healthSuite.prober.provide),
+			)))
 		},
 	}
 
@@ -192,7 +193,7 @@ func (suite *HealthSuite) TestReportsOutcome() {
 		asrt.Equal(healthTestContainer, label)
 	})
 
-	suite.Equal([]containersctrl.ProbeTarget{{PID: 42, ContainerID: healthTestContainer, HealthCheck: testHealthCheck}}, suite.prober.probedTargets())
+	suite.Equal([]probe.Target{{PID: 42, ContainerID: healthTestContainer, HealthCheck: testHealthCheck}}, suite.prober.probedTargets())
 
 	suite.prober.setErr(errors.New("connection refused"))
 
@@ -268,7 +269,7 @@ func (suite *HealthSuite) TestFollowsNewGeneration() {
 
 	ctest.AssertNoResource[*containers.ContainerHealthStatus](suite, containers.InstanceID(healthTestContainer, 0))
 
-	suite.Contains(suite.prober.probedTargets(), containersctrl.ProbeTarget{PID: 43, ContainerID: healthTestContainer, HealthCheck: testHealthCheck})
+	suite.Contains(suite.prober.probedTargets(), probe.Target{PID: 43, ContainerID: healthTestContainer, HealthCheck: testHealthCheck})
 }
 
 // TestRetargetsOnSpecChange covers editing the health check of a running container: the probe is
@@ -291,7 +292,7 @@ func (suite *HealthSuite) TestRetargetsOnSpecChange() {
 	spec.TypedSpec().HealthCheck = edited
 	suite.Update(spec)
 
-	suite.Eventually(suite.prober.probed(containersctrl.ProbeTarget{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
+	suite.Eventually(suite.prober.probed(probe.Target{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
 }
 
 // TestRetargetKeepsOutcome covers editing the schedule of a container that already passed: the new
@@ -319,7 +320,7 @@ func (suite *HealthSuite) TestRetargetKeepsOutcome() {
 	spec.TypedSpec().HealthCheck = edited
 	suite.Update(spec)
 
-	suite.Eventually(suite.prober.probed(containersctrl.ProbeTarget{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
+	suite.Eventually(suite.prober.probed(probe.Target{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
 
 	md := containers.NewContainerHealthStatus(containers.NamespaceName, id).Metadata()
 
@@ -360,7 +361,7 @@ func (suite *HealthSuite) TestRetargetResetsOutcome() {
 	spec.TypedSpec().HealthCheck = edited
 	suite.Update(spec)
 
-	suite.Eventually(suite.prober.probed(containersctrl.ProbeTarget{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
+	suite.Eventually(suite.prober.probed(probe.Target{PID: 42, ContainerID: healthTestContainer, HealthCheck: edited}), 5*time.Second, 10*time.Millisecond)
 
 	ctest.AssertNoResource[*containers.ContainerHealthStatus](suite, id)
 
@@ -473,7 +474,7 @@ func (suite *HealthSuite) TestUnknownPIDIsProbed() {
 		asrt.Equal("container PID is not known", status.TypedSpec().Message)
 	})
 
-	suite.Contains(suite.prober.probedTargets(), containersctrl.ProbeTarget{PID: 0, ContainerID: healthTestContainer, HealthCheck: testHealthCheck})
+	suite.Contains(suite.prober.probedTargets(), probe.Target{PID: 0, ContainerID: healthTestContainer, HealthCheck: testHealthCheck})
 }
 
 // TestNoProbeWithoutInstanceSpec covers a running instance status whose instance spec is gone.
@@ -553,7 +554,7 @@ func (suite *HealthSuite) TestProbeSurvivesCRIRestart() {
 	suite.Create(restarted)
 
 	suite.Never(suite.prober.probeCount(func(n int) bool { return n > 1 }), 200*time.Millisecond, 10*time.Millisecond)
-	suite.Equal([]containersctrl.ProbeTarget{{PID: 42, ContainerID: healthTestContainer, HealthCheck: testHealthCheck}}, suite.prober.probedTargets())
+	suite.Equal([]probe.Target{{PID: 42, ContainerID: healthTestContainer, HealthCheck: testHealthCheck}}, suite.prober.probedTargets())
 
 	ctest.AssertResource(suite, id, func(status *containers.ContainerHealthStatus, asrt *assert.Assertions) {
 		asrt.True(status.TypedSpec().Healthy)

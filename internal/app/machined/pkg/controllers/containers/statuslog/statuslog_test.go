@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package containers
+package statuslog_test
 
 import (
 	"testing"
@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/statuslog"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -39,7 +40,7 @@ func TestLogHealthTransitionLevel(t *testing.T) {
 			before := containers.ContainerStatusSpec{State: containers.ContainerStateRunning, Health: test.from}
 			after := containers.ContainerStatusSpec{State: containers.ContainerStateRunning, Health: test.to}
 
-			logContainerStatusTransition(zap.New(core), "web", before, after)
+			statuslog.Log(zap.New(core), "web", before, after)
 
 			entries := logs.All()
 			require.Len(t, entries, 1)

@@ -27,6 +27,7 @@ import (
 	specs "github.com/opencontainers/runtime-spec/specs-go"
 
 	containersadapter "github.com/siderolabs/talos/internal/app/machined/pkg/adapters/containers"
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/seccomp"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/events"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
@@ -140,7 +141,7 @@ func (r *containerdRunner) Run(
 		selinuxLabel = strings.TrimSuffix(selinuxLabel, ":s0") + ":" + spec.Security.SELinuxLevel
 	}
 
-	seccompProfile, err := decodeSeccompProfile(spec.Security)
+	seccompProfile, err := seccomp.Decode(spec.Security)
 	if err != nil {
 		return 0, err
 	}
@@ -504,19 +505,4 @@ func MountsRequestSharedPropagation(mounts []containersres.ResolvedMountSpec) bo
 	}
 
 	return false
-}
-
-// decodeSeccompProfile decodes the container's localhost seccomp profile; nil means the default profile.
-func decodeSeccompProfile(security containersres.ContainerSecuritySpec) (*specs.LinuxSeccomp, error) {
-	if security.SeccompLocalhostProfileContent == "" {
-		return nil, nil //nolint:nilnil
-	}
-
-	var profile specs.LinuxSeccomp
-
-	if err := json.Unmarshal([]byte(security.SeccompLocalhostProfileContent), &profile); err != nil {
-		return nil, fmt.Errorf("failed to decode seccomp profile %q: %w", security.SeccompLocalhostProfile, err)
-	}
-
-	return &profile, nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/statuslog"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -176,81 +177,7 @@ func (ctrl *StatusController) reconcileContainerStatus(
 
 	// This is the one place with a before-and-after view of the aggregate, so it is where a state
 	// change is worth a line in the log rather than in every controller that causes one.
-	logContainerStatusTransition(logger, containerSpecID, before, after)
+	statuslog.Log(logger, containerSpecID, before, after)
 
 	return nil
-}
-
-// logContainerStatusTransition reports a change in the aggregated state, health or error of one container.
-func logContainerStatusTransition(logger *zap.Logger, containerSpecID string, before, after containers.ContainerStatusSpec) {
-	if before.State != after.State {
-		fields := []zap.Field{
-			zap.String("container", containerSpecID),
-			zap.Stringer("from", before.State),
-			zap.Stringer("to", after.State),
-			zap.Stringer("health", after.Health),
-		}
-
-		if len(after.WaitingFor) > 0 {
-			fields = append(fields, zap.Strings("waitingFor", after.WaitingFor))
-		}
-
-		if after.PID != 0 {
-			fields = append(fields, zap.Uint32("pid", after.PID))
-		}
-
-		fields = appendContainerErrorFields(fields, after)
-
-		logger.Info("container state changed", fields...)
-
-		return
-	}
-
-	// Within one state, health only moves on the outcome of a health check.
-	if before.Health != after.Health {
-		fields := []zap.Field{
-			zap.String("container", containerSpecID),
-			zap.Stringer("state", after.State),
-			zap.Stringer("from", before.Health),
-			zap.Stringer("to", after.Health),
-		}
-
-		fields = appendContainerErrorFields(fields, after)
-
-		// Log degradation at warn, so it (and its error) shows up when filtering for warnings.
-		if after.Health == containers.ContainerHealthDegraded {
-			logger.Warn("container health changed", fields...)
-		} else {
-			logger.Info("container health changed", fields...)
-		}
-
-		return
-	}
-
-	// A container that stays in the same state but picks up a new error has still made news.
-	if after.Error != "" && (before.Error != after.Error || before.ErrorLastLog != after.ErrorLastLog) {
-		fields := []zap.Field{
-			zap.String("container", containerSpecID),
-			zap.Stringer("state", after.State),
-		}
-
-		fields = appendContainerErrorFields(fields, after)
-
-		logger.Warn("container reported an error", fields...)
-	}
-}
-
-// appendContainerErrorFields appends the log fields for a container's error and last log, if set.
-func appendContainerErrorFields(fields []zap.Field, status containers.ContainerStatusSpec) []zap.Field {
-	if status.Error == "" {
-		return fields
-	}
-
-	fields = append(fields, zap.String("error", status.Error))
-
-	if status.ErrorLastLog != "" {
-		fields = append(fields, zap.String("lastLog", status.ErrorLastLog))
-	}
-
-	return fields
 }
