@@ -6,6 +6,7 @@ option go_package = "github.com/siderolabs/talos/pkg/machinery/api/resource/defi
 option java_package = "dev.talos.api.resource.definitions.hardware";
 
 import "common/common.proto";
+import "resource/definitions/enums/enums.proto";
 
 // BMCDeviceSpec describes a BMC as reported over the local IPMI interface.
 //
@@ -174,6 +175,7 @@ message PCIDriverRebindConfigSpec {
 message PCIDriverRebindStatusSpec {
   string pciid = 1;
   string target_driver = 2;
+  talos.resource.definitions.enums.HardwarePCIDriverRebindPhase phase = 3;
 }
 
 // ProcessorSpec represents a single processor.

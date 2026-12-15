@@ -1008,6 +1008,15 @@ enum StorageStoragePoolVolumeCopyPhase {
   STORAGE_POOL_VOLUME_COPY_PHASE_SOURCE_REQUIRED = 7;
 }
 
+// HardwarePCIDriverRebindPhase describes the phase of a PCI driver rebind.
+enum HardwarePCIDriverRebindPhase {
+  PCI_DRIVER_REBIND_PHASE_PENDING = 0;
+  PCI_DRIVER_REBIND_PHASE_MOVING = 1;
+  PCI_DRIVER_REBIND_PHASE_BOUND = 2;
+  PCI_DRIVER_REBIND_PHASE_RELEASING = 3;
+  PCI_DRIVER_REBIND_PHASE_FAILED = 4;
+}
+
 // NetworkConfigLayer describes network configuration layers, with lowest priority first.
 enum NetworkConfigLayer {
   CONFIG_DEFAULT = 0;

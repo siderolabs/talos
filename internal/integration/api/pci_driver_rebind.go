@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
+	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/helpers"
 	"github.com/siderolabs/talos/internal/integration/base"
@@ -113,12 +115,11 @@ func (suite *PCIDriverRebindSuite) TestIOMMURebind() {
 
 	suite.PatchMachineConfig(nodeCtx, kernelModuleDocument, cfgDocument)
 
-	_, err = suite.Client.State().WatchFor(nodeCtx, hardware.NewPCIDriverRebindStatus(pciDeviceID).Metadata(), state.WithEventTypes(state.Created, state.Updated))
-	suite.Require().NoError(err)
-
 	defer func() {
 		suite.RemoveMachineConfigDocuments(nodeCtx, cfgDocument.MetaKind, runtimecfg.KernelModuleConfigKind)
 	}()
+
+	suite.waitForBoundDriver(nodeCtx, pciDeviceID, cfgDocument.PCITargetDriver)
 
 	// after applying the patch the device should be bound to vfio-pci
 	suite.validateDriver(nodeCtx, pciDeviceID, "vfio-pci")
@@ -127,8 +128,7 @@ func (suite *PCIDriverRebindSuite) TestIOMMURebind() {
 
 	suite.PatchMachineConfig(nodeCtx, cfgDocument)
 
-	_, err = suite.Client.State().WatchFor(nodeCtx, hardware.NewPCIDriverRebindStatus(pciDeviceID).Metadata(), state.WithEventTypes(state.Updated))
-	suite.Require().NoError(err)
+	suite.waitForBoundDriver(nodeCtx, pciDeviceID, cfgDocument.PCITargetDriver)
 
 	// verify that an update to the target driver takes effect
 	suite.validateDriver(nodeCtx, pciDeviceID, "e1000")
@@ -138,8 +138,7 @@ func (suite *PCIDriverRebindSuite) TestIOMMURebind() {
 
 	suite.PatchMachineConfig(nodeCtx, cfgDocument)
 
-	_, err = suite.Client.State().WatchFor(nodeCtx, hardware.NewPCIDriverRebindStatus(pciDeviceID).Metadata(), state.WithEventTypes(state.Updated))
-	suite.Require().NoError(err)
+	suite.waitForBoundDriver(nodeCtx, pciDeviceID, cfgDocument.PCITargetDriver)
 
 	// verify that the update has taken effect
 	suite.validateDriver(nodeCtx, pciDeviceID, "vfio-pci")
@@ -152,6 +151,15 @@ func (suite *PCIDriverRebindSuite) TestIOMMURebind() {
 
 	// verify that the device is back to original host driver
 	suite.validateDriver(nodeCtx, pciDeviceID, "e1000")
+}
+
+func (suite *PCIDriverRebindSuite) waitForBoundDriver(ctx context.Context, pciID, target string) {
+	suite.T().Helper()
+
+	rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), pciID, func(status *hardware.PCIDriverRebindStatus, asrt *assert.Assertions) {
+		asrt.Equal(hardware.PCIDriverRebindPhaseBound, status.TypedSpec().Phase)
+		asrt.Equal(target, status.TypedSpec().TargetDriver)
+	})
 }
 
 func (suite *PCIDriverRebindSuite) validateDriver(nodeCtx context.Context, pciDeviceID, driver string) {

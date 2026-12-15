@@ -356,6 +356,7 @@ description: Talos gRPC API reference.
     - [CriImageCacheCopyStatus](#talos.resource.definitions.enums.CriImageCacheCopyStatus)
     - [CriImageCacheStatus](#talos.resource.definitions.enums.CriImageCacheStatus)
     - [EtcdMembershipPhase](#talos.resource.definitions.enums.EtcdMembershipPhase)
+    - [HardwarePCIDriverRebindPhase](#talos.resource.definitions.enums.HardwarePCIDriverRebindPhase)
     - [HypervisorCloudInitPhase](#talos.resource.definitions.enums.HypervisorCloudInitPhase)
     - [HypervisorContentLibraryPhase](#talos.resource.definitions.enums.HypervisorContentLibraryPhase)
     - [HypervisorVirtualMachineDiskPhase](#talos.resource.definitions.enums.HypervisorVirtualMachineDiskPhase)
@@ -6098,6 +6099,21 @@ EtcdMembershipPhase describes the phase of the etcd cluster membership of this m
 
 
 
+<a name="talos.resource.definitions.enums.HardwarePCIDriverRebindPhase"></a>
+
+### HardwarePCIDriverRebindPhase
+HardwarePCIDriverRebindPhase describes the phase of a PCI driver rebind.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| PCI_DRIVER_REBIND_PHASE_PENDING | 0 |  |
+| PCI_DRIVER_REBIND_PHASE_MOVING | 1 |  |
+| PCI_DRIVER_REBIND_PHASE_BOUND | 2 |  |
+| PCI_DRIVER_REBIND_PHASE_RELEASING | 3 |  |
+| PCI_DRIVER_REBIND_PHASE_FAILED | 4 |  |
+
+
+
 <a name="talos.resource.definitions.enums.HypervisorCloudInitPhase"></a>
 
 ### HypervisorCloudInitPhase
@@ -9701,6 +9717,7 @@ PCIDriverRebindStatusSpec describes status of rebinded drivers.
 | ----- | ---- | ----- | ----------- |
 | pciid | [string](#string) |  |  |
 | target_driver | [string](#string) |  |  |
+| phase | [talos.resource.definitions.enums.HardwarePCIDriverRebindPhase](#talos.resource.definitions.enums.HardwarePCIDriverRebindPhase) |  |  |
 
 
 
