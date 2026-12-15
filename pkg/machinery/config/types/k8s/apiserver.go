@@ -71,6 +71,9 @@ type KubeAPIServerConfigV1Alpha1 struct {
 	//     `authorization-config`, `authorization-mode` and `authorization-webhook-*` are set via `KubeAuthorizerConfig`.
 	//
 	//     The single exception is `oidc-signing-algs`, which cannot be set at all: see `KubeAuthenticationConfig`.
+	//
+	//     Argument values are not treated as secrets: the command line of every process can be
+	//     read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.
 	//   schema:
 	//     type: object
 	//     additionalProperties:

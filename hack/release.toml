@@ -42,6 +42,20 @@ The `kube-root-ca.crt` ConfigMap (mounted into every pod as `ca.crt`) now contai
 This allows the pods to trust both the old and the new CA while the Kubernetes CA is being rotated.
 """
 
+    [notes.20_extra_manifest_url_credentials]
+        title = "Extra Manifest URL Credentials"
+        description = """\
+Credentials in the URLs of extra manifests (`KubeExternalManifestConfig`, `.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests`)
+are now redacted for `os:reader` clients and in the logs: the user info is replaced whole, and the query parameters keep their names but lose their values.
+Pass the credentials for a manifest download in the headers instead of the URL whenever possible.
+
+The manifests which are named after their URL (`.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests`) are now named after the redacted URL,
+so a URL which carries credentials gets a new name, and a new `Manifests.kubernetes.talos.dev` resource ID, on upgrade.
+
+Command line arguments (`extraArgs`, container `entrypoint` and `args`, static pod `command` and `args`) are not treated as secrets:
+the command line of every process can be read with the `os:reader` role (`talosctl processes`), so pass secrets with environment variables or in files instead.
+"""
+
     [notes.20_talos_containers]
         title = "Talos Containers"
         description = """\

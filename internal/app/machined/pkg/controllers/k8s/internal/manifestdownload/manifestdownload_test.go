@@ -396,6 +396,44 @@ func TestDownloadInvalidURL(t *testing.T) {
 	}
 }
 
+// TestDownloadErrorRedactsURL checks that the credentials carried in the URL don't make it into the
+// error, which ends up in the logs.
+func TestDownloadErrorRedactsURL(t *testing.T) {
+	t.Parallel()
+
+	// a server which is gone by the time it is downloaded from, so that the HTTP client fails
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+
+	for _, test := range []struct {
+		name          string
+		url           string
+		expectedError string
+	}{
+		{
+			name:          "unparsable URL",
+			url:           "https://user:hunter2@example.com/%zz?token=s3cret",
+			expectedError: "error parsing URL",
+		},
+		{
+			name:          "failed request",
+			url:           strings.Replace(srv.URL, "://", "://user:hunter2@", 1) + "/manifest.yaml?token=s3cret",
+			expectedError: "token=REDACTED",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := manifestdownload.Download(t.Context(), http.DefaultClient, test.url, nil)
+			require.ErrorContains(t, err, test.expectedError)
+
+			assert.NotContains(t, err.Error(), "hunter2")
+			assert.NotContains(t, err.Error(), "s3cret")
+			assert.NotContains(t, err.Error(), "user")
+		})
+	}
+}
+
 func TestDownloadSizeLimit(t *testing.T) {
 	t.Parallel()
 

@@ -41,7 +41,7 @@ kubeNetworkPoliciesArgs:
 |`backendMTU` |uint32 |Transport MTU to be used for the pod network.<br><br>Flannel will subtract encapsulation overhead from this MTU to calculate<br>the MTU of the pod interface.<br>If not set, the default is auto-detection of MTU by Flannel.<br>If KubeSpan is enabled, and the value is not set, defaults to KubeSpan MTU.  | |
 |`backendExtraConfig` |Unstructured |Extra configuration for Flannel backend.<br><br>The content of this field depends on the backend type used.<br>The value of this field will be patched into Flannel configuration 'Backend' section as-is.  | |
 |`resources` |<a href="#KubeFlannelCNIConfig.resources">ResourcesConfig</a> |Resources configuration for Flannel main container.  | |
-|`extraArgs` |[]string |Extra arguments for 'flanneld'. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+|`extraArgs` |[]string |Extra arguments for 'flanneld'.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets in files instead. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 extraArgs:
     - --iface-can-reach=192.168.1.1
 {{< /highlight >}}</details> | |

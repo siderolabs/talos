@@ -803,6 +803,91 @@ func (suite *K8sControlPlaneSuite) TestReconcileExternalCloudProvider() {
 	)
 }
 
+func (suite *K8sControlPlaneSuite) TestReconcileExtraManifestURLCredentials() {
+	u, err := url.Parse("https://foo:6443")
+	suite.Require().NoError(err)
+
+	cfg := config.NewMachineConfig(
+		container.NewV1Alpha1(
+			&v1alpha1.Config{
+				ConfigVersion: "v1alpha1",
+				MachineConfig: &v1alpha1.MachineConfig{
+					MachineType: "controlplane",
+				},
+				ClusterConfig: &v1alpha1.ClusterConfig{
+					ClusterNetwork: &v1alpha1.ClusterNetworkConfig{}, //nolint:staticcheck // testing deprecated field
+					ControlPlane: &v1alpha1.ControlPlaneConfig{ //nolint:staticcheck // testing deprecated field
+						Endpoint: &v1alpha1.Endpoint{
+							URL: u,
+						},
+					},
+					ExternalCloudProviderConfig: &v1alpha1.ExternalCloudProviderConfig{
+						ExternalEnabled: new(true),
+						ExternalManifests: []string{
+							"https://example.com/ccm.yaml?token=s3cret",
+						},
+					},
+					ExtraManifests: []string{ //nolint:staticcheck // legacy config
+						"https://example.com/cni.yaml",
+						"https://user:hunter2@example.com/csi.yaml",
+						"https://example.com/manifest?name=a",
+						"https://example.com/manifest?name=b",
+						"https://example.com/manifest?name=a",
+					},
+				},
+			},
+		),
+	)
+
+	suite.setupMachine(cfg)
+
+	r := constants.Redacted
+
+	rtestutils.AssertResources(
+		suite.Ctx(), suite.T(), suite.State(), []resource.ID{k8s.ExtraManifestsConfigID},
+		func(extraManifests *k8s.ExtraManifestsConfig, assert *assert.Assertions) {
+			// the URLs stay as they are, the names lose the credentials, as they make the resource IDs
+			assert.Equal(
+				[]k8s.ExtraManifest{
+					{
+						Name:     "https://example.com/ccm.yaml?token=" + r,
+						URL:      "https://example.com/ccm.yaml?token=s3cret",
+						Priority: "30",
+					},
+					{
+						Name:     "https://example.com/cni.yaml",
+						URL:      "https://example.com/cni.yaml",
+						Priority: "99",
+					},
+					{
+						Name:     "https://" + r + "@example.com/csi.yaml",
+						URL:      "https://user:hunter2@example.com/csi.yaml",
+						Priority: "99",
+					},
+					{
+						Name:     "https://example.com/manifest?name=" + r,
+						URL:      "https://example.com/manifest?name=a",
+						Priority: "99",
+					},
+					{
+						// a different URL with the same redacted name gets a name of its own
+						Name:     "https://example.com/manifest?name=" + r + " (2)",
+						URL:      "https://example.com/manifest?name=b",
+						Priority: "99",
+					},
+					{
+						// the same URL listed twice keeps the same name
+						Name:     "https://example.com/manifest?name=" + r,
+						URL:      "https://example.com/manifest?name=a",
+						Priority: "99",
+					},
+				},
+				extraManifests.TypedSpec().ExtraManifests,
+			)
+		},
+	)
+}
+
 func (suite *K8sControlPlaneSuite) TestReconcileInlineManifests() {
 	u, err := url.Parse("https://foo:6443")
 	suite.Require().NoError(err)

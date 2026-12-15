@@ -90,6 +90,9 @@ type KubeFlannelCNIConfigV1Alpha1 struct {
 	FlannelResources ResourcesConfig `yaml:"resources,omitempty"`
 	//   description: |
 	//     Extra arguments for 'flanneld'.
+	//
+	//     Argument values are not treated as secrets: the command line of every process can be
+	//     read with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.
 	//   examples:
 	//     - value: >
 	//         []string{"--iface-can-reach=192.168.1.1"}

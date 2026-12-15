@@ -63,7 +63,7 @@ func (EtcdMemberConfigV1Alpha1) Doc() *encoder.Doc {
 				Name:        "extraArgs",
 				Type:        "Args",
 				Note:        "",
-				Description: "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n- `name`\n- `data-dir`\n- `initial-cluster-state`\n- `listen-peer-urls`\n- `listen-client-urls`\n- `cert-file`\n- `key-file`\n- `trusted-ca-file`\n- `peer-client-cert-auth`\n- `peer-cert-file`\n- `peer-trusted-ca-file`\n- `peer-key-file`",
+				Description: "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n- `name`\n- `data-dir`\n- `initial-cluster-state`\n- `listen-peer-urls`\n- `listen-client-urls`\n- `cert-file`\n- `key-file`\n- `trusted-ca-file`\n- `peer-client-cert-auth`\n- `peer-cert-file`\n- `peer-trusted-ca-file`\n- `peer-key-file`\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Extra arguments to supply to etcd." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{

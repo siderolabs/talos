@@ -83,6 +83,9 @@ type EtcdMemberConfigV1Alpha1 struct {
 	//     - `peer-cert-file`
 	//     - `peer-trusted-ca-file`
 	//     - `peer-key-file`
+	//
+	//     Argument values are not treated as secrets: the command line of every process can be
+	//     read with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.
 	//   schema:
 	//     type: object
 	//     additionalProperties:

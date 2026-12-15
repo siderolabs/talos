@@ -1552,9 +1552,9 @@
           },
           "type": "array",
           "title": "entrypoint",
-          "description": "Overrides the image’s ENTRYPOINT.\n\nUnset means the image’s own entrypoint is used.\n",
-          "markdownDescription": "Overrides the image's ENTRYPOINT.\n\nUnset means the image's own entrypoint is used.",
-          "x-intellij-html-description": "\u003cp\u003eOverrides the image\u0026rsquo;s ENTRYPOINT.\u003c/p\u003e\n\n\u003cp\u003eUnset means the image\u0026rsquo;s own entrypoint is used.\u003c/p\u003e\n"
+          "description": "Overrides the image’s ENTRYPOINT.\n\nUnset means the image’s own entrypoint is used.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets with environment or in mounted files instead.\n",
+          "markdownDescription": "Overrides the image's ENTRYPOINT.\n\nUnset means the image's own entrypoint is used.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.",
+          "x-intellij-html-description": "\u003cp\u003eOverrides the image\u0026rsquo;s ENTRYPOINT.\u003c/p\u003e\n\n\u003cp\u003eUnset means the image\u0026rsquo;s own entrypoint is used.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenvironment\u003c/code\u003e or in mounted files instead.\u003c/p\u003e\n"
         },
         "args": {
           "items": {
@@ -1562,9 +1562,9 @@
           },
           "type": "array",
           "title": "args",
-          "description": "Overrides the image’s CMD.\n",
-          "markdownDescription": "Overrides the image's CMD.",
-          "x-intellij-html-description": "\u003cp\u003eOverrides the image\u0026rsquo;s CMD.\u003c/p\u003e\n"
+          "description": "Overrides the image’s CMD.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets with environment or in mounted files instead.\n",
+          "markdownDescription": "Overrides the image's CMD.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.",
+          "x-intellij-html-description": "\u003cp\u003eOverrides the image\u0026rsquo;s CMD.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenvironment\u003c/code\u003e or in mounted files instead.\u003c/p\u003e\n"
         },
         "workingDir": {
           "type": "string",
@@ -2800,9 +2800,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n\nname\ndata-dir\ninitial-cluster-state\nlisten-peer-urls\nlisten-client-urls\ncert-file\nkey-file\ntrusted-ca-file\npeer-client-cert-auth\npeer-cert-file\npeer-trusted-ca-file\npeer-key-file\n\n",
-          "markdownDescription": "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n- `name`\n- `data-dir`\n- `initial-cluster-state`\n- `listen-peer-urls`\n- `listen-client-urls`\n- `cert-file`\n- `key-file`\n- `trusted-ca-file`\n- `peer-client-cert-auth`\n- `peer-cert-file`\n- `peer-trusted-ca-file`\n- `peer-key-file`",
-          "x-intellij-html-description": "\u003cp\u003eExtra arguments to supply to etcd.\u003c/p\u003e\n\n\u003cp\u003eNote that the following args are not allowed:\u003c/p\u003e\n\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003ename\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003edata-dir\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003einitial-cluster-state\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003elisten-peer-urls\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003elisten-client-urls\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003ecert-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003ekey-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003etrusted-ca-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-client-cert-auth\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-cert-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-trusted-ca-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-key-file\u003c/code\u003e\u003c/li\u003e\n\u003c/ul\u003e\n"
+          "description": "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n\nname\ndata-dir\ninitial-cluster-state\nlisten-peer-urls\nlisten-client-urls\ncert-file\nkey-file\ntrusted-ca-file\npeer-client-cert-auth\npeer-cert-file\npeer-trusted-ca-file\npeer-key-file\n\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets in files instead.\n",
+          "markdownDescription": "Extra arguments to supply to etcd.\n\nNote that the following args are not allowed:\n\n- `name`\n- `data-dir`\n- `initial-cluster-state`\n- `listen-peer-urls`\n- `listen-client-urls`\n- `cert-file`\n- `key-file`\n- `trusted-ca-file`\n- `peer-client-cert-auth`\n- `peer-cert-file`\n- `peer-trusted-ca-file`\n- `peer-key-file`\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra arguments to supply to etcd.\u003c/p\u003e\n\n\u003cp\u003eNote that the following args are not allowed:\u003c/p\u003e\n\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003ename\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003edata-dir\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003einitial-cluster-state\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003elisten-peer-urls\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003elisten-client-urls\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003ecert-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003ekey-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003etrusted-ca-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-client-cert-auth\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-cert-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-trusted-ca-file\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epeer-key-file\u003c/code\u003e\u003c/li\u003e\n\u003c/ul\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets in files instead.\u003c/p\u003e\n"
         },
         "advertisedSubnets": {
           "items": {
@@ -4187,9 +4187,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra command line arguments to supply to the kube-apiserver.\n\nArguments owned by other configuration documents are rejected:\nanonymous-auth, authentication-config and oidc-* are set via KubeAuthenticationConfig,\nauthentication-token-webhook-* are set via KubeAuthenticationWebhookConfig, while\nauthorization-config, authorization-mode and authorization-webhook-* are set via KubeAuthorizerConfig.\n\nThe single exception is oidc-signing-algs, which cannot be set at all: see KubeAuthenticationConfig.\n",
-          "markdownDescription": "Extra command line arguments to supply to the kube-apiserver.\n\nArguments owned by other configuration documents are rejected:\n`anonymous-auth`, `authentication-config` and `oidc-*` are set via `KubeAuthenticationConfig`,\n`authentication-token-webhook-*` are set via `KubeAuthenticationWebhookConfig`, while\n`authorization-config`, `authorization-mode` and `authorization-webhook-*` are set via `KubeAuthorizerConfig`.\n\nThe single exception is `oidc-signing-algs`, which cannot be set at all: see `KubeAuthenticationConfig`.",
-          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-apiserver.\u003c/p\u003e\n\n\u003cp\u003eArguments owned by other configuration documents are rejected:\n\u003ccode\u003eanonymous-auth\u003c/code\u003e, \u003ccode\u003eauthentication-config\u003c/code\u003e and \u003ccode\u003eoidc-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthenticationConfig\u003c/code\u003e,\n\u003ccode\u003eauthentication-token-webhook-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthenticationWebhookConfig\u003c/code\u003e, while\n\u003ccode\u003eauthorization-config\u003c/code\u003e, \u003ccode\u003eauthorization-mode\u003c/code\u003e and \u003ccode\u003eauthorization-webhook-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthorizerConfig\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eThe single exception is \u003ccode\u003eoidc-signing-algs\u003c/code\u003e, which cannot be set at all: see \u003ccode\u003eKubeAuthenticationConfig\u003c/code\u003e.\u003c/p\u003e\n"
+          "description": "Extra command line arguments to supply to the kube-apiserver.\n\nArguments owned by other configuration documents are rejected:\nanonymous-auth, authentication-config and oidc-* are set via KubeAuthenticationConfig,\nauthentication-token-webhook-* are set via KubeAuthenticationWebhookConfig, while\nauthorization-config, authorization-mode and authorization-webhook-* are set via KubeAuthorizerConfig.\n\nThe single exception is oidc-signing-algs, which cannot be set at all: see KubeAuthenticationConfig.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets with env or in files instead.\n",
+          "markdownDescription": "Extra command line arguments to supply to the kube-apiserver.\n\nArguments owned by other configuration documents are rejected:\n`anonymous-auth`, `authentication-config` and `oidc-*` are set via `KubeAuthenticationConfig`,\n`authentication-token-webhook-*` are set via `KubeAuthenticationWebhookConfig`, while\n`authorization-config`, `authorization-mode` and `authorization-webhook-*` are set via `KubeAuthorizerConfig`.\n\nThe single exception is `oidc-signing-algs`, which cannot be set at all: see `KubeAuthenticationConfig`.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-apiserver.\u003c/p\u003e\n\n\u003cp\u003eArguments owned by other configuration documents are rejected:\n\u003ccode\u003eanonymous-auth\u003c/code\u003e, \u003ccode\u003eauthentication-config\u003c/code\u003e and \u003ccode\u003eoidc-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthenticationConfig\u003c/code\u003e,\n\u003ccode\u003eauthentication-token-webhook-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthenticationWebhookConfig\u003c/code\u003e, while\n\u003ccode\u003eauthorization-config\u003c/code\u003e, \u003ccode\u003eauthorization-mode\u003c/code\u003e and \u003ccode\u003eauthorization-webhook-*\u003c/code\u003e are set via \u003ccode\u003eKubeAuthorizerConfig\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eThe single exception is \u003ccode\u003eoidc-signing-algs\u003c/code\u003e, which cannot be set at all: see \u003ccode\u003eKubeAuthenticationConfig\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenv\u003c/code\u003e or in files instead.\u003c/p\u003e\n"
         },
         "env": {
           "patternProperties": {
@@ -4626,9 +4626,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra command line arguments to supply to the kube-controller-manager.\n",
-          "markdownDescription": "Extra command line arguments to supply to the kube-controller-manager.",
-          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-controller-manager.\u003c/p\u003e\n"
+          "description": "Extra command line arguments to supply to the kube-controller-manager.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets with env or in files instead.\n",
+          "markdownDescription": "Extra command line arguments to supply to the kube-controller-manager.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-controller-manager.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenv\u003c/code\u003e or in files instead.\u003c/p\u003e\n"
         },
         "env": {
           "patternProperties": {
@@ -4840,17 +4840,17 @@
           },
           "type": "object",
           "title": "headers",
-          "description": "Optional HTTP headers to use when downloading the manifest.\n",
-          "markdownDescription": "Optional HTTP headers to use when downloading the manifest.",
-          "x-intellij-html-description": "\u003cp\u003eOptional HTTP headers to use when downloading the manifest.\u003c/p\u003e\n"
+          "description": "Optional HTTP headers to use when downloading the manifest.\n\nCredentials for the download, such as an Authorization header, belong here rather than in the url.\n",
+          "markdownDescription": "Optional HTTP headers to use when downloading the manifest.\n\nCredentials for the download, such as an `Authorization` header, belong here rather than in the `url`.",
+          "x-intellij-html-description": "\u003cp\u003eOptional HTTP headers to use when downloading the manifest.\u003c/p\u003e\n\n\u003cp\u003eCredentials for the download, such as an \u003ccode\u003eAuthorization\u003c/code\u003e header, belong here rather than in the \u003ccode\u003eurl\u003c/code\u003e.\u003c/p\u003e\n"
         },
         "url": {
           "type": "string",
           "pattern": "^(http|https)://",
           "title": "url",
-          "description": "Kubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.\n",
-          "markdownDescription": "Kubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.",
-          "x-intellij-html-description": "\u003cp\u003eKubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.\u003c/p\u003e\n"
+          "description": "Kubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.\n\nPass credentials for the download in headers instead of the URL. Credentials in the URL itself\n(the user info or the query string) are redacted when read with the os:reader role, but a\nsecret in the URL path can’t be told apart from the rest of the path and is not.\n",
+          "markdownDescription": "Kubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.\n\nPass credentials for the download in `headers` instead of the URL. Credentials in the URL itself\n(the user info or the query string) are redacted when read with the `os:reader` role, but a\nsecret in the URL path can't be told apart from the rest of the path and is not.",
+          "x-intellij-html-description": "\u003cp\u003eKubernetes manifest definition, via the URL to download it from.\nPlease note that Talos does not watch URL contents, and might download\nthe manifest only once, during the boot.\u003c/p\u003e\n\n\u003cp\u003ePass credentials for the download in \u003ccode\u003eheaders\u003c/code\u003e instead of the URL. Credentials in the URL itself\n(the user info or the query string) are redacted when read with the \u003ccode\u003eos:reader\u003c/code\u003e role, but a\nsecret in the URL path can\u0026rsquo;t be told apart from the rest of the path and is not.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,
@@ -4924,9 +4924,9 @@
           },
           "type": "array",
           "title": "extraArgs",
-          "description": "Extra arguments for ‘flanneld’.\n",
-          "markdownDescription": "Extra arguments for 'flanneld'.",
-          "x-intellij-html-description": "\u003cp\u003eExtra arguments for \u0026lsquo;flanneld\u0026rsquo;.\u003c/p\u003e\n"
+          "description": "Extra arguments for ‘flanneld’.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets in files instead.\n",
+          "markdownDescription": "Extra arguments for 'flanneld'.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra arguments for \u0026lsquo;flanneld\u0026rsquo;.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets in files instead.\u003c/p\u003e\n"
         },
         "kubeNetworkPoliciesEnabled": {
           "type": "boolean",
@@ -5278,9 +5278,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra arguments to supply to kube-proxy.\n\nPlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.\n",
-          "markdownDescription": "Extra arguments to supply to kube-proxy.\n\nPlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.",
-          "x-intellij-html-description": "\u003cp\u003eExtra arguments to supply to kube-proxy.\u003c/p\u003e\n\n\u003cp\u003ePlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.\u003c/p\u003e\n"
+          "description": "Extra arguments to supply to kube-proxy.\n\nPlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets in files instead.\n",
+          "markdownDescription": "Extra arguments to supply to kube-proxy.\n\nPlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra arguments to supply to kube-proxy.\u003c/p\u003e\n\n\u003cp\u003ePlease note that kube-proxy is configured with a configuration file,\nso most flags have no effect.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets in files instead.\u003c/p\u003e\n"
         },
         "resources": {
           "type": "object",
@@ -5356,9 +5356,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra command line arguments to supply to the kube-scheduler.\n\nIt is preferable to use config field to provide configuration overrides.\n",
-          "markdownDescription": "Extra command line arguments to supply to the kube-scheduler.\n\nIt is preferable to use `config` field to provide configuration overrides.",
-          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-scheduler.\u003c/p\u003e\n\n\u003cp\u003eIt is preferable to use \u003ccode\u003econfig\u003c/code\u003e field to provide configuration overrides.\u003c/p\u003e\n"
+          "description": "Extra command line arguments to supply to the kube-scheduler.\n\nIt is preferable to use config field to provide configuration overrides.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets with env or in files instead.\n",
+          "markdownDescription": "Extra command line arguments to supply to the kube-scheduler.\n\nIt is preferable to use `config` field to provide configuration overrides.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kube-scheduler.\u003c/p\u003e\n\n\u003cp\u003eIt is preferable to use \u003ccode\u003econfig\u003c/code\u003e field to provide configuration overrides.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenv\u003c/code\u003e or in files instead.\u003c/p\u003e\n"
         },
         "env": {
           "patternProperties": {
@@ -5463,9 +5463,9 @@
         "pod": {
           "type": "object",
           "title": "pod",
-          "description": "Static pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn’t validate the pod definition.\nUpdates to this field can be applied without a reboot.\n\nSee https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/.\n",
-          "markdownDescription": "Static pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn't validate the pod definition.\nUpdates to this field can be applied without a reboot.\n\nSee https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/.",
-          "x-intellij-html-description": "\u003cp\u003eStatic pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn\u0026rsquo;t validate the pod definition.\nUpdates to this field can be applied without a reboot.\u003c/p\u003e\n\n\u003cp\u003eSee \u003ca href=\"https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/\" target=\"_blank\"\u003ehttps://kubernetes.io/docs/tasks/configure-pod-container/static-pod/\u003c/a\u003e.\u003c/p\u003e\n"
+          "description": "Static pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn’t validate the pod definition.\nUpdates to this field can be applied without a reboot.\n\nSee https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/.\n\nThe container command and arguments are not treated as secrets: the command line of every process\ncan be read with the os:reader role (talosctl processes). Pass secrets with env or in files instead.\n",
+          "markdownDescription": "Static pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn't validate the pod definition.\nUpdates to this field can be applied without a reboot.\n\nSee https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/.\n\nThe container command and arguments are not treated as secrets: the command line of every process\ncan be read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eStatic pods can be used to run components which should be started before the Kubernetes control plane is up.\nTalos doesn\u0026rsquo;t validate the pod definition.\nUpdates to this field can be applied without a reboot.\u003c/p\u003e\n\n\u003cp\u003eSee \u003ca href=\"https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/\" target=\"_blank\"\u003ehttps://kubernetes.io/docs/tasks/configure-pod-container/static-pod/\u003c/a\u003e.\u003c/p\u003e\n\n\u003cp\u003eThe container command and arguments are not treated as secrets: the command line of every process\ncan be read with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets with \u003ccode\u003eenv\u003c/code\u003e or in files instead.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,
@@ -5577,9 +5577,9 @@
           },
           "type": "object",
           "title": "extraArgs",
-          "description": "Extra command line arguments to supply to the kubelet.\n\nIt is preferable to use config field to provide configuration overrides.\n",
-          "markdownDescription": "Extra command line arguments to supply to the kubelet.\n\nIt is preferable to use `config` field to provide configuration overrides.",
-          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kubelet.\u003c/p\u003e\n\n\u003cp\u003eIt is preferable to use \u003ccode\u003econfig\u003c/code\u003e field to provide configuration overrides.\u003c/p\u003e\n"
+          "description": "Extra command line arguments to supply to the kubelet.\n\nIt is preferable to use config field to provide configuration overrides.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the os:reader role (talosctl processes). Pass secrets in files instead.\n",
+          "markdownDescription": "Extra command line arguments to supply to the kubelet.\n\nIt is preferable to use `config` field to provide configuration overrides.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.",
+          "x-intellij-html-description": "\u003cp\u003eExtra command line arguments to supply to the kubelet.\u003c/p\u003e\n\n\u003cp\u003eIt is preferable to use \u003ccode\u003econfig\u003c/code\u003e field to provide configuration overrides.\u003c/p\u003e\n\n\u003cp\u003eArgument values are not treated as secrets: the command line of every process can be\nread with the \u003ccode\u003eos:reader\u003c/code\u003e role (\u003ccode\u003etalosctl processes\u003c/code\u003e). Pass secrets in files instead.\u003c/p\u003e\n"
         },
         "clusterDNS": {
           "items": {
@@ -10306,9 +10306,9 @@
           },
           "type": "array",
           "title": "manifests",
-          "description": "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\n",
-          "markdownDescription": "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.",
-          "x-intellij-html-description": "\u003cp\u003eA list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\u003c/p\u003e\n"
+          "description": "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\n\nCredentials in the URLs (the user info or the query string) are redacted when read with the\nos:reader role, but a secret in the URL path can’t be told apart from the rest of the path and is not.\n",
+          "markdownDescription": "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\n\nCredentials in the URLs (the user info or the query string) are redacted when read with the\n`os:reader` role, but a secret in the URL path can't be told apart from the rest of the path and is not.",
+          "x-intellij-html-description": "\u003cp\u003eA list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\u003c/p\u003e\n\n\u003cp\u003eCredentials in the URLs (the user info or the query string) are redacted when read with the\n\u003ccode\u003eos:reader\u003c/code\u003e role, but a secret in the URL path can\u0026rsquo;t be told apart from the rest of the path and is not.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,

@@ -131,7 +131,8 @@ func TestSchedulerConfigRedaction(t *testing.T) {
 }
 
 // TestExtraManifestsConfigRedaction covers the manifest download: the headers authenticate it, an
-// inline manifest may be a Secret, and the URL itself may carry credentials.
+// inline manifest may be a Secret, and the URL itself may carry credentials, in the userinfo or in the
+// query string.
 func TestExtraManifestsConfigRedaction(t *testing.T) {
 	t.Parallel()
 
@@ -151,15 +152,22 @@ func TestExtraManifestsConfigRedaction(t *testing.T) {
 				Name: "plain",
 				URL:  "https://example.com/plain.yaml",
 			},
+			{
+				Name: "https://bucket.s3.amazonaws.com/csi.yaml?X-Amz-Signature=" + constants.Redacted,
+				URL:  "https://bucket.s3.amazonaws.com/csi.yaml?X-Amz-Signature=deadbeef",
+			},
 		},
 	}
 
 	assert.True(t, spec.HasSecrets(resource.Metadata{}))
+	assert.True(t, (&k8s.ExtraManifestsConfigSpec{ExtraManifests: spec.ExtraManifests[3:]}).HasSecrets(resource.Metadata{}),
+		"a credential in the query string is a secret on its own")
+	assert.False(t, (&k8s.ExtraManifestsConfigSpec{ExtraManifests: spec.ExtraManifests[2:3]}).HasSecrets(resource.Metadata{}))
 
 	redacted := spec.DeepCopy()
 	redacted.RedactSecrets(resource.Metadata{})
 
-	assert.Equal(t, "https://user:"+constants.Redacted+"@example.com/cni.yaml", redacted.ExtraManifests[0].URL)
+	assert.Equal(t, "https://"+constants.Redacted+"@example.com/cni.yaml", redacted.ExtraManifests[0].URL)
 	assert.Equal(t, map[string]string{"Authorization": constants.Redacted}, redacted.ExtraManifests[0].ExtraHeaders)
 	assert.Equal(t, "cni", redacted.ExtraManifests[0].Name)
 	assert.Equal(t, "05", redacted.ExtraManifests[0].Priority)
@@ -168,6 +176,9 @@ func TestExtraManifestsConfigRedaction(t *testing.T) {
 
 	// a manifest which carries nothing sensitive comes through as it is
 	assert.Equal(t, spec.ExtraManifests[2], redacted.ExtraManifests[2])
+
+	// a pre-signed URL keeps the names of its query parameters, but not their values
+	assert.Equal(t, spec.ExtraManifests[3].Name, redacted.ExtraManifests[3].URL)
 
 	assert.Equal(t, "Bearer token", spec.ExtraManifests[0].ExtraHeaders["Authorization"],
 		"redacting the copy should not mutate the spec it was copied from")

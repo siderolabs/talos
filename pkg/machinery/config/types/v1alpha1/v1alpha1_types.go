@@ -1330,6 +1330,9 @@ type ExternalCloudProviderConfig struct {
 	//   description: |
 	//     A list of urls that point to additional manifests for an external cloud provider.
 	//     These will get automatically deployed as part of the bootstrap.
+	//
+	//     Credentials in the URLs (the user info or the query string) are redacted when read with the
+	//     `os:reader` role, but a secret in the URL path can't be told apart from the rest of the path and is not.
 	//   examples:
 	//     - value: >
 	//        []string{

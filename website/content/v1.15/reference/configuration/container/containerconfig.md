@@ -97,8 +97,8 @@ lifecycle:
 |`image` |string |OCI image reference supplying the container's root filesystem.<br><br>A digest-pinned reference (`repo@sha256:...`) is recommended: it is the only form<br>that guarantees the same bytes on every pull. Short references are accepted and<br>normalized, so `nginx` becomes `index.docker.io/library/nginx:latest`. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 image: docker.io/library/nginx:1.27
 {{< /highlight >}}</details> | |
-|`entrypoint` |[]string |Overrides the image's ENTRYPOINT.<br><br>Unset means the image's own entrypoint is used.  | |
-|`args` |[]string |Overrides the image's CMD.  | |
+|`entrypoint` |[]string |Overrides the image's ENTRYPOINT.<br><br>Unset means the image's own entrypoint is used.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.  | |
+|`args` |[]string |Overrides the image's CMD.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.  | |
 |`workingDir` |string |Overrides the image's WORKDIR.  | |
 |`runAs` |<a href="#ContainerConfig.runAs">ContainerRunAs</a> |Overrides the image's USER uid and/or gid.<br><br>There are no user namespaces, so a container running as uid 0 is root on the host.  | |
 |`environment` |[]string |Environment variables, in `KEY=value` form, merged over the image's own ENV.<br><br>Values are stored in the machine configuration verbatim, so treat anything put here<br>as being as sensitive as the machine configuration itself.  | |

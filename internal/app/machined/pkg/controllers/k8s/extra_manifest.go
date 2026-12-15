@@ -21,6 +21,7 @@ import (
 	k8sadapter "github.com/siderolabs/talos/internal/app/machined/pkg/adapters/k8s"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/k8s/internal/manifestdownload"
 	"github.com/siderolabs/talos/pkg/httpdefaults"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
@@ -160,12 +161,15 @@ func (ctrl *ExtraManifestController) processURL(ctx context.Context, r controlle
 
 	defer client.CloseIdleConnections()
 
+	// the URL may carry the credentials for the download, so only the redacted one goes to the logs
+	redactedURL, _ := redactable.RedactURL(manifest.URL)
+
 	contents, err := manifestdownload.Download(ctx, client, manifest.URL, manifest.ExtraHeaders)
 	if err != nil {
-		return fmt.Errorf("error downloading %q: %w", manifest.URL, err)
+		return fmt.Errorf("error downloading %q: %w", redactedURL, err)
 	}
 
-	logger.Sugar().Infof("downloaded manifest %q", manifest.URL)
+	logger.Sugar().Infof("downloaded manifest %q", redactedURL)
 
 	if err = safe.WriterModify(ctx, r, k8s.NewManifest(k8s.ControlPlaneNamespaceName, id),
 		func(r *k8s.Manifest) error {

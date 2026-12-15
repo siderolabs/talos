@@ -196,6 +196,10 @@ Problems in them are handled as ordinary bugs, and the docs should say plainly t
 
 - The operator's workstation and the talosconfig file stored on it.
 - Protecting a `talos.config` URL and the config behind it, apart from the OAuth2 flow Talos provides.
+- Secrets passed as command line arguments: `extraArgs`, container `entrypoint` and `args`, static pod `command` and `args`.
+  The command line of every process can be read with the `os:reader` role (`talosctl processes`), so arguments are not a place for secrets.
+  The redaction of `--flag=value` values in sensitive resources is best-effort only.
+  Environment variables, HTTP headers and files are the places for secrets.
 - Physical attacks beyond what disk encryption and Secure Boot address, such as hardware implants or cold-boot attacks.
 - Releases outside the two latest minor versions, as [SECURITY.md](SECURITY.md) states.
 - Takeover of a node in maintenance mode without SideroLink, by applying a machine config.

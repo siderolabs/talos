@@ -58,12 +58,18 @@ type KubeExternalManifestConfigV1Alpha1 struct {
 
 	//   description: |
 	//     Optional HTTP headers to use when downloading the manifest.
+	//
+	//     Credentials for the download, such as an `Authorization` header, belong here rather than in the `url`.
 	HeadersSpec map[string]string `yaml:"headers,omitempty"`
 
 	//   description: |
 	//     Kubernetes manifest definition, via the URL to download it from.
 	//     Please note that Talos does not watch URL contents, and might download
 	//     the manifest only once, during the boot.
+	//
+	//     Pass credentials for the download in `headers` instead of the URL. Credentials in the URL itself
+	//     (the user info or the query string) are redacted when read with the `os:reader` role, but a
+	//     secret in the URL path can't be told apart from the rest of the path and is not.
 	//   schema:
 	//     type: string
 	//     pattern: "^(http|https)://"

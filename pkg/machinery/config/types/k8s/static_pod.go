@@ -59,6 +59,9 @@ type KubeStaticPodConfigV1Alpha1 struct {
 	//     Updates to this field can be applied without a reboot.
 	//
 	//     See https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/.
+	//
+	//     The container command and arguments are not treated as secrets: the command line of every process
+	//     can be read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.
 	//   schema:
 	//     type: object
 	//   schemaRequired: true
