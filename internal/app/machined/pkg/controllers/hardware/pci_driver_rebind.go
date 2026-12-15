@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -34,6 +35,8 @@ type PCIDriverRebindController struct {
 	V1Alpha1Mode v1alpha1runtime.Mode
 
 	boundDevices map[string]struct{}
+	SysfsRoot    string
+	WriteFile    func(string, []byte, os.FileMode) error
 }
 
 // Name implements controller.Controller interface.
@@ -98,44 +101,30 @@ func (c *PCIDriverRebindController) Run(ctx context.Context, r controller.Runtim
 		touchedIDs := map[string]struct{}{}
 
 		for cfg := range pciDriverRebindConfigs.All() {
-			if err := c.handlePCIDriverReBind(cfg.TypedSpec().PCIID, cfg.TypedSpec().TargetDriver); err != nil {
+			pciID, targetDriver := cfg.TypedSpec().PCIID, cfg.TypedSpec().TargetDriver
+			if err := c.bindDevice(ctx, r, logger, pciID, targetDriver); err != nil {
 				return err
 			}
 
-			boundDriver, err := checkDeviceBoundDriver(cfg.TypedSpec().PCIID)
-			if err != nil {
-				return fmt.Errorf("error checking bound driver for device with id: %s, %w", cfg.TypedSpec().PCIID, err)
-			}
-
-			if boundDriver != cfg.TypedSpec().TargetDriver {
-				logger.Info(
-					"cannot validate if device is bound to target driver, ensure target driver module is loaded",
-					zap.String("id", cfg.TypedSpec().PCIID),
-					zap.String("targetDriver", cfg.TypedSpec().TargetDriver),
-				)
-			}
-
-			logger.Info("PCI device bound to target driver", zap.String("id", cfg.TypedSpec().PCIID), zap.String("targetDriver", cfg.TypedSpec().TargetDriver))
-
-			if err := safe.WriterModify[*hardware.PCIDriverRebindStatus](ctx, r, hardware.NewPCIDriverRebindStatus(cfg.TypedSpec().PCIID), func(res *hardware.PCIDriverRebindStatus) error {
-				res.TypedSpec().PCIID = cfg.TypedSpec().PCIID
-				res.TypedSpec().TargetDriver = cfg.TypedSpec().TargetDriver
-
-				return nil
-			}); err != nil {
-				return fmt.Errorf("error updating PCI rebind status: %w", err)
-			}
-
-			touchedIDs[cfg.TypedSpec().PCIID] = struct{}{}
-			c.boundDevices[cfg.TypedSpec().PCIID] = struct{}{}
+			touchedIDs[pciID] = struct{}{}
 		}
 
 		// cleanup any PCI devices that were not touched in the current run.
 		for pciID := range c.boundDevices {
 			if _, ok := touchedIDs[pciID]; !ok {
+				if err := c.updateStatus(ctx, r, pciID, "", hardware.PCIDriverRebindPhaseReleasing); err != nil {
+					return err
+				}
+
 				// writing a newline to driver_override file will set the device to default driver based on pci device id.
 				if err := c.handlePCIDriverReBind(pciID, "\n"); err != nil {
-					return err
+					return errors.Join(err, c.updateStatus(ctx, r, pciID, "", hardware.PCIDriverRebindPhaseFailed))
+				}
+
+				delete(c.boundDevices, pciID)
+
+				if err := r.Destroy(ctx, hardware.NewPCIDriverRebindStatus(pciID).Metadata()); err != nil {
+					return fmt.Errorf("error removing released PCI rebind status: %w", err)
 				}
 
 				logger.Info("PCI device set to default", zap.String("id", pciID))
@@ -148,19 +137,88 @@ func (c *PCIDriverRebindController) Run(ctx context.Context, r controller.Runtim
 	}
 }
 
-// handlePCIBindToTarget binds PCI device to a target driver and unbinds it from the host driver.
+func (c *PCIDriverRebindController) bindDevice(ctx context.Context, r controller.Runtime, logger *zap.Logger, pciID, targetDriver string) error {
+	currentDriver, err := c.checkDeviceBoundDriver(pciID)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(err, c.updateStatus(ctx, r, pciID, targetDriver, hardware.PCIDriverRebindPhaseFailed))
+	}
+
+	if err == nil && currentDriver == targetDriver {
+		return c.updateStatus(ctx, r, pciID, targetDriver, hardware.PCIDriverRebindPhaseBound)
+	}
+
+	if err := c.updateStatus(ctx, r, pciID, targetDriver, hardware.PCIDriverRebindPhaseMoving); err != nil {
+		return err
+	}
+
+	if err := c.handlePCIDriverReBind(pciID, targetDriver); err != nil {
+		return errors.Join(err, c.updateStatus(ctx, r, pciID, targetDriver, hardware.PCIDriverRebindPhaseFailed))
+	}
+
+	c.boundDevices[pciID] = struct{}{}
+
+	boundDriver, err := c.checkDeviceBoundDriver(pciID)
+	if err != nil {
+		return errors.Join(fmt.Errorf("error checking bound driver for device with id: %s, %w", pciID, err), c.updateStatus(ctx, r, pciID, targetDriver, hardware.PCIDriverRebindPhaseFailed))
+	}
+
+	phase := hardware.PCIDriverRebindPhaseBound
+	if boundDriver != targetDriver {
+		phase = hardware.PCIDriverRebindPhaseFailed
+
+		logger.Info("PCI device did not bind to target driver, ensure target driver module is loaded", zap.String("id", pciID), zap.String("targetDriver", targetDriver))
+	} else {
+		logger.Info("PCI device bound to target driver", zap.String("id", pciID), zap.String("targetDriver", targetDriver))
+	}
+
+	return c.updateStatus(ctx, r, pciID, targetDriver, phase)
+}
+
+func (c *PCIDriverRebindController) updateStatus(ctx context.Context, r controller.Runtime, pciID, driver string, phase hardware.PCIDriverRebindPhase) error {
+	if err := safe.WriterModify(ctx, r, hardware.NewPCIDriverRebindStatus(pciID), func(res *hardware.PCIDriverRebindStatus) error {
+		res.TypedSpec().PCIID = pciID
+		res.TypedSpec().TargetDriver = driver
+		res.TypedSpec().Phase = phase
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("error updating PCI rebind status: %w", err)
+	}
+
+	return nil
+}
+
+func (c *PCIDriverRebindController) path(pattern, pciID string) string {
+	root := c.SysfsRoot
+	if root == "" {
+		root = "/sys"
+	}
+
+	path := pattern
+	if strings.Contains(pattern, "%s") {
+		path = fmt.Sprintf(pattern, pciID)
+	}
+
+	return filepath.Join(root, strings.TrimPrefix(path, "/sys/"))
+}
+
+// handlePCIDriverReBind binds PCI device to a target driver and unbinds it from the host driver.
 func (c *PCIDriverRebindController) handlePCIDriverReBind(pciID, targetDriver string) error {
-	if err := os.WriteFile(fmt.Sprintf(driverOverridePath, pciID), []byte(targetDriver), 0o200); err != nil {
+	write := c.WriteFile
+	if write == nil {
+		write = os.WriteFile
+	}
+
+	if err := write(c.path(driverOverridePath, pciID), []byte(targetDriver), 0o200); err != nil {
 		return fmt.Errorf("error writing driver override for device with id: %s, target driver: %s, %w", pciID, targetDriver, err)
 	}
 
-	// Unbind device from the host driver.
-	// in some cases, the device may not be bound to any driver, so we ignore the error.
-	if err := os.WriteFile(fmt.Sprintf(driverUnbindPath, pciID), []byte(pciID), 0o200); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	// A device may have no currently bound driver.
+	if err := write(c.path(driverUnbindPath, pciID), []byte(pciID), 0o200); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("error unbinding device with id: %s, %w", pciID, err)
 	}
 
-	if err := os.WriteFile(driverProbePath, []byte(pciID), 0o200); err != nil {
+	if err := write(c.path(driverProbePath, pciID), []byte(pciID), 0o200); err != nil {
 		return fmt.Errorf("error probing driver for device with id: %s, %w", pciID, err)
 	}
 
@@ -168,13 +226,13 @@ func (c *PCIDriverRebindController) handlePCIDriverReBind(pciID, targetDriver st
 }
 
 // checkDeviceBoundDriver checks if the device is bound to a driver or not bound at all.
-func checkDeviceBoundDriver(pciID string) (string, error) {
-	driverPath := fmt.Sprintf(driverPath, pciID)
+func (c *PCIDriverRebindController) checkDeviceBoundDriver(pciID string) (string, error) {
+	path := c.path(driverPath, pciID)
 
-	driver, err := os.Readlink(driverPath)
+	driver, err := os.Readlink(path)
 	if err == nil {
 		return filepath.Base(driver), nil
 	}
 
-	return "", fmt.Errorf("error reading path: %s, %w", driverPath, err)
+	return "", fmt.Errorf("error reading path: %s, %w", path, err)
 }

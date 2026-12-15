@@ -16,6 +16,20 @@ import (
 // PCIDriverRebindStatusType is the type of the PCIDriverRebindStatus resource.
 const PCIDriverRebindStatusType = resource.Type("PCIDriverRebindStatuses.runtime.talos.dev")
 
+// PCIDriverRebindPhase describes the phase of a PCI driver rebind.
+type PCIDriverRebindPhase int
+
+// PCI driver rebind phases.
+//
+//structprotogen:gen_enum
+const (
+	PCIDriverRebindPhasePending   PCIDriverRebindPhase = iota // pending
+	PCIDriverRebindPhaseMoving                                // moving
+	PCIDriverRebindPhaseBound                                 // bound
+	PCIDriverRebindPhaseReleasing                             // releasing
+	PCIDriverRebindPhaseFailed                                // failed
+)
+
 // PCIDriverRebindStatus resource holds status of rebinded drivers.
 type PCIDriverRebindStatus = typed.Resource[PCIDriverRebindStatusSpec, PCIDriverRebindStatusExtension]
 
@@ -23,8 +37,9 @@ type PCIDriverRebindStatus = typed.Resource[PCIDriverRebindStatusSpec, PCIDriver
 //
 //gotagsrewrite:gen
 type PCIDriverRebindStatusSpec struct {
-	PCIID        string `yaml:"pciID" protobuf:"1"`
-	TargetDriver string `yaml:"targetDriver" protobuf:"2"`
+	PCIID        string               `yaml:"pciID" protobuf:"1"`
+	TargetDriver string               `yaml:"targetDriver" protobuf:"2"`
+	Phase        PCIDriverRebindPhase `yaml:"phase,omitempty" protobuf:"3"`
 }
 
 // NewPCIDriverRebindStatus initializes a PCIDriverRebindStatus resource.
@@ -56,6 +71,10 @@ func (PCIDriverRebindStatusExtension) ResourceDefinition() meta.ResourceDefiniti
 			{
 				Name:     "TargetDriver",
 				JSONPath: `{.targetDriver}`,
+			},
+			{
+				Name:     "Phase",
+				JSONPath: `{.phase}`,
 			},
 		},
 	}
