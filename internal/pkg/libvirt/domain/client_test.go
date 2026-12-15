@@ -335,7 +335,7 @@ func TestInfoReadsLibvirtMetrics(t *testing.T) {
 	t.Parallel()
 
 	domain := libvirtdomain.Domain{Name: "external", UUID: uuid.New()}
-	client, finished, served := openDomainFixture(t, domainRecord{identity: domain})
+	client, finished, served := openDomainFixture(t, domainRecord{identity: domain, xml: `<domain><name>external</name></domain>`})
 
 	info, err := client.Info(domain)
 	require.NoError(t, err)
@@ -362,6 +362,51 @@ func TestInfoReadsRecordedDefinition(t *testing.T) {
 
 	client.Close()
 	require.NoError(t, <-served)
+}
+
+func TestInfoReadsLiveCPUPlacement(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		elements  string
+		limit     uint64
+		partition string
+		err       string
+	}{
+		{name: "unlimited", elements: `<resource><partition>/virtualmachines.partition</partition></resource>`, partition: "/virtualmachines.partition"},
+		{
+			name: "limited",
+			elements: `<cputune><global_period>100000</global_period><global_quota>250000</global_quota></cputune>` +
+				`<resource><partition>/virtualmachines.partition/db.partition</partition></resource>`,
+			limit:     2500,
+			partition: "/virtualmachines.partition/db.partition",
+		},
+		{name: "unreadable", elements: `<resource>`, err: `read domain "guest" definition`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			domain := libvirtdomain.Domain{Name: "guest", UUID: uuid.New()}
+			client, _, served := openDomainFixture(t, domainRecord{
+				identity: domain,
+				xml:      `<domain><name>guest</name>` + tc.elements + `</domain>`,
+			})
+
+			info, err := client.Info(domain)
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+			} else {
+				require.NoError(t, err)
+			}
+
+			require.Equal(t, tc.limit, info.CPULimit)
+			require.Equal(t, tc.partition, info.Partition)
+
+			client.Close()
+			require.NoError(t, <-served)
+		})
+	}
 }
 
 func TestActiveReadsDomainState(t *testing.T) {

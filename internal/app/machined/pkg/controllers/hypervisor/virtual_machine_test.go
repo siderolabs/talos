@@ -67,6 +67,7 @@ type domainClient struct {
 	removeErr       error
 	startErr        error
 	listErr         error
+	infoErr         error
 	shutdownErr     error
 	rebootErr       error
 	changed         chan struct{}
@@ -74,6 +75,10 @@ type domainClient struct {
 	attemptedRemove chan struct{}
 	listed          chan struct{}
 	checkStart      func() error
+
+	// cpuLimit and partition are what Info reports from every live definition.
+	cpuLimit  uint64
+	partition string
 
 	// shutdowns and reboots count what was asked of each guest. Neither call changes the domain:
 	// the request is delivered rather than obeyed, and a guest which obeys is modeled by the test
@@ -132,7 +137,14 @@ func (c *domainClient) Info(domain libvirtdomain.Domain) (libvirtdomain.Info, er
 		return libvirtdomain.Info{}, fmt.Errorf("domain %q disappeared", domain.Name)
 	}
 
-	info := libvirtdomain.Info{State: 1, MaxMemoryKiB: 1048576, MemoryKiB: 524288, VCPUs: 2}
+	if c.infoErr != nil {
+		return libvirtdomain.Info{}, c.infoErr
+	}
+
+	info := libvirtdomain.Info{
+		State: 1, MaxMemoryKiB: 1048576, MemoryKiB: 524288, VCPUs: 2,
+		CPULimit: c.cpuLimit, Partition: c.partition,
+	}
 
 	// Like libvirt, report the definition the domain was last started from.
 	if text, ok := c.texts[domain.Name]; ok {

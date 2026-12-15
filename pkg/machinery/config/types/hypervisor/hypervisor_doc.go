@@ -233,7 +233,7 @@ func (VirtualMachineCPU) Doc() *encoder.Doc {
 				Name:        "limit",
 				Type:        "string",
 				Note:        "",
-				Description: "Host CPU ceiling in millicores for the whole virtual machine, vCPUs and emulator threads\ntogether, mapped onto the domain's global CFS quota.\n\n`1000m` is one host core. The ceiling is independent of `count`: a guest with four\nvCPUs and a `2000m` ceiling sees four processors but is scheduled for at most two cores\nof host time.\n\nOptional; omitting it leaves the virtual machine bounded only by its vCPU count.",
+				Description: "Host CPU ceiling in millicores for the whole virtual machine, vCPUs and emulator threads\ntogether, mapped onto the domain's global CFS quota.\n\n`1000m` is one host core. The ceiling is independent of `count`: a guest with four\nvCPUs and a `2000m` ceiling sees four processors but is scheduled for at most two cores\nof host time.\n\nThe ceiling also sets the virtual machine's CPU weight, as the kubelet weighs a pod by\nits CPU request: under contention the virtual machine gets a share proportional to its\nceiling, and its slice and the virtual machine root weigh as the sum of the ceilings of\nthe running virtual machines below them, never less than one core.\n\nOptional; omitting it leaves the virtual machine bounded only by its vCPU count, and it\nweighs as one core per vCPU.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Host CPU ceiling in millicores for the whole virtual machine, vCPUs and emulator threads" /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{

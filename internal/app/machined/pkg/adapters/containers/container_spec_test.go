@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/containerd/cgroups/v3/cgroup2"
 	ctrdcontainers "github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
@@ -204,14 +205,31 @@ func TestCgroupResources(t *testing.T) {
 		expectMemory bool
 		expectMax    *int64
 		expectSwap   *int64
+		// expectWeight is the cpu.weight; a container without a CPU limit gets the minimum.
+		expectWeight uint64
+		expectCPUMax cgroup2.CPUMax
 	}{
 		{
-			name: "no limits",
+			name:         "no limits",
+			expectWeight: 1,
+		},
+		{
+			name:         "cpu only",
+			spec:         containers.ContainerResourcesSpec{CPULimit: 1000},
+			expectWeight: 39,
+			expectCPUMax: "100000 100000",
+		},
+		{
+			name:         "cpu below one share",
+			spec:         containers.ContainerResourcesSpec{CPULimit: 1},
+			expectWeight: 1,
+			expectCPUMax: "100 100000",
 		},
 		{
 			name:         "memory only",
 			spec:         containers.ContainerResourcesSpec{MemoryLimit: 1 << 29},
 			expectMemory: true,
+			expectWeight: 1,
 			expectMax:    new(int64(1 << 29)),
 		},
 		{
@@ -219,12 +237,14 @@ func TestCgroupResources(t *testing.T) {
 			name:         "swap only",
 			spec:         containers.ContainerResourcesSpec{SwapLimit: new(uint64(0))},
 			expectMemory: true,
+			expectWeight: 1,
 			expectSwap:   new(int64(0)),
 		},
 		{
 			name:         "memory and swap",
 			spec:         containers.ContainerResourcesSpec{MemoryLimit: 1 << 29, SwapLimit: new(uint64(1 << 28))},
 			expectMemory: true,
+			expectWeight: 1,
 			expectMax:    new(int64(1 << 29)),
 			expectSwap:   new(int64(1 << 28)),
 		},
@@ -235,6 +255,11 @@ func TestCgroupResources(t *testing.T) {
 			t.Parallel()
 
 			resources := containersadapter.ContainerResourcesSpec(&tt.spec).CgroupResources()
+
+			if assert.NotNil(t, resources.CPU) && assert.NotNil(t, resources.CPU.Weight) {
+				assert.Equal(t, tt.expectWeight, *resources.CPU.Weight)
+				assert.Equal(t, tt.expectCPUMax, resources.CPU.Max)
+			}
 
 			if !tt.expectMemory {
 				assert.Nil(t, resources.Memory)

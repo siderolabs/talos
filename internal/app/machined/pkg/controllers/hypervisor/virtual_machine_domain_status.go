@@ -304,6 +304,14 @@ func (ctrl *VirtualMachineDomainStatusController) reconcile(ctx context.Context,
 		if writeErr := safe.WriterModify(ctx, runtime,
 			hypervisor.NewVirtualMachineDomainStatus(hypervisor.NamespaceName, domain.Name),
 			func(res *hypervisor.VirtualMachineDomainStatus) error {
+				if status.Error != "" {
+					// The guest still runs as it was last seen: VirtualMachineCPUWeightController keeps
+					// charging what it was last seen to use.
+					status.VCPUs = res.TypedSpec().VCPUs
+					status.CPULimit = res.TypedSpec().CPULimit
+					status.Partition = res.TypedSpec().Partition
+				}
+
 				*res.TypedSpec() = status
 
 				return nil
@@ -332,6 +340,8 @@ func (ctrl *VirtualMachineDomainStatusController) observeDomain(ctx context.Cont
 	status.MemoryKiB = info.MemoryKiB
 	status.VCPUs = info.VCPUs
 	status.Definition = info.Definition
+	status.CPULimit = info.CPULimit
+	status.Partition = info.Partition
 
 	switch libvirt.DomainState(info.State) {
 	case libvirt.DomainRunning, libvirt.DomainBlocked:

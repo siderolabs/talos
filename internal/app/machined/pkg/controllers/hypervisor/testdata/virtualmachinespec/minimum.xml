@@ -2,6 +2,9 @@
   <name>minimum</name>
   <memory unit="bytes">1024</memory>
   <vcpu>1</vcpu>
+  <cputune>
+    <shares>39</shares>
+  </cputune>
   <resource>
     <partition>/virtualmachines.partition</partition>
   </resource>

@@ -37,7 +37,11 @@ type ContainerResourceLimits struct {
 	//   description: |
 	//     CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`.
 	//
-	//     `1000m` is one core.
+	//     `1000m` is one core. The ceiling also sets the container's `cpu.weight`, as the kubelet
+	//     weighs a pod by its CPU request: under contention the container gets a share
+	//     proportional to its ceiling, and the containers root weighs as the sum of the ceilings of
+	//     the running containers, never less than one core. A container without a CPU ceiling gets the minimum weight: it
+	//     only gets CPU time the other workloads leave idle.
 	//   examples:
 	//     - value: '"1500m"'
 	//   schema:

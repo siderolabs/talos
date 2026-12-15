@@ -3,6 +3,7 @@
   <memory unit="bytes">4294967296</memory>
   <vcpu>3</vcpu>
   <cputune>
+    <shares>98</shares>
     <global_period>100000</global_period>
     <global_quota>250000</global_quota>
   </cputune>

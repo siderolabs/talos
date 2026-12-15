@@ -176,7 +176,13 @@ type VirtualMachineCPU struct {
 	//     vCPUs and a `2000m` ceiling sees four processors but is scheduled for at most two cores
 	//     of host time.
 	//
-	//     Optional; omitting it leaves the virtual machine bounded only by its vCPU count.
+	//     The ceiling also sets the virtual machine's CPU weight, as the kubelet weighs a pod by
+	//     its CPU request: under contention the virtual machine gets a share proportional to its
+	//     ceiling, and its slice and the virtual machine root weigh as the sum of the ceilings of
+	//     the running virtual machines below them, never less than one core.
+	//
+	//     Optional; omitting it leaves the virtual machine bounded only by its vCPU count, and it
+	//     weighs as one core per vCPU.
 	//   examples:
 	//     - value: '"3000m"'
 	//   schema:

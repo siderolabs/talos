@@ -162,6 +162,23 @@ The tag must match the target version. Use a reference with just the tag to remo
 The existing `--*-image` flags accept repositories only and preserve a digest when the repository and tag match.
 """
 
+    [notes.04_workload_cpu_weights]
+        title = "CPU Weights from CPU Limits"
+        description = """\
+The CPU limit of a container (`ContainerConfig` `resources.limits.cpu`) and of a virtual machine
+(`VirtualMachineConfig` `cpu.limit`) now also sets its CPU weight, on the kubelet scale (one core is weight 39).
+Under contention a workload gets CPU time in proportion to its limit.
+
+A container without a CPU limit now gets `cpu.weight` 1 instead of the cgroup default 100: under contention
+it only runs on CPU the other workloads leave idle.
+Set `resources.limits.cpu` to give such a container a higher weight.
+
+A virtual machine without a CPU limit weighs as one core per vCPU (39 for a single vCPU, 100 before).
+
+The `taloscontainers` and virtual machine roots, and each virtual machine CPU partition slice, weigh
+as the sum of the limits of the running workloads below them, never less than one core.
+"""
+
 [make_deps]
 
     [make_deps.tools]

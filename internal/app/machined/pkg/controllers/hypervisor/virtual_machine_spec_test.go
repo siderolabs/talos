@@ -23,6 +23,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	hypervisorctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor"
+	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	configcfg "github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
@@ -831,7 +832,10 @@ func (suite *VirtualMachineSpecSuite) TestCPUTopologyLifecycle() {
 				Threads: int(topology.Threads),
 			}, domain.CPU.Topology)
 			asrt.Equal(uint(doc.CPUConfig.CPUCount), domain.VCPU.Value)
-			asrt.Nil(domain.CPUTune)
+			// without a limit the weight follows the vCPUs
+			asrt.Equal(&libvirtxml.DomainCPUTune{
+				Shares: &libvirtxml.DomainCPUTuneShares{Value: uint(cgroup.WorkloadCPUWeight(uint64(doc.CPUConfig.CPUCount) * 1000))},
+			}, domain.CPUTune)
 			asrt.NoError(validateDomainXML([]byte(res.TypedSpec().DomainXML)))
 		})
 	}
@@ -852,6 +856,7 @@ func (suite *VirtualMachineSpecSuite) TestCPUTopologyLifecycle() {
 		asrt.Equal([]libvirtxml.DomainCPUTuneVCPUPin{{VCPU: 0, CPUSet: "4"}}, domain.CPUTune.VCPUPin)
 		asrt.Equal(&libvirtxml.DomainCPUTuneEmulatorPin{CPUSet: "5"}, domain.CPUTune.EmulatorPin)
 		asrt.NotNil(domain.CPUTune.GlobalQuota)
+		asrt.Equal(&libvirtxml.DomainCPUTuneShares{Value: uint(cgroup.WorkloadCPUWeight(2000))}, domain.CPUTune.Shares)
 		asrt.NoError(validateDomainXML([]byte(res.TypedSpec().DomainXML)))
 	})
 

@@ -217,7 +217,8 @@ type ContainerResourcesConfig interface {
 	MemoryLimit() optional.Optional[uint64]
 	// SwapLimit maps onto cgroup v2 memory.swap.max; None means unlimited, zero means no swap.
 	SwapLimit() optional.Optional[uint64]
-	// CPULimit maps onto cgroup v2 cpu.max, in millicores; None means unlimited.
+	// CPULimit maps onto cgroup v2 cpu.max and cpu.weight, in millicores; None means unlimited
+	// with the minimum weight.
 	CPULimit() optional.Optional[uint64]
 }
 

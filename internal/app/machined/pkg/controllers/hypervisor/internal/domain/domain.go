@@ -13,6 +13,7 @@ import (
 	"libvirt.org/go/libvirtxml"
 
 	diskhelpers "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor/internal/disks"
+	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	libvirtdomain "github.com/siderolabs/talos/internal/pkg/libvirt/domain"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
@@ -246,10 +247,13 @@ func renderVirtualMachineFirmware(domain *libvirtxml.Domain, firmware hypervisor
 	}
 }
 
-// renderVirtualMachineCPUTune builds the one cputune element the quota and the pins share, or nil
-// when none of them is set.
+// renderVirtualMachineCPUTune builds the one cputune element the weight, the quota and the pins share.
 func renderVirtualMachineCPUTune(name string, cpu hypervisor.VirtualMachineCPUSpec) (*libvirtxml.DomainCPUTune, error) {
-	var cputune libvirtxml.DomainCPUTune
+	// The weight follows the CPU demand, as the kubelet weighs a Guaranteed pod by its CPU request,
+	// which equals its limit. On cgroup v2 libvirt writes shares to cpu.weight unchanged.
+	cputune := libvirtxml.DomainCPUTune{
+		Shares: &libvirtxml.DomainCPUTuneShares{Value: uint(cgroup.WorkloadCPUWeight(CPUDemand(cpu.Limit, cpu.Count)))},
+	}
 
 	if cpu.Limit > 0 {
 		// One core is the whole period, so the quota is the period scaled by cores. The limit was
@@ -282,10 +286,6 @@ func renderVirtualMachineCPUTune(name string, cpu hypervisor.VirtualMachineCPUSp
 		}
 
 		cputune.EmulatorPin = &libvirtxml.DomainCPUTuneEmulatorPin{CPUSet: cpus}
-	}
-
-	if cputune.GlobalQuota == nil && len(cputune.VCPUPin) == 0 && cputune.EmulatorPin == nil {
-		return nil, nil
 	}
 
 	return &cputune, nil
@@ -574,4 +574,14 @@ func attachSeed(domain *libvirtxml.Domain, platform Platform, name, path string)
 	appendCloudInitCDROM(domain, platform, path, dev)
 
 	return nil
+}
+
+// CPUDemand is the CPU in millicores a virtual machine weighs as: its limit, or without one a core per
+// vCPU, which is all the guest can use apart from its emulator threads.
+func CPUDemand(limit uint64, vcpus uint32) uint64 {
+	if limit > 0 {
+		return limit
+	}
+
+	return uint64(vcpus) * 1000
 }
