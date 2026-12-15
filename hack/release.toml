@@ -23,6 +23,7 @@ preface = """
         title = "Component Updates"
         description = """\
 Kubernetes: 1.38.0-rc.1
+Linux 7.3.9
 
 Talos is built with Go 1.27.5.
 """
