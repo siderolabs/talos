@@ -179,38 +179,44 @@ func extractKubeletVersionSuffix(imageRef string) string {
 	return ""
 }
 
+func (options *UpgradeOptions) targetKubeletImage(current string) string {
+	if strings.Contains(options.KubeletImage, "@") {
+		return options.KubeletImage
+	}
+
+	tag, _ := kubernetes.VersionFromImageRef(current)
+
+	return options.targetImage(options.KubeletImage) + extractKubeletVersionSuffix(tag)
+}
+
 func upgradeKubeletPatcher(
 	options UpgradeOptions,
 	kubeletSpec *k8s.KubeletSpec,
 ) func(config.Container) (configpatcher.Patch, error) {
 	return func(cfg config.Container) (configpatcher.Patch, error) {
 		oldImage := kubeletSpec.TypedSpec().Image
-		oldVersion, _ := kubernetes.VersionFromImageRef(oldImage)
+		image := options.targetKubeletImage(oldImage)
 
-		oldSuffix := extractKubeletVersionSuffix(oldVersion)
-		newVersion := options.Path.ToVersion() + oldSuffix
-
-		logUpdate := func(oldVersion string) {
+		logUpdate := func() {
+			oldVersion, _ := kubernetes.VersionFromImageRef(oldImage)
 			if oldVersion == "" {
 				oldVersion = options.Path.FromVersion()
 			}
 
-			oldVersion = strings.TrimLeft(oldVersion, "v")
+			newVersion, _ := kubernetes.VersionFromImageRef(image)
 
-			options.Log(" > update %s: %s -> %s", kubelet, oldVersion, newVersion)
+			options.Log(" > update %s: %s -> %s", kubelet, strings.TrimPrefix(oldVersion, "v"), strings.TrimPrefix(newVersion, "v"))
 
 			if options.DryRun {
 				options.Log(" > skipped in dry-run")
 			}
 		}
 
-		image := fmt.Sprintf("%s:v%s", options.KubeletImage, newVersion)
-
 		if oldImage == image {
 			return nil, errUpdateSkipped
 		}
 
-		logUpdate(oldVersion)
+		logUpdate()
 
 		if options.DryRun {
 			return nil, errUpdateSkipped

@@ -3868,7 +3868,14 @@ Upgrade Kubernetes control plane in the Talos cluster.
 
 ### Synopsis
 
-Command runs upgrade of Kubernetes control plane components between specified versions.
+Upgrade Kubernetes control plane components between specified versions.
+
+By default, Talos adds the target version tag to each image repository.
+To select a specific build, pass a pinned image with a tag matching --to,
+for example registry.example.com/kube-apiserver:v1.35.0@sha256:<digest>.
+
+A pinned kubelet image applies to all nodes and overrides any per-node
+-fat or -slim variant.
 
 ```
 talosctl upgrade-k8s [flags]

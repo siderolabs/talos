@@ -73,6 +73,19 @@ func (options *UpgradeOptions) Validate() error {
 		if err := ValidateImageReference(image); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+
+		if options.Path == nil || !strings.Contains(image, "@") {
+			continue
+		}
+
+		tag, _ := kubernetes.VersionFromImageRef(image)
+		if name == kubelet {
+			tag = strings.TrimSuffix(tag, extractKubeletVersionSuffix(tag))
+		}
+
+		if tag != "v"+options.Path.ToVersion() {
+			return fmt.Errorf("%s: pinned image must include the target version tag v%s", name, options.Path.ToVersion())
+		}
 	}
 
 	return nil
@@ -168,11 +181,20 @@ func Upgrade(ctx context.Context, cluster UpgradeProvider, options UpgradeOption
 	return PerformManifestsSync(client.WithNode(ctx, options.controlPlaneNodes[0]), cluster, useSSA, options)
 }
 
+// A pin already includes the target tag. Keep the original reference for both pulls and patches.
+func (options *UpgradeOptions) targetImage(image string) string {
+	if strings.Contains(image, "@") {
+		return image
+	}
+
+	return image + ":v" + options.Path.ToVersion()
+}
+
 func prePullImages(ctx context.Context, talosClient *client.Client, options UpgradeOptions) error {
 	for _, imageRef := range []string{
-		fmt.Sprintf("%s:v%s", options.APIServerImage, options.Path.ToVersion()),
-		fmt.Sprintf("%s:v%s", options.ControllerManagerImage, options.Path.ToVersion()),
-		fmt.Sprintf("%s:v%s", options.SchedulerImage, options.Path.ToVersion()),
+		options.targetImage(options.APIServerImage),
+		options.targetImage(options.ControllerManagerImage),
+		options.targetImage(options.SchedulerImage),
 	} {
 		for _, node := range options.controlPlaneNodes {
 			options.Log(" > %q: pre-pulling %s", node, imageRef)
@@ -199,8 +221,7 @@ func prePullImages(ctx context.Context, talosClient *client.Client, options Upgr
 			return fmt.Errorf("error fetching kubelet spec on node %s: %w", node, err)
 		}
 
-		imageSuffix := extractKubeletVersionSuffix(kubeletSpec.TypedSpec().Image)
-		imageRef := fmt.Sprintf("%s:v%s%s", options.KubeletImage, options.Path.ToVersion(), imageSuffix)
+		imageRef := options.targetKubeletImage(kubeletSpec.TypedSpec().Image)
 
 		options.Log(" > %q: pre-pulling %s", node, imageRef)
 
@@ -254,7 +275,7 @@ func patchKubeProxy(
 			return nil, nil
 		}
 
-		return stdpatches.PreparePatch(stdpatches.WithKubeProxyImage(stdpatches.GuessVersionContractKubeProxy(cfg), fmt.Sprintf("%s:v%s", options.ProxyImage, options.Path.ToVersion())))
+		return stdpatches.PreparePatch(stdpatches.WithKubeProxyImage(stdpatches.GuessVersionContractKubeProxy(cfg), options.targetImage(options.ProxyImage)))
 	}
 }
 
@@ -415,7 +436,7 @@ func upgradeStaticPodOnNode(ctx context.Context, cluster UpgradeProvider, option
 var errUpdateSkipped = errors.New("update skipped")
 
 func staticPodImage(logUpdate func(oldImage string), imageName, containerImage string, options UpgradeOptions) (string, error) {
-	image := fmt.Sprintf("%s:v%s", imageName, options.Path.ToVersion())
+	image := options.targetImage(imageName)
 
 	if containerImage == image {
 		return "", errUpdateSkipped

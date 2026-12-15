@@ -24,6 +24,9 @@ const (
 )
 
 // UpgradeOptions represents Kubernetes control plane upgrade settings.
+//
+// Image options accept a repository or a pinned reference (repository:vX.Y.Z@sha256:<digest>).
+// The tag must match Path.ToVersion(). A pinned kubelet image overrides per-node variants.
 type UpgradeOptions struct {
 	Path *upgrade.Path
 

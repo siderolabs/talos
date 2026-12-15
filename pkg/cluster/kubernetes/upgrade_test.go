@@ -7,9 +7,12 @@ package kubernetes_test
 import (
 	"testing"
 
+	"github.com/siderolabs/go-kubernetes/kubernetes/upgrade"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/cluster/kubernetes"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 func TestValidateImageReference(t *testing.T) {
@@ -150,4 +153,24 @@ func TestUpgradeOptions_validate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUpgradeOptionsPinnedVersion(t *testing.T) {
+	const digest = "@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	path, err := upgrade.NewPath("1.34.0", "1.35.0")
+	require.NoError(t, err)
+
+	opts := kubernetes.UpgradeOptions{
+		Path:                   path,
+		KubeletImage:           constants.KubeletImage + ":v1.35.0-slim" + digest,
+		APIServerImage:         constants.KubernetesAPIServerImage,
+		ControllerManagerImage: constants.KubernetesControllerManagerImage,
+		SchedulerImage:         constants.KubernetesSchedulerImage,
+		ProxyImage:             constants.KubeProxyImage,
+	}
+	require.NoError(t, opts.Validate())
+
+	opts.SchedulerImage += ":v1.34.0" + digest
+	require.Error(t, opts.Validate())
 }
