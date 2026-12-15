@@ -276,7 +276,7 @@ func (ExternalCloudProviderConfig) Doc() *encoder.Doc {
 				Name:        "manifests",
 				Type:        "[]string",
 				Note:        "",
-				Description: "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.",
+				Description: "A list of urls that point to additional manifests for an external cloud provider.\nThese will get automatically deployed as part of the bootstrap.\n\nCredentials in the URLs (the user info or the query string) are redacted when read with the\n`os:reader` role, but a secret in the URL path can't be told apart from the rest of the path and is not.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "A list of urls that point to additional manifests for an external cloud provider." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 		},

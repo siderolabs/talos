@@ -35,7 +35,7 @@ extraArgs:
 |`enabled` |bool |By default, kube-scheduler static pod is enabled.<br>Set to false to disable the kube-scheduler (assuming it runs on other controlplane node).  | |
 |`image` |string |The container image used to run the kube-scheduler component.<br><br>The image reference should contain the tag, even if it is pinned by digest.  | |
 |`config` |Unstructured |Provide configuration for the kube-scheduler static pod.<br><br>There is no need  to specify kind and apiVersion fields (they will be set automatically),<br>but the rest of the configuration should be provided as is.<br><br>See https://kubernetes.io/docs/reference/scheduling/config/ for the details of the configuration schema.  | |
-|`extraArgs` |Args |Extra command line arguments to supply to the kube-scheduler.<br><br>It is preferable to use `config` field to provide configuration overrides.  | |
+|`extraArgs` |Args |Extra command line arguments to supply to the kube-scheduler.<br><br>It is preferable to use `config` field to provide configuration overrides.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.  | |
 |`env` |map[string]string |The `env` field allows for the addition of environment variables for the kube-scheduler.  | |
 |`resources` |<a href="#KubeSchedulerConfig.resources">ResourcesConfig</a> |Configure the kube-scheduler resources.  | |
 

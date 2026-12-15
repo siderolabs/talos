@@ -64,6 +64,9 @@ type KubeControllerManagerConfigV1Alpha1 struct {
 	PodImage string `yaml:"image"`
 	//   description: |
 	//     Extra command line arguments to supply to the kube-controller-manager.
+	//
+	//     Argument values are not treated as secrets: the command line of every process can be
+	//     read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.
 	//   schema:
 	//     type: object
 	//     additionalProperties:

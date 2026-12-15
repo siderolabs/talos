@@ -43,14 +43,14 @@ func (ContainerConfigV1Alpha1) Doc() *encoder.Doc {
 				Name:        "entrypoint",
 				Type:        "[]string",
 				Note:        "",
-				Description: "Overrides the image's ENTRYPOINT.\n\nUnset means the image's own entrypoint is used.",
+				Description: "Overrides the image's ENTRYPOINT.\n\nUnset means the image's own entrypoint is used.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Overrides the image's ENTRYPOINT." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
 				Name:        "args",
 				Type:        "[]string",
 				Note:        "",
-				Description: "Overrides the image's CMD.",
+				Description: "Overrides the image's CMD.\n\nArgument values are not treated as secrets: the command line of every process can be\nread with the `os:reader` role (`talosctl processes`). Pass secrets with `environment` or in mounted files instead.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Overrides the image's CMD." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{

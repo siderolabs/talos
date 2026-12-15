@@ -28,7 +28,7 @@ extraArgs:
 |-------|------|-------------|----------|
 |`enabled` |bool |By default, kube-controller-manager static pod is enabled.<br>Set to false to disable the kube-controller-manager (assuming it runs on other controlplane node).  | |
 |`image` |string |The container image used to run the kube-controller-manager component.<br><br>The image reference should contain the tag, even if it is pinned by digest.  | |
-|`extraArgs` |Args |Extra command line arguments to supply to the kube-controller-manager.  | |
+|`extraArgs` |Args |Extra command line arguments to supply to the kube-controller-manager.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets with `env` or in files instead.  | |
 |`env` |map[string]string |The `env` field allows for the addition of environment variables for the kube-controller-manager.  | |
 |`resources` |<a href="#KubeControllerManagerConfig.resources">ResourcesConfig</a> |Configure the kube-controller-manager resources.  | |
 

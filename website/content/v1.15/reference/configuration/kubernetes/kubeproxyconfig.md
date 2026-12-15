@@ -43,7 +43,7 @@ resources:
 |`image` |string |The container image used in the kube-proxy manifest.  | |
 |`mode` |string |description: |<br>    Proxy mode of kube-proxy.<br><br>   The default value is 'nftables'.<br>   It is not recommended to use any other value.<br> values:<br>   - iptables<br>   - ipvs<br>   - nftables<br>  | |
 |`config` |Unstructured |Provide configuration for the kube-proxy.<br><br>There is no need  to specify kind and apiVersion fields (they will be set automatically),<br>but the rest of the configuration should be provided as is.<br><br>See https://kubernetes.io/docs/reference/config-api/kube-proxy-config.v1alpha1/ for the details of the configuration schema.  | |
-|`extraArgs` |Args |Extra arguments to supply to kube-proxy.<br><br>Please note that kube-proxy is configured with a configuration file,<br>so most flags have no effect.  | |
+|`extraArgs` |Args |Extra arguments to supply to kube-proxy.<br><br>Please note that kube-proxy is configured with a configuration file,<br>so most flags have no effect.<br><br>Argument values are not treated as secrets: the command line of every process can be<br>read with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.  | |
 |`resources` |<a href="#KubeProxyConfig.resources">ResourcesConfig</a> |Configure the kube-proxy resources.  | |
 
 

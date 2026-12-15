@@ -40,6 +40,7 @@ import (
 	"github.com/ulikunitz/xz"
 
 	"github.com/siderolabs/talos/pkg/machinery/fipsmode"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 // MaxSize is the maximum size of the downloaded and of the decompressed manifest.
@@ -78,7 +79,7 @@ func Download(ctx context.Context, client *http.Client, rawURL string, headers m
 func fetch(ctx context.Context, client *http.Client, u *url.URL, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, redactURLError(err)
 	}
 
 	for k, v := range headers {
@@ -87,7 +88,7 @@ func fetch(ctx context.Context, client *http.Client, u *url.URL, headers map[str
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, redactURLError(err)
 	}
 
 	defer resp.Body.Close() //nolint:errcheck
@@ -150,7 +151,7 @@ func parseSource(rawURL string) (*source, error) {
 
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("error parsing URL: %w", err)
+		return nil, fmt.Errorf("error parsing URL: %w", redactURLError(err))
 	}
 
 	if u.Scheme != "http" && u.Scheme != "https" {
@@ -203,6 +204,18 @@ func (src *source) parseMagicQuery() error {
 	src.url.RawQuery = query.Encode()
 
 	return nil
+}
+
+// redactURLError takes the credentials out of the URL which a [url.Error] carries in its message.
+//
+// The URL may carry the credentials for the download, and the error ends up in the logs, which can be
+// read by more clients than the machine configuration can.
+func redactURLError(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		urlErr.URL, _ = redactable.RedactURL(urlErr.URL)
+	}
+
+	return err
 }
 
 // stripForcedGetter strips the go-getter forced getter prefix, e.g. https::https://example.com/manifest.yaml.

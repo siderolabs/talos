@@ -44,7 +44,13 @@ func HasKeyValues(values []string) bool {
 //
 // A plain entry with no "=" in it -- the binary to run, a bare flag -- names no value and is left as
 // it is. A flag which carries its value in the next entry ("--flag", "value") keeps it for the same
-// reason, which is why Talos renders every flag it passes with the "=" in it, see the args builder.
+// reason.
+//
+// For a command line this is a best-effort redaction, not a security boundary: the command line of
+// every process can be read with the os:reader role through the processes API, so the arguments are
+// not a place for secrets, and the machine configuration documents which take arguments say so. The
+// values are taken out all the same to keep them out of casual reads of the resources. The environment
+// is different: it can't be read through the processes API, so its redaction does protect the values.
 func RedactKeyValues(values []string) []string {
 	if !HasKeyValues(values) {
 		return values

@@ -86,6 +86,9 @@ type KubeProxyConfigV1Alpha1 struct {
 	//
 	//     Please note that kube-proxy is configured with a configuration file,
 	//     so most flags have no effect.
+	//
+	//     Argument values are not treated as secrets: the command line of every process can be
+	//     read with the `os:reader` role (`talosctl processes`). Pass secrets in files instead.
 	//   schema:
 	//     type: object
 	//     additionalProperties:
