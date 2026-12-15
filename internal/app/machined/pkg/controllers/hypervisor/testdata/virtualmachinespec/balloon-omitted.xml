@@ -2,6 +2,9 @@
   <name>balloon</name>
   <memory unit="bytes">1073741824</memory>
   <vcpu>7</vcpu>
+  <cputune>
+    <shares>274</shares>
+  </cputune>
   <resource>
     <partition>/virtualmachines.partition</partition>
   </resource>

@@ -2,6 +2,9 @@
   <name>custom-default-fallback-uefi</name>
   <memory unit="bytes">805306368</memory>
   <vcpu>6</vcpu>
+  <cputune>
+    <shares>235</shares>
+  </cputune>
   <resource>
     <partition>/virtualmachines.partition</partition>
   </resource>

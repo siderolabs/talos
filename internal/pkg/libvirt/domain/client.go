@@ -134,6 +134,10 @@ type Info struct {
 	MemoryKiB    uint64
 	VCPUs        uint32
 	Definition   string
+	// CPULimit is the global CPU quota of the live definition in millicores, zero without one.
+	CPULimit uint64
+	// Partition is the resource partition of the live definition.
+	Partition string
 }
 
 // GuestInterface is one network interface as reported by the qemu-guest-agent.
@@ -264,11 +268,31 @@ func (c *client) Info(domain Domain) (Info, error) {
 		VCPUs:        uint32(vcpus),
 	}
 
-	if digests, metaErr := c.definitionMetadata(found); metaErr == nil {
+	current, err := c.liveDefinition(found)
+	if err != nil {
+		return info, nil //nolint:nilerr // the definition fields are best effort, like the digest always was.
+	}
+
+	if digests, metaErr := recordedDefinition(found, current); metaErr == nil {
 		info.Definition = digests.Full
 	}
 
+	info.CPULimit, info.Partition = cpuPlacement(current)
+
 	return info, nil
+}
+
+func cpuPlacement(desc *libvirtxml.Domain) (limit uint64, partition string) {
+	if desc.Resource != nil {
+		partition = desc.Resource.Partition
+	}
+
+	if tune := desc.CPUTune; tune != nil && tune.GlobalQuota != nil && tune.GlobalPeriod != nil &&
+		tune.GlobalQuota.Value > 0 && tune.GlobalPeriod.Value > 0 {
+		limit = uint64(tune.GlobalQuota.Value) * 1000 / tune.GlobalPeriod.Value
+	}
+
+	return limit, partition
 }
 
 // GuestInterfaces reports interfaces as seen by the qemu-guest-agent running inside the guest.
@@ -592,17 +616,30 @@ func (c *client) needsRestart(found libvirt.Domain, exists bool, desired definit
 }
 
 func (c *client) definitionMetadata(found libvirt.Domain) (definitionDigests, error) {
-	currentXML, err := c.rpc.DomainGetXMLDesc(found, 0)
+	current, err := c.liveDefinition(found)
 	if err != nil {
 		return definitionDigests{}, err
+	}
+
+	return recordedDefinition(found, current)
+}
+
+func (c *client) liveDefinition(found libvirt.Domain) (*libvirtxml.Domain, error) {
+	currentXML, err := c.rpc.DomainGetXMLDesc(found, 0)
+	if err != nil {
+		return nil, err
 	}
 
 	var current libvirtxml.Domain
 
 	if err = current.Unmarshal(currentXML); err != nil {
-		return definitionDigests{}, err
+		return nil, err
 	}
 
+	return &current, nil
+}
+
+func recordedDefinition(found libvirt.Domain, current *libvirtxml.Domain) (definitionDigests, error) {
 	if current.Metadata == nil {
 		return definitionDigests{}, fmt.Errorf("domain %q has no Talos ownership metadata", found.Name)
 	}
@@ -611,7 +648,7 @@ func (c *client) definitionMetadata(found libvirt.Domain) (definitionDigests, er
 		Definition definitionDigests `xml:"https://talos.dev/libvirt/domain definition"`
 	}
 
-	if err = xml.Unmarshal([]byte("<metadata>"+current.Metadata.XML+"</metadata>"), &metadata); err != nil {
+	if err := xml.Unmarshal([]byte("<metadata>"+current.Metadata.XML+"</metadata>"), &metadata); err != nil {
 		return definitionDigests{}, fmt.Errorf("invalid domain metadata: %w", err)
 	}
 
