@@ -240,7 +240,8 @@ func (suite *CDROMSuite) TestEmptyCDROM() {
 }
 
 // TestCDROMSwapsBetweenEmptyAndLoaded loads media into an empty drive and ejects it again. Each
-// swap replaces the disk status and restarts the guest.
+// swap replaces the disk status. The guest is stopped around each swap: it runs firmware only, which
+// keeps the tray locked, so an in-place change would never apply. The Alpine hotplug tests cover that.
 func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 	if testing.Short() {
 		suite.T().Skip("skipping test in short mode.")
@@ -281,8 +282,6 @@ func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 	suite.assertEmptyCDROMReady(nodeCtx, name, emptyDisk)
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
 
-	emptyID := suite.runVirsh(node, "domid", name)
-
 	suite.swapCDROM(nodeCtx, node, name, loadedDisk)
 
 	rtestutils.AssertResources(nodeCtx, suite.T(), suite.Client.State(), []string{diskStatusID(name, loadedDisk)},
@@ -296,9 +295,6 @@ func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
 	suite.Require().Contains(suite.runVirsh(node, "domblklist", name), poolPath)
 
-	loadedID := suite.runVirsh(node, "domid", name)
-	suite.Require().NotEqual(emptyID, loadedID, "loading media must restart the guest")
-
 	suite.swapCDROM(nodeCtx, node, name, emptyDisk)
 
 	suite.assertEmptyCDROMReady(nodeCtx, name, emptyDisk)
@@ -306,7 +302,6 @@ func (suite *CDROMSuite) TestCDROMSwapsBetweenEmptyAndLoaded() {
 		diskStatusID(name, loadedDisk))
 	suite.assertRunningTransientDomainWithDevices(node, name, 1, 1, 0)
 	suite.Require().NotContains(suite.runVirsh(node, "domblklist", name), poolPath)
-	suite.Require().NotEqual(loadedID, suite.runVirsh(node, "domid", name), "ejecting media must restart the guest")
 
 	suite.RemoveMachineConfigDocumentsByName(nodeCtx, hypervisorcfg.VirtualMachineConfigKind, name)
 	suite.assertNoDomain(node, name)
@@ -336,9 +331,12 @@ func (suite *CDROMSuite) cdromVirtualMachine(node, name string, disks ...hypervi
 	return doc
 }
 
-// swapCDROM replaces a disk in one apply. Disks merge by name, so the old one is deleted first:
-// merging would keep its pool and provisioning source.
+// swapCDROM stops the guest, replaces a disk in one apply and starts the guest again. Disks merge by
+// name, so the old one is deleted first: merging would keep its pool and provisioning source.
 func (suite *CDROMSuite) swapCDROM(nodeCtx context.Context, node, name string, disk hypervisorcfg.VirtualMachineDisk) {
+	stopped := suite.cdromVirtualMachine(node, name, disk)
+	stopped.PowerStateConfig = hypervisorhelpers.PowerStateStopped
+
 	suite.PatchMachineConfig(nodeCtx,
 		map[string]any{
 			"apiVersion": "v1alpha1",
@@ -348,8 +346,11 @@ func (suite *CDROMSuite) swapCDROM(nodeCtx context.Context, node, name string, d
 				map[string]any{"name": disk.DiskName, "$patch": "delete"},
 			},
 		},
-		suite.cdromVirtualMachine(node, name, disk),
+		stopped,
 	)
+	suite.assertStoppedDomain(nodeCtx, node, name)
+
+	suite.PatchMachineConfig(nodeCtx, suite.cdromVirtualMachine(node, name, disk))
 }
 
 // assertEmptyCDROMReady waits for an empty drive's status and its sourceless domain definition.
