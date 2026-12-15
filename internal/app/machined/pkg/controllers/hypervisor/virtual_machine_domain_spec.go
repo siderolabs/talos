@@ -556,10 +556,13 @@ func warnVideoOverride(logger *zap.Logger, name string, video hypervisor.Virtual
 	}
 }
 
-// renderedDomain is a rendered definition with the disk and seed status IDs and video device it attaches.
+// renderedDomain is one rendered definition and what the render decided about it.
 type renderedDomain struct {
+	// DomainXML is the definition libvirt is handed.
 	DomainXML string
-	Disks     []string
+	// Disks are the IDs of the disk statuses the definition attaches, in configuration order.
+	Disks []string
+	// CloudInit is the ID of the seed status the definition attaches, if any.
 	CloudInit string
 	// Video is nil when the video device is disabled.
 	Video *libvirtxml.DomainVideo
@@ -1105,7 +1108,9 @@ func validateVirtualMachineDomainSpec(name string, spec *hypervisor.VirtualMachi
 	return validateVirtualMachineDisks(name, spec.Disks)
 }
 
-// validateVirtualMachineDisks checks that disk names are valid, unique device aliases.
+// validateVirtualMachineDisks checks disk names, which become libvirt device aliases and must
+// be unique as those are. Only what the alias needs is checked: a spec may be authored by other
+// producers than the configuration, whose stricter naming rule is enforced there.
 func validateVirtualMachineDisks(name string, disks []hypervisor.VirtualMachineDiskSpec) error {
 	names := make(map[string]struct{}, len(disks))
 

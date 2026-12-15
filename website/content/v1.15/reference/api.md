@@ -10073,7 +10073,8 @@ VirtualMachineDomainStatusSpec describes a domain as observed in libvirt.
 | memory_ki_b | [uint64](#uint64) |  |  |
 | vcp_us | [uint32](#uint32) |  |  |
 | interfaces | [VirtualMachineGuestInterfaceSpec](#talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpec) | repeated |  |
-| definition | [string](#string) |  | Definition is the digest of the definition Talos started the domain from, empty when unowned. |
+| definition_digest | [string](#string) |  | DefinitionDigest is the digest of the definition the domain records it runs; empty if not Talos-owned. |
+| configuration_digest | [string](#string) |  | ConfigurationDigest is the same digest excluding hardware profile fields. |
 
 
 

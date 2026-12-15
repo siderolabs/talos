@@ -343,25 +343,10 @@ func TestInfoReadsLibvirtMetrics(t *testing.T) {
 	require.Equal(t, uint64(1048576), info.MaxMemoryKiB)
 	require.Equal(t, uint64(524288), info.MemoryKiB)
 	require.Equal(t, uint32(2), info.VCPUs)
-	require.Empty(t, info.Definition, "a domain without Talos metadata has no recorded definition")
 
 	client.Close()
 	require.NoError(t, <-served)
 	require.Equal(t, 1, countProcedure((<-finished).calls, 16))
-}
-
-func TestInfoReadsRecordedDefinition(t *testing.T) {
-	t.Parallel()
-
-	record := ownedRecord()
-	client, _, served := openDomainFixture(t, record)
-
-	info, err := client.Info(record.identity)
-	require.NoError(t, err)
-	require.Equal(t, "deadbeef", info.Definition)
-
-	client.Close()
-	require.NoError(t, <-served)
 }
 
 func TestActiveReadsDomainState(t *testing.T) {

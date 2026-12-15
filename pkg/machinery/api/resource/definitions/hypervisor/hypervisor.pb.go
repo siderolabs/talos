@@ -1186,10 +1186,12 @@ type VirtualMachineDomainStatusSpec struct {
 	MemoryKiB    uint64                                          `protobuf:"varint,6,opt,name=memory_ki_b,json=memoryKiB,proto3" json:"memory_ki_b,omitempty"`
 	VcpUs        uint32                                          `protobuf:"varint,7,opt,name=vcp_us,json=vcpUs,proto3" json:"vcp_us,omitempty"`
 	Interfaces   []*VirtualMachineGuestInterfaceSpec             `protobuf:"bytes,8,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
-	// Definition is the digest of the definition Talos started the domain from, empty when unowned.
-	Definition    string `protobuf:"bytes,9,opt,name=definition,proto3" json:"definition,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// DefinitionDigest is the digest of the definition the domain records it runs; empty if not Talos-owned.
+	DefinitionDigest string `protobuf:"bytes,9,opt,name=definition_digest,json=definitionDigest,proto3" json:"definition_digest,omitempty"`
+	// ConfigurationDigest is the same digest excluding hardware profile fields.
+	ConfigurationDigest string `protobuf:"bytes,10,opt,name=configuration_digest,json=configurationDigest,proto3" json:"configuration_digest,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *VirtualMachineDomainStatusSpec) Reset() {
@@ -1278,9 +1280,16 @@ func (x *VirtualMachineDomainStatusSpec) GetInterfaces() []*VirtualMachineGuestI
 	return nil
 }
 
-func (x *VirtualMachineDomainStatusSpec) GetDefinition() string {
+func (x *VirtualMachineDomainStatusSpec) GetDefinitionDigest() string {
 	if x != nil {
-		return x.Definition
+		return x.DefinitionDigest
+	}
+	return ""
+}
+
+func (x *VirtualMachineDomainStatusSpec) GetConfigurationDigest() string {
+	if x != nil {
+		return x.ConfigurationDigest
 	}
 	return ""
 }
@@ -2498,7 +2507,7 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"cloud_init\x18\x04 \x01(\tR\tcloudInit\x12/\n" +
 	"\x13observed_generation\x18\x05 \x01(\tR\x12observedGeneration\x12\x1b\n" +
 	"\tstop_mode\x18\x06 \x01(\tR\bstopMode\x12!\n" +
-	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\xb5\x03\n" +
+	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\xf5\x03\n" +
 	"\x1eVirtualMachineDomainStatusSpec\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12l\n" +
 	"\vpower_state\x18\x02 \x01(\x0e2K.talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerStateR\n" +
@@ -2510,10 +2519,10 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"\x06vcp_us\x18\a \x01(\rR\x05vcpUs\x12g\n" +
 	"\n" +
 	"interfaces\x18\b \x03(\v2G.talos.resource.definitions.hypervisor.VirtualMachineGuestInterfaceSpecR\n" +
-	"interfaces\x12\x1e\n" +
-	"\n" +
-	"definition\x18\t \x01(\tR\n" +
-	"definition\"Q\n" +
+	"interfaces\x12+\n" +
+	"\x11definition_digest\x18\t \x01(\tR\x10definitionDigest\x121\n" +
+	"\x14configuration_digest\x18\n" +
+	" \x01(\tR\x13configurationDigest\"Q\n" +
 	"\x1aVirtualMachineFirmwareSpec\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1f\n" +
 	"\vsecure_boot\x18\x02 \x01(\bR\n" +
