@@ -424,3 +424,21 @@ func (q Quirks) UseGRUBBootDiskPrefix() bool {
 
 	return q.v.GTE(minVersionGRUBBootDiskPrefix)
 }
+
+var minVersionSeededImageGUIDs = semver.MustParse("1.16.0")
+
+// UseSeededImageGUIDs returns true if the GUIDs of the disk image (the disk GUID, the partition GUIDs
+// and the filesystem UUIDs) should be seeded with the digest of the UKI.
+//
+// The GUIDs are still deterministic (so the image is reproducible), but they are different for different
+// Talos versions, kernel arguments and system extensions.
+//
+// Older Talos versions keep the GUIDs derived from the partition labels only (the same in every disk image).
+func (q Quirks) UseSeededImageGUIDs() bool {
+	// if the version doesn't parse, we assume it's latest Talos
+	if q.v == nil {
+		return true
+	}
+
+	return q.v.GTE(minVersionSeededImageGUIDs)
+}

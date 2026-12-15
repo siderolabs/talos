@@ -28,6 +28,7 @@ import (
 	"go.yaml.in/yaml/v4"
 	"golang.org/x/sys/unix"
 
+	"github.com/siderolabs/talos/cmd/installer/pkg/install/imageguid"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	bootloaderpkg "github.com/siderolabs/talos/internal/app/machined/pkg/runtime/v1alpha1/bootloader"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime/v1alpha1/bootloader/grub"
@@ -956,10 +957,6 @@ func (i *Installer) getPartitionOptions(ctx context.Context, mode Mode, hostTalo
 		gptOptions = append(gptOptions, gpt.WithMarkPMBRBootable())
 	}
 
-	if mode == ModeImage {
-		gptOptions = append(gptOptions, gpt.WithDiskGUID(makefs.GUIDFromLabel(diskImageLabel)))
-	}
-
 	quirk := quirks.New(i.options.Version)
 
 	// boot partitions
@@ -1013,11 +1010,27 @@ func (i *Installer) getPartitionOptions(ctx context.Context, mode Mode, hostTalo
 	}
 
 	if mode == ModeImage {
-		partitions = xslices.Map(partitions, func(p partition.Options) partition.Options {
-			partitionGUID := makefs.GUIDFromLabel(p.PartitionLabel)
+		// the GUIDs are unique for the UKI (Talos version, kernel arguments, extensions), but reproducible
+		//
+		// older Talos versions keep the GUIDs derived from the partition labels only (namespace uuid.Nil)
+		var namespace uuid.UUID
 
-			// Generate deterministic partition GUID from label for reproducible images
-			p.PartitionOpts = append(p.PartitionOpts, gpt.WithUniqueGUID(partitionGUID))
+		if quirk.UseSeededImageGUIDs() {
+			var err error
+
+			namespace, err = imageguid.Namespace(i.options.BootAssets.UKIPath)
+			if err != nil {
+				return nil, nil, fmt.Errorf("failed to derive the disk image GUID namespace: %w", err)
+			}
+		}
+
+		i.options.Printf("disk image GUID namespace: %s", namespace)
+
+		gptOptions = append(gptOptions, gpt.WithDiskGUID(makefs.GUIDFromLabel(namespace, diskImageLabel)))
+
+		partitions = xslices.Map(partitions, func(p partition.Options) partition.Options {
+			p.PartitionOpts = append(p.PartitionOpts, gpt.WithUniqueGUID(makefs.GUIDFromLabel(namespace, p.PartitionLabel)))
+			p.GUIDNamespace = namespace
 
 			return p
 		})

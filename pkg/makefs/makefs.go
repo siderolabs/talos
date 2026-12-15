@@ -34,6 +34,9 @@ type Options struct {
 	Reproducible           bool
 	UnsupportedFSOption    bool
 
+	// GUIDNamespace is the namespace of the filesystem UUIDs of a reproducible filesystem, see GUIDFromLabel.
+	GUIDNamespace uuid.UUID
+
 	Printf func(string, ...any)
 }
 
@@ -56,6 +59,15 @@ func WithForce(force bool) Option {
 func WithReproducible(reproducible bool) Option {
 	return func(o *Options) {
 		o.Reproducible = reproducible
+	}
+}
+
+// WithGUIDNamespace sets the namespace of the filesystem UUIDs of a reproducible filesystem (see GUIDFromLabel).
+//
+// The default namespace (uuid.Nil) gives the same UUIDs to every filesystem with the same label.
+func WithGUIDNamespace(namespace uuid.UUID) Option {
+	return func(o *Options) {
+		o.GUIDNamespace = namespace
 	}
 }
 
@@ -145,9 +157,11 @@ func NewDefaultOptions(setters ...Option) Options {
 	return opt
 }
 
-// GUIDFromLabel generates a deterministic partition GUID from a label by
-// creating a version 8 UUID derived from a SHA-256 hash of the label bytes.
-func GUIDFromLabel(label string) uuid.UUID {
+// GUIDFromLabel generates a deterministic GUID from a label in the given namespace by
+// creating a version 8 UUID derived from a SHA-256 hash of the namespace and the label bytes.
+//
+// With the namespace uuid.Nil, the GUID depends on the label only.
+func GUIDFromLabel(namespace uuid.UUID, label string) uuid.UUID {
 	// version 8 UUID since we're doing custom hashing
-	return uuid.NewHash(sha256.New(), uuid.Nil, []byte(label), 8)
+	return uuid.NewHash(sha256.New(), namespace, []byte(label), 8)
 }

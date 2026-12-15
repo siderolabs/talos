@@ -447,3 +447,39 @@ func TestUseGRUBBootDiskPrefix(t *testing.T) {
 		})
 	}
 }
+
+func TestUseSeededImageGUIDs(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		version string
+
+		expected bool
+	}{
+		{
+			version:  "1.16.0",
+			expected: true,
+		},
+		{
+			version:  "1.16.0-alpha.0",
+			expected: true,
+		},
+		{
+			expected: true,
+		},
+		{
+			version:  "1.15.2",
+			expected: false,
+		},
+		{
+			version:  "1.14.3",
+			expected: false,
+		},
+	} {
+		t.Run(test.version, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, test.expected, quirks.New(test.version).UseSeededImageGUIDs())
+		})
+	}
+}

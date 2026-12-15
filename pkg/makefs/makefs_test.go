@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -41,9 +42,23 @@ func TestPartitionGUIDFromLabel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.label, func(t *testing.T) {
-			require.Equal(t, tt.expected, makefs.GUIDFromLabel(tt.label).String())
+			require.Equal(t, tt.expected, makefs.GUIDFromLabel(uuid.Nil, tt.label).String())
 		})
 	}
+}
+
+func TestGUIDFromLabelNamespace(t *testing.T) {
+	namespace := uuid.MustParse("6f5a6e8a-9c79-4c0f-8f35-0c2a1f1a0001")
+
+	guid := makefs.GUIDFromLabel(namespace, constants.EFIPartitionLabel)
+
+	// deterministic
+	require.Equal(t, guid, makefs.GUIDFromLabel(namespace, constants.EFIPartitionLabel))
+	require.EqualValues(t, 8, guid.Version())
+
+	// the namespace and the label both matter
+	require.NotEqual(t, makefs.GUIDFromLabel(uuid.Nil, constants.EFIPartitionLabel), guid)
+	require.NotEqual(t, makefs.GUIDFromLabel(namespace, constants.BootPartitionLabel), guid)
 }
 
 // populateTestDir is a helper function to populate a test directory with files,

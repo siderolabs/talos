@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/siderolabs/go-blockdevice/v2/block"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -25,6 +26,9 @@ type FormatOptions struct {
 	Force               bool
 	UnsupportedFSOption bool
 	Reproducible        bool
+
+	// GUIDNamespace is the namespace of the filesystem UUID of a reproducible filesystem, see makefs.GUIDFromLabel.
+	GUIDNamespace uuid.UUID
 }
 
 // FormatOption to control options.
@@ -100,7 +104,7 @@ func Format(ctx context.Context, devname string, t *FormatOptions, talosVersion 
 	}
 
 	if t.Reproducible {
-		opts = append(opts, makefs.WithReproducible(true))
+		opts = append(opts, makefs.WithReproducible(true), makefs.WithGUIDNamespace(t.GUIDNamespace))
 	}
 
 	if t.SectorSize > 0 {

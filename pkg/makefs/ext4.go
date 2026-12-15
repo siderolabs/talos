@@ -59,7 +59,7 @@ func Ext4(ctx context.Context, partname string, setters ...Option) error {
 			return errors.New("label must be set for reproducible ext4 filesystem")
 		}
 
-		partitionGUID := GUIDFromLabel(opts.Label)
+		partitionGUID := GUIDFromLabel(opts.GUIDNamespace, opts.Label)
 
 		args = append(args, "-U", partitionGUID.String())
 		extendedOpts = append(extendedOpts, fmt.Sprintf("hash_seed=%s", partitionGUID.String()))

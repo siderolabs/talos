@@ -76,7 +76,7 @@ func BTRFS(ctx context.Context, partname string, setters ...Option) error {
 			return errors.New("label must be set for reproducible BTRFS filesystem")
 		}
 
-		partitionGUID := GUIDFromLabel(opts.Label)
+		partitionGUID := GUIDFromLabel(opts.GUIDNamespace, opts.Label)
 
 		// Btrfs embeds randomly-generated UUIDs in every tree block header, so
 		// mkfs.btrfs output is not byte-identical even with -U/--device-uuid

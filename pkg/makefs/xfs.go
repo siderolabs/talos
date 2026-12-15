@@ -146,7 +146,7 @@ func XFS(ctx context.Context, partname string, setters ...Option) error {
 			return errors.New("label must be set for reproducible XFS filesystem")
 		}
 
-		partitionGUID := GUIDFromLabel(opts.Label)
+		partitionGUID := GUIDFromLabel(opts.GUIDNamespace, opts.Label)
 
 		args = append(args, "-m", fmt.Sprintf("uuid=%s", partitionGUID.String()))
 	}

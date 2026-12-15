@@ -7,11 +7,15 @@ package makefs_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/siderolabs/go-cmd/pkg/cmd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -117,4 +121,41 @@ func TestVFATWithSourceDirectory(t *testing.T) {
 	content, err = os.ReadFile(filepath.Join(extractDir, "subdir", "file3.txt"))
 	require.NoError(t, err)
 	require.Equal(t, "content3", string(content))
+}
+
+var blkidUUIDRe = regexp.MustCompile(`\bUUID="([^"]+)"`)
+
+func TestVFATReproducibleVolumeID(t *testing.T) {
+	if _, err := exec.LookPath("blkid"); err != nil {
+		t.Skip("blkid not found in PATH, skipping test")
+	}
+
+	volumeID := func(opts ...makefs.Option) string {
+		vfatImg := filepath.Join(t.TempDir(), "test.img")
+
+		f, err := os.Create(vfatImg)
+		require.NoError(t, err)
+		require.NoError(t, f.Truncate(64*1024*1024))
+		require.NoError(t, f.Close())
+
+		require.NoError(t, makefs.VFAT(t.Context(), vfatImg, append([]makefs.Option{makefs.WithLabel("EFI"), makefs.WithReproducible(true)}, opts...)...))
+
+		// busybox blkid (used in CI) ignores -o/-s flags, so parse the default output format,
+		// which is the same for util-linux and busybox: `<path>: LABEL="..." UUID="..." TYPE="..."`
+		out, err := exec.CommandContext(t.Context(), "blkid", vfatImg).Output()
+		require.NoError(t, err)
+
+		matches := blkidUUIDRe.FindStringSubmatch(string(out))
+		require.Len(t, matches, 2, "no UUID in blkid output: %q", string(out))
+
+		return matches[1]
+	}
+
+	// the fixed volume ID of --invariant
+	assert.Equal(t, "1234-ABCD", volumeID())
+
+	namespace := uuid.MustParse("6f5a6e8a-9c79-4c0f-8f35-0c2a1f1a0001")
+	guid := makefs.GUIDFromLabel(namespace, "EFI")
+
+	assert.Equal(t, strings.ToUpper(fmt.Sprintf("%x-%x", guid[0:2], guid[2:4])), volumeID(makefs.WithGUIDNamespace(namespace)))
 }

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -109,7 +110,7 @@ func TestBTRFSReproducibleUUID(t *testing.T) {
 		makefs.WithLabel("TESTLABEL"),
 	))
 
-	expectedUUID := makefs.GUIDFromLabel("TESTLABEL").String()
+	expectedUUID := makefs.GUIDFromLabel(uuid.Nil, "TESTLABEL").String()
 
 	var stdout bytes.Buffer
 

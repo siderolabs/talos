@@ -6,11 +6,13 @@ package makefs
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/siderolabs/go-cmd/pkg/cmd"
 )
 
@@ -31,6 +33,13 @@ func VFAT(ctx context.Context, partname string, setters ...Option) error {
 
 	if opts.Reproducible {
 		args = append(args, "--invariant")
+
+		// --invariant sets a fixed volume ID, -i overrides it (it has to follow --invariant)
+		if opts.GUIDNamespace != uuid.Nil {
+			volumeGUID := GUIDFromLabel(opts.GUIDNamespace, opts.Label)
+
+			args = append(args, "-i", hex.EncodeToString(volumeGUID[:4]))
+		}
 	}
 
 	if opts.SectorSize > 0 {

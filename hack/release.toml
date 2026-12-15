@@ -28,6 +28,16 @@ Linux 7.3.9
 Talos is built with Go 1.27.5.
 """
 
+    [notes.20_disk_image_guids]
+        title = "Disk Image GUIDs"
+        description = """\
+Starting with Talos 1.16, the disk GUID, the partition GUIDs and the filesystem UUIDs of Talos disk images are derived from the UKI
+(so they depend on the Talos version, kernel arguments and system extensions) instead of being the same in every disk image.
+Disk images for older Talos versions built with the new imager keep the old GUIDs.
+The images are still reproducible: the same inputs produce the same image.
+This lets Talos tell apart the disks created from different images, e.g. the disk of a host and the disks of its Talos guests.
+"""
+
     [notes.20_trustd_listen_addresses]
         title = "trustd Listen Addresses"
         description = """\

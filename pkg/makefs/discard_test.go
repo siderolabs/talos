@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -55,7 +56,7 @@ func TestNoDiscard(t *testing.T) { //nolint:tparallel
 			makefs: makefs.Ext4,
 			opts:   []makefs.Option{makefs.WithReproducible(true), makefs.WithLabel("TESTLABEL")},
 			// mke2fs uses only the last -E flag, so both extended options must be in the same one
-			expected: []string{"-E", "nodiscard,hash_seed=" + makefs.GUIDFromLabel("TESTLABEL").String()},
+			expected: []string{"-E", "nodiscard,hash_seed=" + makefs.GUIDFromLabel(uuid.Nil, "TESTLABEL").String()},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
