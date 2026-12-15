@@ -170,6 +170,9 @@ func (suite *K8sCompatibilitySuite) TestAllVersions() {
 
 		suite.runE2E(suite.versionsSequence[i])
 	}
+
+	// repeat the final upgrade with every component pinned by digest
+	suite.upgradeKubernetesPinned(suite.versionsSequence[len(suite.versionsSequence)-1])
 }
 
 func init() {

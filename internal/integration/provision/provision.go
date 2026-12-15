@@ -683,30 +683,28 @@ func (suite *BaseSuite) upgradeKubernetes(fromVersion, toVersion string, skipKub
 		return
 	}
 
-	suite.T().Logf("upgrading Kubernetes: %q -> %q", fromVersion, toVersion)
-
-	path, err := upgrade.NewPath(fromVersion, toVersion)
-	suite.Require().NoError(err)
-
-	options := kubernetes.UpgradeOptions{
-		Path: path,
-
-		ControlPlaneEndpoint: suite.controlPlaneEndpoint,
-
-		UpgradeKubelet: !skipKubeletUpgrade,
-		PrePullImages:  true,
-
+	suite.runKubernetesUpgrade(fromVersion, toVersion, kubernetes.UpgradeOptions{
+		UpgradeKubelet:         !skipKubeletUpgrade,
 		KubeletImage:           constants.KubeletImage,
 		APIServerImage:         constants.KubernetesAPIServerImage,
 		ControllerManagerImage: constants.KubernetesControllerManagerImage,
 		SchedulerImage:         constants.KubernetesSchedulerImage,
 		ProxyImage:             constants.KubeProxyImage,
+	})
+}
 
-		EncoderOpt: encoder.WithComments(encoder.CommentsAll),
+func (suite *BaseSuite) runKubernetesUpgrade(fromVersion, toVersion string, options kubernetes.UpgradeOptions) {
+	suite.T().Logf("upgrading Kubernetes: %q -> %q", fromVersion, toVersion)
 
-		InventoryPolicy:  ssa.InventoryPolicyAdoptIfNoInventory,
-		ReconcileTimeout: 3 * time.Minute,
-	}
+	path, err := upgrade.NewPath(fromVersion, toVersion)
+	suite.Require().NoError(err)
+
+	options.Path = path
+	options.ControlPlaneEndpoint = suite.controlPlaneEndpoint
+	options.PrePullImages = true
+	options.EncoderOpt = encoder.WithComments(encoder.CommentsAll)
+	options.InventoryPolicy = ssa.InventoryPolicyAdoptIfNoInventory
+	options.ReconcileTimeout = 3 * time.Minute
 
 	suite.Require().NoError(kubernetes.Upgrade(suite.ctx, suite.clusterAccess, options))
 }

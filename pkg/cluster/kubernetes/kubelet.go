@@ -113,9 +113,8 @@ func upgradeKubeletOnNode(ctx context.Context, cluster UpgradeProvider, options 
 		return nil
 	}
 
-	options.Log(" > %q: machine configuration patched", node)
-
 	if !skipWait {
+		options.Log(" > %q: machine configuration patched", node)
 		options.Log(" > %q: waiting for kubelet restart", node)
 
 		// first, wait for kubelet to go down
@@ -184,36 +183,9 @@ func upgradeKubeletPatcher(
 	kubeletSpec *k8s.KubeletSpec,
 ) func(config.Container) (configpatcher.Patch, error) {
 	return func(cfg config.Container) (configpatcher.Patch, error) {
-		oldImage := kubeletSpec.TypedSpec().Image
-		oldVersion, _ := kubernetes.VersionFromImageRef(oldImage)
-
-		oldSuffix := extractKubeletVersionSuffix(oldVersion)
-		newVersion := options.Path.ToVersion() + oldSuffix
-
-		logUpdate := func(oldVersion string) {
-			if oldVersion == "" {
-				oldVersion = options.Path.FromVersion()
-			}
-
-			oldVersion = strings.TrimLeft(oldVersion, "v")
-
-			options.Log(" > update %s: %s -> %s", kubelet, oldVersion, newVersion)
-
-			if options.DryRun {
-				options.Log(" > skipped in dry-run")
-			}
-		}
-
-		image := fmt.Sprintf("%s:v%s", options.KubeletImage, newVersion)
-
-		if oldImage == image {
-			return nil, errUpdateSkipped
-		}
-
-		logUpdate(oldVersion)
-
-		if options.DryRun {
-			return nil, errUpdateSkipped
+		image, err := options.imageForPatch(kubelet, kubeletSpec.TypedSpec().Image)
+		if err != nil {
+			return nil, err
 		}
 
 		return stdpatches.PreparePatch(stdpatches.WithKubeletImage(stdpatches.GuessVersionContractKubelet(cfg), image))

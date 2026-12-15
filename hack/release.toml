@@ -110,6 +110,14 @@ Starting with Talos 1.16, the setting is enabled by default with `healthzPort` s
 Please note that the port might conflict with other services running on the node, as Flannel pod is running with host networking.
 """
 
+    [notes.20_upgrade_k8s_images]
+        title = "Kubernetes Upgrade Images"
+        description = """\
+`talosctl upgrade-k8s` now accepts exact image references such as `--apiserver-image-ref registry.example.com/kube-apiserver:v1.35.0@sha256:<digest>`.
+The tag must match the target version. Use a reference with just the tag to remove a pin.
+The existing `--*-image` flags accept repositories only and preserve a digest when the repository and tag match.
+"""
+
 [make_deps]
 
     [make_deps.tools]
