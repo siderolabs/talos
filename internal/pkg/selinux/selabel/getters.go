@@ -189,3 +189,6 @@ func TPMDevice() string { return labels.TPMDevice.String() }
 
 // WDTDevice returns the label of the watchdog devices.
 func WDTDevice() string { return labels.WDTDevice.String() }
+
+// KVMDevice returns the label of /dev/kvm.
+func KVMDevice() string { return labels.KVMDevice.String() }

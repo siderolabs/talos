@@ -152,6 +152,7 @@ func (suite *SELinuxSuite) TestFileMountLabels() {
 		"/dev/tpmrm0":    selabel.TPMDevice(),
 		"/dev/watchdog":  selabel.WDTDevice(),
 		"/dev/watchdog0": selabel.WDTDevice(),
+		"/dev/kvm":       selabel.KVMDevice(),
 		"/dev/null":      selabel.NullDevice(),
 		"/dev/zero":      selabel.NullDevice(),
 	}

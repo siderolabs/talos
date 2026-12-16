@@ -47,6 +47,16 @@
 (allow svirt_t tap_device_t (fs_classes (rw)))
 (allow svirt_tcg_t tap_device_t (fs_classes (rw)))
 
+; /dev/kvm, labeled by udev (hack/udevd/90-selinux.rules). Only the hypervisor
+; stack opens it: machined and the libvirt daemons as init_t (covered by its
+; any_f grant), and QEMU as svirt_t.
+(type kvm_device_t)
+(call protected_device_f (kvm_device_t))
+(allow svirt_t kvm_device_t (fs_classes (rw)))
+; When libvirt gives QEMU a private /dev, it creates the node on tmpfs and
+; copies the label of the host node onto it.
+(allow kvm_device_t tmpfs_t (filesystem (associate)))
+
 ; Storage pool volumes: the writable disks of a virtual machine.
 ;
 ; A pool is a directory under a user volume's mount, so its files are created

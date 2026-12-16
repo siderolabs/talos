@@ -177,6 +177,8 @@ type LabelDirectory struct {
 	TPMDevice Label `yaml:"tpm_device"`
 	// WDTDevice is the label of the watchdog devices.
 	WDTDevice Label `yaml:"wdt_device"`
+	// KVMDevice is the label of /dev/kvm.
+	KVMDevice Label `yaml:"kvm_device"`
 }
 
 // process returns the label of a process domain.
@@ -262,6 +264,7 @@ var labels = LabelDirectory{
 	RTCDevice:  file("rtc_device_t"),
 	TPMDevice:  file("tpm_device_t"),
 	WDTDevice:  file("wdt_device_t"),
+	KVMDevice:  file("kvm_device_t"),
 }
 
 // LabeledPath describes an overlay mount, labeled on creation.
