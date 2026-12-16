@@ -187,9 +187,20 @@ func (ctrl *LVMPhysicalVolumeSpecController) matchVolumesToVG(
 	selector := doc.PhysicalVolumeSelector()
 
 	for _, vol := range volumes {
-		matches, err := selector.EvalBool(celenv.MemberVolumeLocator(), vol.CELContext)
+		matches, pending, err := vol.Match(celenv.MemberVolumeLocator(), &selector)
 		if err != nil {
 			return fmt.Errorf("evaluate selector for VG %q: %w", doc.Name(), err)
+		}
+
+		if pending {
+			// the selector depends on the system disk, which is not known yet
+			logger.Debug(
+				"PV candidate pending the system disk",
+				zap.String("device", vol.DevPath),
+				zap.String("vg", doc.Name()),
+			)
+
+			continue
 		}
 
 		if !matches {
@@ -302,22 +313,18 @@ func buildMatchContexts(ctx context.Context, r controller.Runtime, cfg configcon
 		return nil, fmt.Errorf("list volume statuses: %w", err)
 	}
 
-	systemDiskDevPath := ""
-
 	systemDisk, err := safe.ReaderGetByID[*block.SystemDisk](ctx, r, block.SystemDiskID)
 	if err != nil && !state.IsNotFoundError(err) {
 		return nil, fmt.Errorf("get system disk: %w", err)
 	}
 
-	if systemDisk != nil {
-		systemDiskDevPath = systemDisk.TypedSpec().DevPath
-	}
+	statusList := slices.Collect(statuses.All())
 
 	return blockhelpers.BuildMatchContexts(
 		slices.Collect(disks.All()),
 		slices.Collect(volumes.All()),
-		slices.Collect(statuses.All()),
+		statusList,
 		cfg,
-		systemDiskDevPath,
+		blockhelpers.SystemDiskDevPath(systemDisk, statusList),
 	)
 }

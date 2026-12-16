@@ -21,7 +21,7 @@ const bootPartitionUUID = "6f5a6e8a-9c79-4c0f-8f35-0c2a1f1a0001"
 func TestUnknownBootPartition(t *testing.T) {
 	t.Parallel()
 
-	w := bootpartition.NewWaiter(time.Second)
+	w := bootpartition.NewWaiter(time.Second, 0)
 	defer w.Stop()
 
 	// nothing to wait for
@@ -32,7 +32,7 @@ func TestUnknownBootPartition(t *testing.T) {
 func TestDiscoveredImmediately(t *testing.T) {
 	t.Parallel()
 
-	w := bootpartition.NewWaiter(time.Second)
+	w := bootpartition.NewWaiter(time.Second, 0)
 	defer w.Stop()
 
 	// case-insensitive match
@@ -43,7 +43,7 @@ func TestDiscoveredImmediately(t *testing.T) {
 func TestDiscoveredLater(t *testing.T) {
 	t.Parallel()
 
-	w := bootpartition.NewWaiter(time.Minute)
+	w := bootpartition.NewWaiter(time.Minute, 0)
 	defer w.Stop()
 
 	logger := zaptest.NewLogger(t)
@@ -64,7 +64,7 @@ func TestDiscoveredLater(t *testing.T) {
 func TestTimeout(t *testing.T) {
 	t.Parallel()
 
-	w := bootpartition.NewWaiter(100 * time.Millisecond)
+	w := bootpartition.NewWaiter(100*time.Millisecond, 0)
 	defer w.Stop()
 
 	logger := zaptest.NewLogger(t)
@@ -88,10 +88,65 @@ func TestTimeout(t *testing.T) {
 func TestDefaultTimeout(t *testing.T) {
 	t.Parallel()
 
-	w := bootpartition.NewWaiter(0)
+	w := bootpartition.NewWaiter(0, 0)
 	defer w.Stop()
 
 	// the default timeout is long, so the wait is still on
 	assert.False(t, w.Discovered(zaptest.NewLogger(t), bootPartitionUUID, slices.Values([]string{})))
 	assert.False(t, w.Discovered(zaptest.NewLogger(t), bootPartitionUUID, slices.Values([]string{})))
+}
+
+func TestSettled(t *testing.T) {
+	t.Parallel()
+
+	w := bootpartition.NewWaiter(time.Minute, 100*time.Millisecond)
+	defer w.Stop()
+
+	logger := zaptest.NewLogger(t)
+
+	// the boot partition is discovered without waiting
+	assert.True(t, w.Discovered(logger, bootPartitionUUID, slices.Values([]string{bootPartitionUUID})))
+	assert.Nil(t, w.TimerC())
+
+	// the settle wait starts
+	assert.False(t, w.Settled(logger, "test"))
+	require.NotNil(t, w.TimerC())
+
+	assert.False(t, w.Settled(logger, "test"))
+
+	// the timer wakes up the caller when the settle wait is over
+	select {
+	case <-w.TimerC():
+	case <-time.After(5 * time.Second):
+		t.Fatal("timer didn't fire")
+	}
+
+	assert.True(t, w.Settled(logger, "test"))
+
+	// and it never restarts
+	assert.True(t, w.Settled(logger, "test"))
+}
+
+func TestSettledAfterWait(t *testing.T) {
+	t.Parallel()
+
+	w := bootpartition.NewWaiter(time.Minute, 100*time.Millisecond)
+	defer w.Stop()
+
+	logger := zaptest.NewLogger(t)
+
+	// the wait for the boot partition arms the (long) timer
+	assert.False(t, w.Discovered(logger, bootPartitionUUID, slices.Values([]string{})))
+	assert.True(t, w.Discovered(logger, bootPartitionUUID, slices.Values([]string{bootPartitionUUID})))
+
+	// the settle wait re-arms it
+	assert.False(t, w.Settled(logger, "test"))
+
+	select {
+	case <-w.TimerC():
+	case <-time.After(5 * time.Second):
+		t.Fatal("timer didn't fire")
+	}
+
+	assert.True(t, w.Settled(logger, "test"))
 }

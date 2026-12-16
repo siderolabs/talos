@@ -70,9 +70,9 @@ func (ctrl *BootPartitionStatusController) Outputs() []controller.Output {
 
 // Run implements controller.Controller interface.
 func (ctrl *BootPartitionStatusController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
-	// in container mode we don't own the devices
+	// in container mode we don't own the devices, so the boot partition is not known
 	if ctrl.V1Alpha1Mode == machineruntime.ModeContainer {
-		return nil
+		return ctrl.publish(ctx, r, uuid.Nil)
 	}
 
 	for {
@@ -94,24 +94,34 @@ func (ctrl *BootPartitionStatusController) Run(ctx context.Context, r controller
 
 		if partitionUUID == uuid.Nil {
 			logger.Debug("boot partition is not known")
-
-			return nil
+		} else {
+			logger.Info("boot partition detected", zap.String("partition_uuid", partitionUUID.String()), zap.String("source", source))
 		}
-
-		if err = safe.WriterModify(ctx, r, runtimeres.NewBootPartitionStatus(runtimeres.NamespaceName, runtimeres.BootPartitionStatusID),
-			func(status *runtimeres.BootPartitionStatus) error {
-				status.TypedSpec().PartitionUUID = partitionUUID.String()
-
-				return nil
-			}); err != nil {
-			return fmt.Errorf("error updating boot partition status: %w", err)
-		}
-
-		logger.Info("boot partition detected", zap.String("partition_uuid", partitionUUID.String()), zap.String("source", source))
 
 		// the boot partition doesn't change while the machine is running, so we're done
-		return nil
+		return ctrl.publish(ctx, r, partitionUUID)
 	}
+}
+
+// publish writes the boot partition status, the partition UUID is empty if the boot partition is not known.
+//
+// The status is always published once the detection is done, so that the consumers can tell "not known"
+// from "not detected yet".
+func (ctrl *BootPartitionStatusController) publish(ctx context.Context, r controller.Runtime, partitionUUID uuid.UUID) error {
+	if err := safe.WriterModify(ctx, r, runtimeres.NewBootPartitionStatus(runtimeres.NamespaceName, runtimeres.BootPartitionStatusID),
+		func(status *runtimeres.BootPartitionStatus) error {
+			status.TypedSpec().PartitionUUID = ""
+
+			if partitionUUID != uuid.Nil {
+				status.TypedSpec().PartitionUUID = partitionUUID.String()
+			}
+
+			return nil
+		}); err != nil {
+		return fmt.Errorf("error updating boot partition status: %w", err)
+	}
+
+	return nil
 }
 
 // detect returns the boot partition UUID and the source it was detected from.

@@ -92,7 +92,7 @@ func (suite *VolumeConfigSuite) TestReconcileDefaults() {
 
 		locator, err := r.TypedSpec().Locator.Match.MarshalText()
 		asrt.NoError(err)
-		asrt.Equal(`volume.partition_label == "STATE" && volume.name != ""`, string(locator))
+		asrt.Equal(`volume.partition_label == "STATE" && volume.name != "" && (system_disk || !boot_disk.hasValue())`, string(locator))
 
 		asrt.Equal(constants.StateMountPoint, r.TypedSpec().Mount.TargetPath)
 	})
@@ -128,14 +128,15 @@ func (suite *VolumeConfigSuite) TestReconcileDefaults() {
 		locator, err := r.TypedSpec().Locator.Match.MarshalText()
 		asrt.NoError(err)
 
-		asrt.Equal(`volume.partition_label == "META" && volume.name in ["", "talosmeta"] && volume.size == 1048576u`, string(locator))
+		asrt.Equal("volume.partition_label == \"META\" && volume.name in [\"\", \"talosmeta\"] && volume.size == 1048576u &&\n"+
+			`!volume.parent.startsWith("loop") && boot_disk.orValue(true)`, string(locator))
 	})
 	ctest.AssertResource(suite, constants.StatePartitionLabel, func(r *block.VolumeConfig, asrt *assert.Assertions) {
 		asrt.NotEmpty(r.TypedSpec().Provisioning)
 
 		locator, err := r.TypedSpec().Locator.Match.MarshalText()
 		asrt.NoError(err)
-		asrt.Equal(`volume.partition_label == "STATE"`, string(locator))
+		asrt.Equal(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, string(locator))
 
 		asrt.Equal(constants.StateMountPoint, r.TypedSpec().Mount.TargetPath)
 	})

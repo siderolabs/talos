@@ -35,6 +35,8 @@ type kind int
 const (
 	kindVolumePartitionLabel kind = iota
 	kindVolumePartitionLabelNonEmpty
+	kindVolumePartitionLabelOnSystemDisk
+	kindVolumePartitionLabelNonEmptyOnSystemDisk
 	kindVolumePartitionIndex
 	kindDiskDevPath
 )
@@ -115,16 +117,26 @@ var SystemDisk = once(celenv.DiskLocator, func(b *builder) ast.Expr {
 	return b.NewIdent(b.NextID(), "system_disk")
 })
 
-// Meta returns an expression which matches the META partition:
+// Meta returns an expression which matches the META partition on the boot disk
+// (or on any disk, if the boot disk can't be determined):
 //
-//	volume.partition_label == "META" && volume.name in ["", "talosmeta"] && volume.size == 1048576u
+//	volume.partition_label == "META" && volume.name in ["", "talosmeta"] && volume.size == 1048576u &&
+//	!volume.parent.startsWith("loop") && boot_disk.orValue(true)
+//
+// A disk image of Talos might be attached to a loop device, but it's never the system disk.
 var Meta = once(celenv.VolumeLocator, func(b *builder) ast.Expr {
 	return b.call(operators.LogicalAnd,
 		b.call(operators.LogicalAnd,
-			b.call(operators.Equals, b.field("volume", "partition_label"), b.str(constants.MetaPartitionLabel)),
-			b.call(operators.In, b.field("volume", "name"), b.list(b.str(""), b.str("talosmeta"))),
+			b.call(operators.LogicalAnd,
+				b.call(operators.LogicalAnd,
+					b.call(operators.Equals, b.field("volume", "partition_label"), b.str(constants.MetaPartitionLabel)),
+					b.call(operators.In, b.field("volume", "name"), b.list(b.str(""), b.str("talosmeta"))),
+				),
+				b.call(operators.Equals, b.field("volume", "size"), b.uint(metaPartitionSize)),
+			),
+			b.call(operators.LogicalNot, b.NewMemberCall(b.NextID(), "startsWith", b.field("volume", "parent"), b.str("loop"))),
 		),
-		b.call(operators.Equals, b.field("volume", "size"), b.uint(metaPartitionSize)),
+		b.NewMemberCall(b.NextID(), "orValue", b.NewIdent(b.NextID(), "boot_disk"), b.NewLiteral(b.NextID(), types.True)),
 	)
 })
 
@@ -155,6 +167,47 @@ func VolumePartitionLabelNonEmpty(label string) cel.Expression {
 		return b.call(operators.LogicalAnd,
 			b.call(operators.Equals, b.field("volume", "partition_label"), b.str(label)),
 			b.call(operators.NotEquals, b.field("volume", "name"), b.str("")),
+		)
+	})
+}
+
+// onSystemDisk builds the expression which binds a volume to the system disk: `(system_disk || !boot_disk.hasValue())`.
+//
+// The system disk is the disk of META, and META is bound to the boot disk. If the boot disk can't be determined,
+// META is located on any disk, so the system disk is a guess: the volume is located on any disk as well (the
+// volume manager still prefers the system disk if several volumes match).
+func (b *builder) onSystemDisk() ast.Expr {
+	return b.call(operators.LogicalOr,
+		b.NewIdent(b.NextID(), "system_disk"),
+		b.call(operators.LogicalNot, b.NewMemberCall(b.NextID(), "hasValue", b.NewIdent(b.NextID(), "boot_disk"))),
+	)
+}
+
+// VolumePartitionLabelOnSystemDisk returns an expression which matches a volume on the system disk by the partition label
+// (on any disk, if the boot disk can't be determined):
+//
+//	volume.partition_label == "<label>" && (system_disk || !boot_disk.hasValue())
+func VolumePartitionLabelOnSystemDisk(label string) cel.Expression {
+	return cached(cacheKey{kind: kindVolumePartitionLabelOnSystemDisk, str: label}, celenv.VolumeLocator(), func(b *builder) ast.Expr {
+		return b.call(operators.LogicalAnd,
+			b.call(operators.Equals, b.field("volume", "partition_label"), b.str(label)),
+			b.onSystemDisk(),
+		)
+	})
+}
+
+// VolumePartitionLabelNonEmptyOnSystemDisk returns an expression which matches a volume with a filesystem (or other recognized content)
+// on the system disk by the partition label (on any disk, if the boot disk can't be determined):
+//
+//	volume.partition_label == "<label>" && volume.name != "" && (system_disk || !boot_disk.hasValue())
+func VolumePartitionLabelNonEmptyOnSystemDisk(label string) cel.Expression {
+	return cached(cacheKey{kind: kindVolumePartitionLabelNonEmptyOnSystemDisk, str: label}, celenv.VolumeLocator(), func(b *builder) ast.Expr {
+		return b.call(operators.LogicalAnd,
+			b.call(operators.LogicalAnd,
+				b.call(operators.Equals, b.field("volume", "partition_label"), b.str(label)),
+				b.call(operators.NotEquals, b.field("volume", "name"), b.str("")),
+			),
+			b.onSystemDisk(),
 		)
 	})
 }

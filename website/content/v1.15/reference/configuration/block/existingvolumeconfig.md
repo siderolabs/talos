@@ -63,7 +63,7 @@ VolumeSelector selects an existing volume.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
-|`match` |Expression |The Common Expression Language (CEL) expression to match the volume. <details><summary>Show example(s)</summary>match volumes with partition label MY-DATA:{{< highlight yaml >}}
+|`match` |Expression |The Common Expression Language (CEL) expression to match the volume.<br>Besides `volume` and its `disk`, the expression can use `system_disk` (whether the volume is on the system disk)<br>and `boot_disk` (whether the volume is on the disk Talos was booted from: an optional boolean,<br>which is `optional.none()` if the boot disk can't be determined, e.g. `boot_disk.orValue(false)`). <details><summary>Show example(s)</summary>match volumes with partition label MY-DATA:{{< highlight yaml >}}
 match: volume.partition_label == "MY-DATA"
 {{< /highlight >}}match xfs volume on disk with serial 'SERIAL123':{{< highlight yaml >}}
 match: volume.name == "xfs" && disk.serial == "SERIAL123"

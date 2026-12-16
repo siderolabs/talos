@@ -1377,15 +1377,21 @@ func haltIfInstalled(runtime.Sequence, any) (runtime.TaskExecutionFunc, string) 
 	}, "haltIfInstalled"
 }
 
+// systemDiskWaitTimeout bounds the wait for the system disk to be published once the META volume is ready.
+const systemDiskWaitTimeout = 10 * time.Second
+
 // CleanupBootloader cleans up the ununsed bootloader if booted from a disk image with both bootloaders present.
 func CleanupBootloader(runtime.Sequence, any) (runtime.TaskExecutionFunc, string) {
 	return func(ctx context.Context, logger *log.Logger, r runtime.Runtime) error {
-		systemDisk, err := blockres.GetSystemDisk(ctx, r.State().V1Alpha2().Resources())
+		// META is loaded at this point, but the system disk follows the META volume asynchronously
+		systemDisk, err := blockres.WaitForSystemDisk(ctx, r.State().V1Alpha2().Resources(), systemDiskWaitTimeout)
 		if err != nil {
 			return err
 		}
 
 		if systemDisk == nil {
+			logger.Printf("no system disk found, skipping bootloader cleanup")
+
 			return nil // no system disk, we can't do anything
 		}
 

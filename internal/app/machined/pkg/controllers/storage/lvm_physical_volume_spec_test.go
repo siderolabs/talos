@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	storagectrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/storage"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	storageres "github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
@@ -446,6 +448,51 @@ func (suite *LVMPhysicalVolumeSpecSuite) TestVolumeIDEmptyForUnmanagedDevice() {
 	ctest.AssertResource(suite, "vdb", func(pv *storageres.LVMPhysicalVolumeSpec, asrt *assert.Assertions) {
 		asrt.Equal("/dev/vdb", pv.TypedSpec().Device)
 	})
+}
+
+func (suite *LVMPhysicalVolumeSpecSuite) TestSystemDiskSelectorWaitsForSystemDisk() {
+	createDisk(&suite.DefaultSuite, "nvme0n1", "/dev/nvme0n1", "nvme")
+	createDisk(&suite.DefaultSuite, "nvme1n1", "/dev/nvme1n1", "nvme")
+
+	applyMachineConfig(&suite.DefaultSuite, newVGDoc("vg-pool", `disk.transport == "nvme" && !system_disk`))
+
+	// the system disk is not known yet, so the selector can't be decided
+	suite.Never(func() bool {
+		pvs, err := safe.StateListAll[*storageres.LVMPhysicalVolumeSpec](suite.Ctx(), suite.State())
+		suite.Require().NoError(err)
+
+		return pvs.Len() > 0
+	}, time.Second, 100*time.Millisecond)
+
+	systemDisk := block.NewSystemDisk(block.NamespaceName, block.SystemDiskID)
+	systemDisk.TypedSpec().DevPath = "/dev/nvme0n1"
+	suite.Create(systemDisk)
+
+	ctest.AssertResource(suite, "nvme1n1", func(pv *storageres.LVMPhysicalVolumeSpec, asrt *assert.Assertions) {
+		asrt.Equal("vg-pool", pv.TypedSpec().VGName)
+	})
+
+	ctest.AssertNoResource[*storageres.LVMPhysicalVolumeSpec](suite, "nvme0n1")
+}
+
+func (suite *LVMPhysicalVolumeSpecSuite) TestSystemDiskSelectorWithoutSystemDisk() {
+	createDisk(&suite.DefaultSuite, "nvme0n1", "/dev/nvme0n1", "nvme")
+	createDisk(&suite.DefaultSuite, "nvme1n1", "/dev/nvme1n1", "nvme")
+
+	applyMachineConfig(&suite.DefaultSuite, newVGDoc("vg-pool", `disk.transport == "nvme" && !system_disk`))
+
+	// META is missing: there is no system disk (e.g. a diskless boot)
+	metaStatus := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaStatus.TypedSpec().Phase = block.VolumePhaseMissing
+	suite.Create(metaStatus)
+
+	ctest.AssertResources(
+		suite,
+		[]string{"nvme0n1", "nvme1n1"},
+		func(pv *storageres.LVMPhysicalVolumeSpec, asrt *assert.Assertions) {
+			asrt.Equal("vg-pool", pv.TypedSpec().VGName)
+		},
+	)
 }
 
 func TestLVMPhysicalVolumeSpecSuite(t *testing.T) {

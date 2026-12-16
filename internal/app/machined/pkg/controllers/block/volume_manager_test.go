@@ -6,9 +6,9 @@ package block_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,10 +21,11 @@ import (
 
 	blockctrls "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
+	"github.com/siderolabs/talos/internal/pkg/celmatch"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
-	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
 
 type VolumeManagerSuite struct {
@@ -48,9 +49,7 @@ func (suite *VolumeManagerSuite) setupFailingVolume(id string, labels ...string)
 	ctx := suite.Ctx()
 
 	// discovered volumes are ready
-	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
-	discoveredVolumesStatus.TypedSpec().Ready = true
-	suite.Require().NoError(suite.State().Create(ctx, discoveredVolumesStatus))
+	markDevicesReady(&suite.DefaultSuite)
 
 	// volume lifecycle exists (controller ceases all ops without it)
 	lifecycle := block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)
@@ -184,9 +183,7 @@ func (suite *VolumeManagerSuite) TestStatusPublishedDuringSlowVolume() {
 func (suite *VolumeManagerSuite) TestReadyExternalVolumePropagatesMountSpecUpdates() {
 	ctx := suite.Ctx()
 
-	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
-	discoveredVolumesStatus.TypedSpec().Ready = true
-	suite.Require().NoError(suite.State().Create(ctx, discoveredVolumesStatus))
+	markDevicesReady(&suite.DefaultSuite)
 
 	lifecycle := block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)
 	suite.Require().NoError(suite.State().Create(ctx, lifecycle))
@@ -340,47 +337,29 @@ func (suite *VolumeManagerSuite) TestFailingSystemVolumeStillBlocks() {
 	}, 2*time.Second, 200*time.Millisecond)
 }
 
-const testBootPartitionUUID = "6f5a6e8a-9c79-4c0f-8f35-0c2a1f1a0001"
+// markDevicesReady marks the devices ready, and the boot disk detected (as not known).
+func markDevicesReady(suite *ctest.DefaultSuite) {
+	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
+	discoveredVolumesStatus.TypedSpec().Ready = true
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), discoveredVolumesStatus))
 
-// setupBootPartitionWait publishes a boot partition which is not discovered (yet), marks the devices
-// ready and creates a volume which can never be provisioned: without the boot partition wait the volume
-// would immediately fail (which is what happens to META/STATE being declared missing on a real machine).
-func setupBootPartitionWait(suite *ctest.DefaultSuite, id string) {
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), block.NewBootDisk(block.NamespaceName, block.BootDiskID)))
+}
+
+// The volumes are kept waiting until the boot disk is detected, so that a slow boot disk
+// doesn't get its volumes declared missing.
+func (suite *VolumeManagerSuite) TestWaitsForBootDisk() {
 	ctx := suite.Ctx()
-
-	bootPartition := runtimeres.NewBootPartitionStatus(runtimeres.NamespaceName, runtimeres.BootPartitionStatusID)
-	bootPartition.TypedSpec().PartitionUUID = testBootPartitionUUID
-	suite.Require().NoError(suite.State().Create(ctx, bootPartition))
 
 	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
 	discoveredVolumesStatus.TypedSpec().Ready = true
 	suite.Require().NoError(suite.State().Create(ctx, discoveredVolumesStatus))
 
-	lifecycle := block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)
-	suite.Require().NoError(suite.State().Create(ctx, lifecycle))
+	suite.Require().NoError(suite.State().Create(ctx, block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)))
 
-	createVolumeOnMissingDisk(suite, id)
-}
-
-type VolumeManagerBootPartitionSuite struct {
-	ctest.DefaultSuite
-}
-
-func TestVolumeManagerBootPartitionSuite(t *testing.T) {
-	suite.Run(t, &VolumeManagerBootPartitionSuite{
-		Timeout: 30 * time.Second,
-		AfterSetup: func(suite *ctest.DefaultSuite) {
-			suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.VolumeManagerController{
-				BootPartitionWaitTimeout: 10 * time.Second,
-			}))
-		},
-	})
-}
-
-// The volumes are kept waiting until the boot partition is discovered, so that a slow boot disk
-// doesn't get its volumes declared missing.
-func (suite *VolumeManagerBootPartitionSuite) TestWaitsForBootPartition() {
-	setupBootPartitionWait(&suite.DefaultSuite, "v-boot")
+	// a volume which can never be provisioned: without the wait it would immediately fail
+	// (which is what happens to META/STATE being declared missing on a real machine)
+	createVolumeOnMissingDisk(&suite.DefaultSuite, "v-boot")
 
 	ctest.AssertResource(suite, "v-boot", func(vs *block.VolumeStatus, asrt *assert.Assertions) {
 		asrt.Equal(block.VolumePhaseWaiting, vs.TypedSpec().Phase)
@@ -393,37 +372,176 @@ func (suite *VolumeManagerBootPartitionSuite) TestWaitsForBootPartition() {
 		asrt.Equal(block.VolumePhaseWaiting, vs.TypedSpec().Phase)
 	})
 
-	// the boot partition shows up (matched case-insensitively): the volume proceeds, and fails as its disk doesn't exist
-	dv := block.NewDiscoveredVolume(block.NamespaceName, "sda1")
+	// the boot disk is detected: the volume proceeds, and fails as its disk doesn't exist
+	suite.Require().NoError(suite.State().Create(ctx, block.NewBootDisk(block.NamespaceName, block.BootDiskID)))
+
+	ctest.AssertResource(suite, "v-boot", func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal(block.VolumePhaseFailed, vs.TypedSpec().Phase)
+	})
+}
+
+// createSystemVolumes creates the discovered volumes of two disks with a Talos layout:
+// dm-0 (e.g. a Talos guest of this machine, sorted first) and sda.
+func createSystemVolumes(suite *ctest.DefaultSuite) {
+	for _, disk := range []string{"dm-0", "sda"} {
+		for _, partition := range []struct {
+			label string
+			index uint
+			size  uint64
+			name  string
+		}{
+			{label: "META", index: 4, size: 1048576},
+			{label: "STATE", index: 5, size: 100 * 1048576, name: "xfs"},
+		} {
+			id := fmt.Sprintf("%sp%d", disk, partition.index)
+
+			dv := block.NewDiscoveredVolume(block.NamespaceName, id)
+			dv.TypedSpec().Type = "partition"
+			dv.TypedSpec().DevPath = "/dev/" + id
+			dv.TypedSpec().Parent = disk
+			dv.TypedSpec().ParentDevPath = "/dev/" + disk
+			dv.TypedSpec().PartitionIndex = partition.index
+			dv.TypedSpec().PartitionLabel = partition.label
+			dv.TypedSpec().Size = partition.size
+			dv.TypedSpec().Name = partition.name
+			suite.Create(dv)
+		}
+	}
+}
+
+// createSystemVolumeConfigs creates META and STATE volume configs, as in maintenance mode (no provisioning).
+func createSystemVolumeConfigs(suite *ctest.DefaultSuite) {
+	meta := block.NewVolumeConfig(block.NamespaceName, constants.MetaPartitionLabel)
+	meta.TypedSpec().Type = block.VolumeTypePartition
+	meta.TypedSpec().Locator = block.LocatorSpec{Match: celmatch.Meta()}
+	suite.Create(meta)
+
+	state := block.NewVolumeConfig(block.NamespaceName, constants.StatePartitionLabel)
+	state.TypedSpec().Type = block.VolumeTypePartition
+	state.TypedSpec().Locator = block.LocatorSpec{Match: celmatch.VolumePartitionLabelNonEmptyOnSystemDisk(constants.StatePartitionLabel)}
+	suite.Create(state)
+}
+
+// META is located on the boot disk, even if another disk with META is sorted first, and STATE follows META.
+func (suite *VolumeManagerSuite) TestSystemVolumesOnBootDisk() {
+	ctx := suite.Ctx()
+
+	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
+	discoveredVolumesStatus.TypedSpec().Ready = true
+	suite.Require().NoError(suite.State().Create(ctx, discoveredVolumesStatus))
+
+	suite.Require().NoError(suite.State().Create(ctx, block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)))
+
+	createSystemVolumes(&suite.DefaultSuite)
+	createSystemVolumeConfigs(&suite.DefaultSuite)
+
+	// the boot disk is not detected yet: META and STATE wait
+	for _, id := range []string{constants.MetaPartitionLabel, constants.StatePartitionLabel} {
+		ctest.AssertResource(suite, id, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+			asrt.Equal(block.VolumePhaseWaiting, vs.TypedSpec().Phase)
+			asrt.Empty(vs.TypedSpec().Location)
+		})
+	}
+
+	bootDisk := block.NewBootDisk(block.NamespaceName, block.BootDiskID)
+	bootDisk.TypedSpec().DiskID = "sda"
+	bootDisk.TypedSpec().DevPath = "/dev/sda"
+	suite.Require().NoError(suite.State().Create(ctx, bootDisk))
+
+	for _, id := range []string{constants.MetaPartitionLabel, constants.StatePartitionLabel} {
+		ctest.AssertResource(suite, id, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+			asrt.Equal("/dev/sda", vs.TypedSpec().ParentLocation)
+		})
+	}
+}
+
+// If the boot disk can't be determined, META is located on any disk, and STATE follows META.
+func (suite *VolumeManagerSuite) TestSystemVolumesBootDiskUnknown() {
+	ctx := suite.Ctx()
+
+	markDevicesReady(&suite.DefaultSuite)
+
+	suite.Require().NoError(suite.State().Create(ctx, block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)))
+
+	createSystemVolumes(&suite.DefaultSuite)
+	createSystemVolumeConfigs(&suite.DefaultSuite)
+
+	for _, id := range []string{constants.MetaPartitionLabel, constants.StatePartitionLabel} {
+		ctest.AssertResource(suite, id, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+			asrt.Equal("/dev/dm-0", vs.TypedSpec().ParentLocation)
+		})
+	}
+}
+
+// Without the boot disk (and without META), STATE is still located by its label, on any disk.
+func (suite *VolumeManagerSuite) TestStateLocatedWithoutMeta() {
+	ctx := suite.Ctx()
+
+	markDevicesReady(&suite.DefaultSuite)
+
+	suite.Require().NoError(suite.State().Create(ctx, block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)))
+
+	dv := block.NewDiscoveredVolume(block.NamespaceName, "sda5")
 	dv.TypedSpec().Type = "partition"
-	dv.TypedSpec().PartitionUUID = strings.ToUpper(testBootPartitionUUID)
+	dv.TypedSpec().DevPath = "/dev/sda5"
+	dv.TypedSpec().Parent = "sda"
+	dv.TypedSpec().ParentDevPath = "/dev/sda"
+	dv.TypedSpec().PartitionLabel = constants.StatePartitionLabel
+	dv.TypedSpec().Name = "xfs"
 	suite.Create(dv)
 
-	ctest.AssertResource(suite, "v-boot", func(vs *block.VolumeStatus, asrt *assert.Assertions) {
-		asrt.Equal(block.VolumePhaseFailed, vs.TypedSpec().Phase)
+	createSystemVolumeConfigs(&suite.DefaultSuite)
+
+	ctest.AssertResource(suite, constants.MetaPartitionLabel, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal(block.VolumePhaseMissing, vs.TypedSpec().Phase)
+	})
+
+	ctest.AssertResource(suite, constants.StatePartitionLabel, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal("/dev/sda", vs.TypedSpec().ParentLocation)
 	})
 }
 
-type VolumeManagerBootPartitionTimeoutSuite struct {
-	ctest.DefaultSuite
-}
+// Without the boot disk, META is located on the first disk, but STATE is still found on another disk.
+func (suite *VolumeManagerSuite) TestStateOnAnotherDiskBootDiskUnknown() {
+	ctx := suite.Ctx()
 
-func TestVolumeManagerBootPartitionTimeoutSuite(t *testing.T) {
-	suite.Run(t, &VolumeManagerBootPartitionTimeoutSuite{
-		Timeout: 30 * time.Second,
-		AfterSetup: func(suite *ctest.DefaultSuite) {
-			suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.VolumeManagerController{
-				BootPartitionWaitTimeout: time.Second,
-			}))
-		},
+	markDevicesReady(&suite.DefaultSuite)
+
+	suite.Require().NoError(suite.State().Create(ctx, block.NewVolumeLifecycle(block.NamespaceName, block.VolumeLifecycleID)))
+
+	// a leftover META partition on sda, Talos is installed on sdb
+	for _, partition := range []struct {
+		disk  string
+		label string
+		index uint
+		size  uint64
+		name  string
+	}{
+		{disk: "sda", label: "META", index: 4, size: 1048576},
+		{disk: "sdb", label: "META", index: 4, size: 1048576},
+		{disk: "sdb", label: "STATE", index: 5, size: 100 * 1048576, name: "xfs"},
+	} {
+		id := fmt.Sprintf("%s%d", partition.disk, partition.index)
+
+		dv := block.NewDiscoveredVolume(block.NamespaceName, id)
+		dv.TypedSpec().Type = "partition"
+		dv.TypedSpec().DevPath = "/dev/" + id
+		dv.TypedSpec().Parent = partition.disk
+		dv.TypedSpec().ParentDevPath = "/dev/" + partition.disk
+		dv.TypedSpec().PartitionIndex = partition.index
+		dv.TypedSpec().PartitionLabel = partition.label
+		dv.TypedSpec().Size = partition.size
+		dv.TypedSpec().Name = partition.name
+		suite.Create(dv)
+	}
+
+	createSystemVolumeConfigs(&suite.DefaultSuite)
+
+	ctest.AssertResource(suite, constants.MetaPartitionLabel, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal("/dev/sda", vs.TypedSpec().ParentLocation)
 	})
-}
 
-// The wait for the boot partition is bounded: if it never shows up, the volumes proceed after the timeout.
-func (suite *VolumeManagerBootPartitionTimeoutSuite) TestBootPartitionWaitTimesOut() {
-	setupBootPartitionWait(&suite.DefaultSuite, "v-boot")
-
-	ctest.AssertResource(suite, "v-boot", func(vs *block.VolumeStatus, asrt *assert.Assertions) {
-		asrt.Equal(block.VolumePhaseFailed, vs.TypedSpec().Phase)
+	ctest.AssertResource(suite, constants.StatePartitionLabel, func(vs *block.VolumeStatus, asrt *assert.Assertions) {
+		asrt.Equal("/dev/sdb", vs.TypedSpec().ParentLocation)
 	})
 }

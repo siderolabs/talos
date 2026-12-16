@@ -88,6 +88,9 @@ type VolumeDiscoverySpec struct {
 type VolumeSelector struct {
 	//   description: |
 	//     The Common Expression Language (CEL) expression to match the volume.
+	//     Besides `volume` and its `disk`, the expression can use `system_disk` (whether the volume is on the system disk)
+	//     and `boot_disk` (whether the volume is on the disk Talos was booted from: an optional boolean,
+	//     which is `optional.none()` if the boot disk can't be determined, e.g. `boot_disk.orValue(false)`).
 	//   schema:
 	//     type: string
 	//   examples:

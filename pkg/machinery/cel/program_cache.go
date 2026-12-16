@@ -11,12 +11,19 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/cel/internal/weakcache"
 )
 
+// astProgramKey identifies a program compiled from the parsed AST.
+type astProgramKey struct {
+	env     *cel.Env
+	partial bool
+}
+
 // textProgramKey identifies a program compiled from the expression text.
 //
 // The expected type is part of the key, as text expressions are type-checked on parsing.
 type textProgramKey struct {
 	env          *cel.Env
 	expectedType *types.Type
+	partial      bool
 }
 
 // Compiled programs (cel.Program), which are safe for concurrent use.
@@ -28,26 +35,37 @@ type textProgramKey struct {
 // The program references the internal representation of the AST, but neither the *cel.Ast wrapper
 // nor the source text, so the cached program doesn't keep the expression alive.
 var (
-	astPrograms  weakcache.Cache[cel.Ast, *cel.Env, cel.Program]
+	astPrograms  weakcache.Cache[cel.Ast, astProgramKey, cel.Program]
 	textPrograms weakcache.Cache[string, textProgramKey, cel.Program]
 )
 
 // program returns the compiled program for the expression, compiling and caching it on the first call.
-func (expr Expression) program(env *cel.Env, expectedType *types.Type) (cel.Program, error) { //nolint:ireturn
+//
+// A partial program supports partial evaluation (some variables might be unknown), it's compiled separately,
+// as partial evaluation has some overhead.
+func (expr Expression) program(env *cel.Env, expectedType *types.Type, partial bool) (cel.Program, error) { //nolint:ireturn
+	var opts []cel.ProgramOption
+
+	if partial {
+		opts = append(opts, cel.EvalOptions(cel.OptPartialEval))
+	}
+
 	switch {
 	case expr.ast != nil:
-		if prog, ok := astPrograms.Get(expr.ast, env); ok {
+		key := astProgramKey{env: env, partial: partial}
+
+		if prog, ok := astPrograms.Get(expr.ast, key); ok {
 			return prog, nil
 		}
 
-		prog, err := env.Program(expr.ast)
+		prog, err := env.Program(expr.ast, opts...)
 		if err != nil {
 			return nil, err
 		}
 
-		return astPrograms.Store(expr.ast, env, prog), nil
+		return astPrograms.Store(expr.ast, key, prog), nil
 	case expr.expression != nil:
-		key := textProgramKey{env: env, expectedType: expectedType}
+		key := textProgramKey{env: env, expectedType: expectedType, partial: partial}
 
 		if prog, ok := textPrograms.Get(expr.expression, key); ok {
 			return prog, nil
@@ -59,7 +77,7 @@ func (expr Expression) program(env *cel.Env, expectedType *types.Type) (cel.Prog
 			return nil, err
 		}
 
-		prog, err := env.Program(ast)
+		prog, err := env.Program(ast, opts...)
 		if err != nil {
 			return nil, err
 		}

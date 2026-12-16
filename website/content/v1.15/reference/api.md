@@ -429,6 +429,7 @@ description: Talos gRPC API reference.
     - [StorageStoragePoolVolumePhase](#talos.resource.definitions.enums.StorageStoragePoolVolumePhase)
   
 - [resource/definitions/block/block.proto](#resource/definitions/block/block.proto)
+    - [BootDiskSpec](#talos.resource.definitions.block.BootDiskSpec)
     - [DeviceSpec](#talos.resource.definitions.block.DeviceSpec)
     - [DiscoveredVolumeSpec](#talos.resource.definitions.block.DiscoveredVolumeSpec)
     - [DiscoveredVolumesStatusSpec](#talos.resource.definitions.block.DiscoveredVolumesStatusSpec)
@@ -7491,6 +7492,22 @@ StorageStoragePoolVolumePhase describes observed volume attachability, not COSI 
 <p align="right"><a href="#top">Top</a></p>
 
 ## resource/definitions/block/block.proto
+
+
+
+<a name="talos.resource.definitions.block.BootDiskSpec"></a>
+
+### BootDiskSpec
+BootDiskSpec is the spec for BootDisks resource.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| disk_id | [string](#string) |  |  |
+| dev_path | [string](#string) |  |  |
+
+
+
 
 
 
