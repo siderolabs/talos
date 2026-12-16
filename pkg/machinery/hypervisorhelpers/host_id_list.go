@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"k8s.io/utils/cpuset"
+	"github.com/siderolabs/talos/pkg/machinery/internal/cpuset"
 )
 
 const (
@@ -28,17 +28,36 @@ const (
 	MaxHostNUMANodeID = 16383
 )
 
-// ParseHostIDList parses a Linux cpulist-formatted set of host IDs ("0-3,8") and returns it in
-// canonical form (sorted, deduplicated, ranges collapsed).
+// ParseHostIDList parses a Linux cpulist-formatted set of host IDs ("0-3,8") and returns the IDs
+// sorted and deduplicated.
 //
 // Every numeric endpoint is bounded to [0, maxID] before the list is expanded, so an absurd range
-// like "0-1000000000" is rejected without allocating for it. The grammar itself, including reversed
-// ranges and duplicates, is left to the library.
-func ParseHostIDList(list string, maxID int) (cpuset.CPUSet, error) {
+// like "0-1000000000" is rejected without allocating for it.
+func ParseHostIDList(list string, maxID int) ([]int, error) {
+	set, err := parseHostIDList(list, maxID)
+	if err != nil {
+		return nil, err
+	}
+
+	return set.List(), nil
+}
+
+// CanonicalHostIDList returns a host ID list in canonical form (sorted, deduplicated, ranges
+// collapsed); see ParseHostIDList.
+func CanonicalHostIDList(list string, maxID int) (string, error) {
+	set, err := parseHostIDList(list, maxID)
+	if err != nil {
+		return "", err
+	}
+
+	return set.String(), nil
+}
+
+func parseHostIDList(list string, maxID int) (cpuset.CPUSet, error) {
 	for r := range strings.SplitSeq(list, ",") {
 		for endpoint := range strings.SplitSeq(r, "-") {
 			// Anything the bound check does not understand (a sign, a stray character) is a grammar
-			// error reported by the library below.
+			// error reported by cpuset.Parse.
 			id, err := strconv.Atoi(endpoint)
 			if err != nil {
 				continue
@@ -54,14 +73,16 @@ func ParseHostIDList(list string, maxID int) (cpuset.CPUSet, error) {
 }
 
 // CheckHostIDListWithin requires the host CPU list of a pin to name only CPUs of pool.
-func CheckHostIDListWithin(what, list string, pool cpuset.CPUSet) error {
-	set, err := ParseHostIDList(list, MaxHostCPUID)
+func CheckHostIDListWithin(what, list string, pool []int) error {
+	set, err := parseHostIDList(list, MaxHostCPUID)
 	if err != nil {
 		return fmt.Errorf("%s %q: %w", what, list, err)
 	}
 
-	if outside := set.Difference(pool); !outside.IsEmpty() {
-		return fmt.Errorf("%s names host CPUs %q outside the CPUs %q of its pool", what, outside, pool)
+	poolSet := cpuset.New(pool...)
+
+	if outside := set.Difference(poolSet); !outside.IsEmpty() {
+		return fmt.Errorf("%s names host CPUs %q outside the CPUs %q of its pool", what, outside, poolSet)
 	}
 
 	return nil

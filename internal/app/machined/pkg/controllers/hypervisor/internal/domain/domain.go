@@ -365,16 +365,16 @@ func interfaceMAC(vmName, ifaceName string) string {
 // canonicalHostIDList checks that a host ID list is well-formed, bounded and nonempty, and returns
 // it in canonical form: that is what the schema's cpuset pattern accepts, whatever the spec wrote.
 func canonicalHostIDList(name, what, list string, maxID int) (string, error) {
-	set, err := hypervisorhelpers.ParseHostIDList(list, maxID)
+	canonical, err := hypervisorhelpers.CanonicalHostIDList(list, maxID)
 	if err != nil {
 		return "", fmt.Errorf("virtual machine %q: %s %q: %w", name, what, list, err)
 	}
 
-	if set.IsEmpty() {
+	if canonical == "" {
 		return "", fmt.Errorf("virtual machine %q: %s must name at least one host ID", name, what)
 	}
 
-	return set.String(), nil
+	return canonical, nil
 }
 
 // renderVirtualMachineDisks attaches every disk of the virtual machine, in configuration order.

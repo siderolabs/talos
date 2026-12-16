@@ -9,7 +9,6 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
 	"github.com/cosi-project/runtime/pkg/resource/typed"
-	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/pkg/machinery/proto"
 )
@@ -52,15 +51,15 @@ func (spec *NUMATopologySpec) MemoryTotalBytes() uint64 {
 	return total
 }
 
-// OnlineCPUSet returns the online CPUs.
-func (spec *NUMATopologySpec) OnlineCPUSet() cpuset.CPUSet {
+// OnlineCPUIDs returns the IDs of the online CPUs.
+func (spec *NUMATopologySpec) OnlineCPUIDs() []int {
 	cpus := make([]int, 0, len(spec.OnlineCPUs))
 
 	for _, id := range spec.OnlineCPUs {
 		cpus = append(cpus, int(id))
 	}
 
-	return cpuset.New(cpus...)
+	return cpus
 }
 
 // NewNUMATopology initializes the singleton resource.

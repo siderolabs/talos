@@ -219,12 +219,12 @@ func (n *VirtualMachineNUMA) Nodes() string {
 // canonicalHostIDList returns the list in canonical form, or as written when it does not parse:
 // validation has already rejected such a value, so nothing downstream relies on it.
 func canonicalHostIDList(list string, maxID int) string {
-	set, err := hypervisorhelpers.ParseHostIDList(list, maxID)
+	canonical, err := hypervisorhelpers.CanonicalHostIDList(list, maxID)
 	if err != nil {
 		return list
 	}
 
-	return set.String()
+	return canonical
 }
 
 // validate checks the pins against the number of vCPUs the guest has.

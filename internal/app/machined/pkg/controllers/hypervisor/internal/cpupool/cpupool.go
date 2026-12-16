@@ -79,11 +79,11 @@ func checkPins(cpu hypervisor.VirtualMachineCPUSpec, pool cpuset.CPUSet) error {
 	var errs error
 
 	for _, pin := range cpu.Pins {
-		errs = errors.Join(errs, hypervisorhelpers.CheckHostIDListWithin(fmt.Sprintf("vCPU %d pin", pin.VCPU), pin.CPUs, pool))
+		errs = errors.Join(errs, hypervisorhelpers.CheckHostIDListWithin(fmt.Sprintf("vCPU %d pin", pin.VCPU), pin.CPUs, pool.List()))
 	}
 
 	if cpu.EmulatorPin != "" {
-		errs = errors.Join(errs, hypervisorhelpers.CheckHostIDListWithin("emulator pin", cpu.EmulatorPin, pool))
+		errs = errors.Join(errs, hypervisorhelpers.CheckHostIDListWithin("emulator pin", cpu.EmulatorPin, pool.List()))
 	}
 
 	return errs

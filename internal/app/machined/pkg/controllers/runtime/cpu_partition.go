@@ -129,7 +129,7 @@ func (ctrl *CPUPartitionController) reconcile(ctx context.Context, r controller.
 		return false, fmt.Errorf("error getting NUMA topology: %w", err)
 	}
 
-	policy, applyErr := cpupartition.NewPolicy(spec.TypedSpec(), topology.TypedSpec().OnlineCPUSet())
+	policy, applyErr := cpupartition.NewPolicy(spec.TypedSpec(), cpuset.New(topology.TypedSpec().OnlineCPUIDs()...))
 	if applyErr == nil {
 		applyErr = ctrl.setup(policy)
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 )
 
-func TestParseHostIDList(t *testing.T) {
+func TestCanonicalHostIDList(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -61,17 +61,37 @@ func TestParseHostIDList(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			set, err := hypervisorhelpers.ParseHostIDList(test.list, test.maxID)
+			canonical, err := hypervisorhelpers.CanonicalHostIDList(test.list, test.maxID)
 
 			if test.expectedError != "" {
 				require.ErrorContains(t, err, test.expectedError)
-				assert.True(t, set.IsEmpty())
+				assert.Empty(t, canonical)
 
 				return
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, test.expected, set.String())
+			assert.Equal(t, test.expected, canonical)
 		})
 	}
+}
+
+func TestParseHostIDList(t *testing.T) {
+	t.Parallel()
+
+	ids, err := hypervisorhelpers.ParseHostIDList("10,9,1-3,2-4", hypervisorhelpers.MaxHostCPUID)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2, 3, 4, 9, 10}, ids)
+
+	_, err = hypervisorhelpers.ParseHostIDList("0-1000", hypervisorhelpers.MaxHostCPUID)
+	require.ErrorContains(t, err, "1000 is out of range")
+}
+
+func TestCheckHostIDListWithin(t *testing.T) {
+	t.Parallel()
+
+	require.NoError(t, hypervisorhelpers.CheckHostIDListWithin("pin", "2-3", []int{1, 2, 3}))
+	require.EqualError(t, hypervisorhelpers.CheckHostIDListWithin("pin", "2-5", []int{1, 2, 3}),
+		`pin names host CPUs "4-5" outside the CPUs "1-3" of its pool`)
+	require.ErrorContains(t, hypervisorhelpers.CheckHostIDListWithin("pin", "a", []int{1}), `pin "a": `)
 }
