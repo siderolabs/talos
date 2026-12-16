@@ -26,9 +26,9 @@ DEBUG_TOOLS_SOURCE := scratch
 EMBED_TARGET ?= embed
 
 TOOLS_PREFIX ?= ghcr.io/siderolabs/tools
-TOOLS ?= v1.13.0-17-g23de717
+TOOLS ?= v1.13.0-19-gb51059e
 PKGS_PREFIX ?= ghcr.io/siderolabs
-PKGS ?= v1.13.0-83-g6558de8
+PKGS ?= v1.13.0-87-g8f48b78
 GENERATE_VEX_PREFIX ?= ghcr.io/siderolabs/generate-vex
 GENERATE_VEX ?= latest
 
