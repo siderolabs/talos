@@ -21,6 +21,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -50,6 +51,9 @@ const (
 // nextProtos is the ALPN list of a DoH client (RFC 8484, section 5.2).
 var nextProtos = []string{"h2", "http/1.1"}
 
+// ErrClosed is returned when the proxy is used after it was closed.
+var ErrClosed = errors.New("doh: proxy is closed")
+
 // Proxy is a DoH upstream resolver.
 //
 // It satisfies both the [dns.Upstream] interface used by the resolver handler
@@ -67,8 +71,33 @@ type Proxy struct {
 	httpClient *http.Client
 	probe      probe.Probe
 
-	fails  atomic.Uint32
-	closed atomic.Bool
+	// stop is canceled by Close, interrupting a health check in progress.
+	stop       context.Context //nolint:containedctx
+	cancelStop context.CancelFunc
+
+	// drained is canceled when the proxy is closed and the last request is done, closing all connections.
+	drained       context.Context //nolint:containedctx
+	cancelDrained context.CancelFunc
+
+	fails atomic.Uint32
+
+	mu       sync.Mutex
+	inFlight int
+	closed   bool
+}
+
+// upstreamConn is a connection which is closed when the proxy is drained.
+type upstreamConn struct {
+	net.Conn
+
+	stopWatch func() bool
+}
+
+// Close implements [net.Conn].
+func (c *upstreamConn) Close() error {
+	c.stopWatch()
+
+	return c.Conn.Close()
 }
 
 // NewProxy creates a new DoH proxy.
@@ -84,19 +113,20 @@ func NewProxy(addr, serverName string) *Proxy {
 		url:        "https://" + serverName + path,
 	}
 
+	p.stop, p.cancelStop = context.WithCancel(context.Background())
+	p.drained, p.cancelDrained = context.WithCancel(context.Background())
+
 	transport := &http.Transport{
 		// Redirect direct dials to the upstream to the pre-resolved IP so DoH
 		// itself does not require recursive DNS. When http.Transport.Proxy
 		// returns a URL, address is the proxy's host:port — pass it through so
 		// HTTPS_PROXY is honored.
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			d := &net.Dialer{Timeout: dialTimeout}
-
 			if host, _, err := net.SplitHostPort(address); err == nil && host == serverName {
-				return d.DialContext(ctx, network, addr)
+				address = addr
 			}
 
-			return d.DialContext(ctx, network, address)
+			return p.dial(ctx, network, address)
 		},
 		ForceAttemptHTTP2:     true,
 		IdleConnTimeout:       90 * time.Second,
@@ -139,7 +169,7 @@ func (p *Proxy) Healthcheck() {
 		ping := new(dns.Msg)
 		ping.SetQuestion(".", dns.TypeNS)
 
-		_, err := p.connect(context.Background(), ping)
+		_, err := p.connect(p.stop, ping)
 		if err != nil {
 			p.fails.Add(1)
 
@@ -155,17 +185,74 @@ func (p *Proxy) Healthcheck() {
 // Start sets the interval between health check probes.
 func (p *Proxy) Start(duration time.Duration) { p.probe.Start(duration) }
 
-// Close releases any idle connections held by the underlying transport.
+// Close stops the health checks and closes the connections to the upstream.
+//
+// Close doesn't wait for the queries in progress: they run to completion, and the last one closes the connections.
 func (p *Proxy) Close() {
-	if p.closed.Swap(true) {
-		return
-	}
-
 	p.probe.Stop()
+	p.cancelStop()
 
-	if t, ok := p.httpClient.Transport.(*http.Transport); ok {
-		t.CloseIdleConnections()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.closed = true
+
+	p.drainLocked()
+}
+
+// acquire registers a request, so that its connection is not closed until the matching release.
+func (p *Proxy) acquire() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.closed {
+		return ErrClosed
 	}
+
+	p.inFlight++
+
+	return nil
+}
+
+func (p *Proxy) release() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.inFlight--
+
+	p.drainLocked()
+}
+
+// drainLocked closes all connections if the proxy is closed and has no requests in flight; p.mu must be held.
+//
+// [http.Transport.CloseIdleConnections] is not enough here: the transport finishes a dial in the background after
+// its request is canceled, and an HTTP/2 connection might be still busy for a moment after the response is read.
+// Either would leave a connection open until IdleConnTimeout.
+func (p *Proxy) drainLocked() {
+	if p.closed && p.inFlight == 0 {
+		p.cancelDrained()
+	}
+}
+
+// dial establishes a connection which is closed when the proxy is drained.
+func (p *Proxy) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stopCancel := context.AfterFunc(p.drained, cancel)
+	defer stopCancel()
+
+	d := &net.Dialer{Timeout: dialTimeout}
+
+	conn, err := d.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+
+	return &upstreamConn{
+		Conn:      conn,
+		stopWatch: context.AfterFunc(p.drained, func() { conn.Close() }), //nolint:errcheck
+	}, nil
 }
 
 // Exchange sends the DNS query as a DoH POST request and returns the parsed
@@ -188,6 +275,12 @@ func (p *Proxy) connect(ctx context.Context, req *dns.Msg) (*dns.Msg, error) {
 	if req == nil {
 		return nil, errors.New("doh: nil request")
 	}
+
+	if err := p.acquire(); err != nil {
+		return nil, err
+	}
+
+	defer p.release()
 
 	// the ID is set to zero for HTTP cache friendliness (RFC 8484, section 4.1)
 	query := *req
