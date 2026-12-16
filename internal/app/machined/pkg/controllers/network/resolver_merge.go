@@ -57,8 +57,11 @@ func NewResolverMergeController() controller.Controller {
 						final.SearchDomains = mergeSearchDomains(final.SearchDomains, spec.SearchDomains)
 					}
 				default:
-					// otherwise, do a smart merge across IPv4/IPv6
-					mergeNameServers(&final.NameServers, spec.NameServers)
+					// otherwise, do a smart merge across IPv4/IPv6, but only when DNS servers are set,
+					// as e.g. DHCP might provide only search domains
+					if len(spec.NameServers) > 0 {
+						mergeNameServers(&final.NameServers, spec.NameServers)
+					}
 
 					final.SearchDomains = mergeSearchDomains(final.SearchDomains, spec.SearchDomains)
 				}

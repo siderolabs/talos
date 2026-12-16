@@ -190,6 +190,40 @@ func (suite *ResolverMergeSuite) TestMergeSearchDomainsOnlyConfig() {
 	)
 }
 
+func (suite *ResolverMergeSuite) TestMergeSearchDomainsOnlyDHCP() {
+	def := network.NewResolverSpec(network.ConfigNamespaceName, "default/resolvers")
+	*def.TypedSpec() = network.ResolverSpecSpec{
+		NameServers: []network.NameServerSpec{
+			{Addr: netip.MustParseAddr(constants.DefaultPrimaryResolver)},
+			{Addr: netip.MustParseAddr(constants.DefaultSecondaryResolver)},
+			{Addr: netip.MustParseAddr(constants.DefaultPrimaryResolverV6)},
+			{Addr: netip.MustParseAddr(constants.DefaultSecondaryResolverV6)},
+		},
+		ConfigLayer: network.ConfigDefault,
+	}
+
+	// a DHCP reply with search domains, but no DNS servers
+	dhcp := network.NewResolverSpec(network.ConfigNamespaceName, "dhcp6/eth0")
+	*dhcp.TypedSpec() = network.ResolverSpecSpec{
+		SearchDomains: []string{"home.lab"},
+		ConfigLayer:   network.ConfigOperator,
+	}
+
+	for _, res := range []resource.Resource{def, dhcp} {
+		suite.Create(res)
+	}
+
+	suite.assertResolvers(
+		[]string{
+			"resolvers",
+		}, func(r *network.ResolverSpec, asrt *assert.Assertions) {
+			asrt.Equal(network.ConfigOperator, r.TypedSpec().ConfigLayer)
+			asrt.Equal(def.TypedSpec().NameServers, r.TypedSpec().NameServers, "default resolvers should be kept")
+			asrt.Equal([]string{"home.lab"}, r.TypedSpec().SearchDomains)
+		},
+	)
+}
+
 func (suite *ResolverMergeSuite) TestMergeOverrideSearchDomains() {
 	def := network.NewResolverSpec(network.ConfigNamespaceName, "default/resolvers")
 	*def.TypedSpec() = network.ResolverSpecSpec{
