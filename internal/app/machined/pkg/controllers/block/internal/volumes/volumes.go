@@ -9,7 +9,7 @@ import (
 	"cmp"
 	"math"
 
-	"github.com/siderolabs/gen/optional"
+	"cel.dev/cel-go/common/types"
 	"github.com/siderolabs/gen/value"
 
 	"github.com/siderolabs/talos/internal/pkg/encryption"
@@ -75,21 +75,71 @@ type Retryable struct{}
 
 // DiskContext captures the context of a disk.
 type DiskContext struct {
-	Disk       *blockpb.DiskSpec
-	SystemDisk optional.Optional[bool]
+	Disk *blockpb.DiskSpec
 }
 
-// ToCELContext converts the disk context to CEL contexts.
-func (d *DiskContext) ToCELContext() map[string]any {
-	result := map[string]any{
-		"disk": d.Disk,
+// DiskState is what is known about a special disk (the boot disk, the system disk).
+type DiskState struct {
+	// DevPath is the device path of the disk, empty if there is no such disk (or it can't be determined).
+	DevPath string
+
+	// Known is false while the disk is still being determined.
+	Known bool
+}
+
+// KnownDisk returns the state of a disk which is known.
+func KnownDisk(devPath string) DiskState {
+	return DiskState{Known: true, DevPath: devPath}
+}
+
+// NoDisk returns the state of a disk which doesn't exist (or can't be determined).
+func NoDisk() DiskState {
+	return DiskState{Known: true}
+}
+
+// PendingDisk returns the state of a disk which is still being determined.
+func PendingDisk() DiskState {
+	return DiskState{}
+}
+
+const (
+	celVarSystemDisk = "system_disk"
+	celVarBootDisk   = "boot_disk"
+)
+
+// is reports whether the disk is known to be the one with the given device path.
+func (state DiskState) is(diskDevPath string) bool {
+	return state.DevPath != "" && state.DevPath == diskDevPath
+}
+
+// bindBool binds `system_disk`-like boolean variable: whether the disk is the special one.
+//
+// If the special disk is still being determined, the variable is unknown.
+func (state DiskState) bindBool(values map[string]any, unknowns []string, name, diskDevPath string) []string {
+	if !state.Known {
+		return append(unknowns, name)
 	}
 
-	if val, ok := d.SystemDisk.Get(); ok {
-		result["system_disk"] = val
+	values[name] = state.is(diskDevPath)
+
+	return unknowns
+}
+
+// bindOptionalBool binds `boot_disk`-like optional boolean variable: whether the disk is the special one,
+// and none if the special disk can't be determined.
+//
+// If the special disk is still being determined, the variable is unknown.
+func (state DiskState) bindOptionalBool(values map[string]any, unknowns []string, name, diskDevPath string) []string {
+	switch {
+	case !state.Known:
+		return append(unknowns, name)
+	case state.DevPath == "":
+		values[name] = types.OptionalNone
+	default:
+		values[name] = types.OptionalOf(types.Bool(state.DevPath == diskDevPath))
 	}
 
-	return result
+	return unknowns
 }
 
 // ManagerContext captures the context of the volume manager.
@@ -100,6 +150,11 @@ type ManagerContext struct {
 	ParentFinalizer   string
 	DiscoveredVolumes []*blockpb.DiscoveredVolumeSpec
 	Disks             []DiskContext
+
+	// BootDisk is the disk Talos was booted from (see block.BootDisk).
+	BootDisk DiskState
+	// SystemDisk is the disk of the META volume.
+	SystemDisk DiskState
 
 	DevicesReady            bool
 	PreviousWaveProvisioned bool
@@ -121,6 +176,40 @@ func (ctx ManagerContext) recordObservedDiskSize() {
 	if disk := ctx.FindDisk(ctx.Status.ParentLocation); disk != nil {
 		ctx.ObservedDiskSizes[ctx.Cfg.Metadata().ID()] = disk.Size
 	}
+}
+
+// diskCELContext returns the CEL context (and the unknown variables) to evaluate a disk locator for the disk.
+func (ctx ManagerContext) diskCELContext(disk *blockpb.DiskSpec) (map[string]any, []string) {
+	values := map[string]any{
+		"disk": disk,
+	}
+
+	unknowns := ctx.SystemDisk.bindBool(values, nil, celVarSystemDisk, disk.DevPath)
+
+	return values, unknowns
+}
+
+// volumeCELContext returns the CEL context (and the unknown variables) to evaluate a volume locator for the discovered volume.
+func (ctx ManagerContext) volumeCELContext(volume *blockpb.DiscoveredVolumeSpec) (map[string]any, []string) {
+	values := map[string]any{
+		"volume": volume,
+	}
+
+	diskDevPath := volumeDiskDevPath(volume)
+
+	if disk := ctx.FindDisk(diskDevPath); disk != nil {
+		values["disk"] = disk
+	}
+
+	unknowns := ctx.SystemDisk.bindBool(values, nil, celVarSystemDisk, diskDevPath)
+	unknowns = ctx.BootDisk.bindOptionalBool(values, unknowns, celVarBootDisk, diskDevPath)
+
+	return values, unknowns
+}
+
+// volumeDiskDevPath returns the device path of the disk of the discovered volume.
+func volumeDiskDevPath(volume *blockpb.DiscoveredVolumeSpec) string {
+	return cmp.Or(volume.ParentDevPath, volume.DevPath)
 }
 
 // FindDisk returns the disk with the given device path, or nil if it is not known.

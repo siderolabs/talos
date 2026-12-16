@@ -408,7 +408,7 @@ func (VolumeSelector) Doc() *encoder.Doc {
 				Name:        "match",
 				Type:        "Expression",
 				Note:        "",
-				Description: "The Common Expression Language (CEL) expression to match the volume.",
+				Description: "The Common Expression Language (CEL) expression to match the volume.\nBesides `volume` and its `disk`, the expression can use `system_disk` (whether the volume is on the system disk)\nand `boot_disk` (whether the volume is on the disk Talos was booted from: an optional boolean,\nwhich is `optional.none()` if the boot disk can't be determined, e.g. `boot_disk.orValue(false)`).",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "The Common Expression Language (CEL) expression to match the volume." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 		},

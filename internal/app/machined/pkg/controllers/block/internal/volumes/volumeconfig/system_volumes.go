@@ -225,7 +225,7 @@ func stateMountSpec() block.MountSpec {
 }
 
 func manageStateNoConfig(encryptionMeta *runtime.MetaKey, isAgent bool) func(vc *block.VolumeConfig) error {
-	match := celmatch.VolumePartitionLabelNonEmpty(constants.StatePartitionLabel)
+	match := celmatch.VolumePartitionLabelNonEmptyOnSystemDisk(constants.StatePartitionLabel)
 	if isAgent { // mark as missing
 		match = celmatch.NoMatch()
 	}
@@ -287,7 +287,7 @@ func manageStateConfigPresent(cfg configconfig.Config) func(vc *block.VolumeConf
 			}).
 			WithTrim(cfg, extraVolumeConfig).
 			WithScrub(cfg, extraVolumeConfig).
-			WithLocator(celmatch.VolumePartitionLabel(constants.StatePartitionLabel)).
+			WithLocator(celmatch.VolumePartitionLabelOnSystemDisk(constants.StatePartitionLabel)).
 			WithConvertEncryptionConfiguration(encryptionConfig).
 			Apply(vc.TypedSpec())
 	}

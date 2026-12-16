@@ -1264,9 +1264,9 @@
         "match": {
           "type": "string",
           "title": "match",
-          "description": "The Common Expression Language (CEL) expression to match the volume.\n",
-          "markdownDescription": "The Common Expression Language (CEL) expression to match the volume.",
-          "x-intellij-html-description": "\u003cp\u003eThe Common Expression Language (CEL) expression to match the volume.\u003c/p\u003e\n"
+          "description": "The Common Expression Language (CEL) expression to match the volume.\nBesides volume and its disk, the expression can use system_disk (whether the volume is on the system disk)\nand boot_disk (whether the volume is on the disk Talos was booted from: an optional boolean,\nwhich is optional.none() if the boot disk can’t be determined, e.g. boot_disk.orValue(false)).\n",
+          "markdownDescription": "The Common Expression Language (CEL) expression to match the volume.\nBesides `volume` and its `disk`, the expression can use `system_disk` (whether the volume is on the system disk)\nand `boot_disk` (whether the volume is on the disk Talos was booted from: an optional boolean,\nwhich is `optional.none()` if the boot disk can't be determined, e.g. `boot_disk.orValue(false)`).",
+          "x-intellij-html-description": "\u003cp\u003eThe Common Expression Language (CEL) expression to match the volume.\nBesides \u003ccode\u003evolume\u003c/code\u003e and its \u003ccode\u003edisk\u003c/code\u003e, the expression can use \u003ccode\u003esystem_disk\u003c/code\u003e (whether the volume is on the system disk)\nand \u003ccode\u003eboot_disk\u003c/code\u003e (whether the volume is on the disk Talos was booted from: an optional boolean,\nwhich is \u003ccode\u003eoptional.none()\u003c/code\u003e if the boot disk can\u0026rsquo;t be determined, e.g. \u003ccode\u003eboot_disk.orValue(false)\u003c/code\u003e).\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,

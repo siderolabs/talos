@@ -12,6 +12,8 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
+	"github.com/siderolabs/gen/optional"
+	"github.com/siderolabs/gen/xslices"
 	"github.com/siderolabs/protoenc"
 	"go.yaml.in/yaml/v4"
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
@@ -135,7 +137,7 @@ func (expr *Expression) ParseDouble(env *cel.Env) error {
 //
 // The compiled program is cached, so repeated evaluations of the same expression (or its copies) are cheap.
 func (expr Expression) EvalBool(env *cel.Env, values map[string]any) (bool, error) {
-	prog, err := expr.program(env, types.BoolType)
+	prog, err := expr.program(env, types.BoolType, false)
 	if err != nil {
 		return false, err
 	}
@@ -153,11 +155,53 @@ func (expr Expression) EvalBool(env *cel.Env, values map[string]any) (bool, erro
 	return val, nil
 }
 
+// EvalBoolPartial evaluates the expression in the given environment, with some variables unknown.
+//
+// The variables listed in unknowns are not bound (the values for them are ignored), and if the result depends
+// on any of them, the result is unknown (optional.None). E.g. `a && b` with `b` unknown is false if `a` is false,
+// but it is unknown if `a` is true.
+func (expr Expression) EvalBoolPartial(env *cel.Env, values map[string]any, unknowns ...string) (optional.Optional[bool], error) {
+	if len(unknowns) == 0 {
+		val, err := expr.EvalBool(env, values)
+		if err != nil {
+			return optional.None[bool](), err
+		}
+
+		return optional.Some(val), nil
+	}
+
+	prog, err := expr.program(env, types.BoolType, true)
+	if err != nil {
+		return optional.None[bool](), err
+	}
+
+	activation, err := cel.PartialVars(values, xslices.Map(unknowns, cel.AttributePattern)...)
+	if err != nil {
+		return optional.None[bool](), err
+	}
+
+	out, _, err := prog.Eval(activation)
+	if err != nil {
+		return optional.None[bool](), err
+	}
+
+	if types.IsUnknown(out) {
+		return optional.None[bool](), nil
+	}
+
+	val, ok := out.Value().(bool)
+	if !ok {
+		return optional.None[bool](), fmt.Errorf("expression output type is %s, expected bool", out.Type())
+	}
+
+	return optional.Some(val), nil
+}
+
 // EvalDouble evaluates the expression in the given environment.
 //
 // The compiled program is cached, so repeated evaluations of the same expression (or its copies) are cheap.
 func (expr Expression) EvalDouble(env *cel.Env, values map[string]any) (float64, error) {
-	prog, err := expr.program(env, types.DoubleType)
+	prog, err := expr.program(env, types.DoubleType, false)
 	if err != nil {
 		return math.NaN(), err
 	}

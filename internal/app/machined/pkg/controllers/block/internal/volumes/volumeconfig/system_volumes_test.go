@@ -144,7 +144,7 @@ func TestGetStateVolumeTransformer(t *testing.T) {
 
 					locator, err := vc.TypedSpec().Locator.Match.MarshalText()
 					require.NoError(t, err)
-					assert.Equal(t, `volume.partition_label == "STATE" && volume.name != ""`, string(locator))
+					assert.Equal(t, `volume.partition_label == "STATE" && volume.name != "" && (system_disk || !boot_disk.hasValue())`, string(locator))
 				})
 			},
 		},

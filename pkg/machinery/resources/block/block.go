@@ -7,9 +7,11 @@ package block
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -20,7 +22,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
 
-//go:generate go tool github.com/siderolabs/deep-copy -type DeviceSpec -type DiscoveredVolumeSpec -type DiscoveredVolumesStatusSpec -type DiscoveryRefreshRequestSpec -type DiscoveryRefreshStatusSpec -type DiskSpec -type FSScrubScheduleSpec -type FSScrubStatusSpec -type MountRequestSpec -type MountStatusSpec -type ParameterSpec -type SMARTStatusSpec -type SwapStatusSpec -type SymlinkSpec -type SystemDiskSpec -type UserDiskConfigStatusSpec -type VolumeConfigSpec -type VolumeLifecycleSpec -type VolumeMountRequestSpec -type VolumeMountStatusSpec -type VolumeStatusSpec -type VolumeTrimScheduleSpec -type ZswapStatusSpec -header-file ../../../../hack/boilerplate.txt -o deep_copy.generated.go .
+//go:generate go tool github.com/siderolabs/deep-copy -type BootDiskSpec -type DeviceSpec -type DiscoveredVolumeSpec -type DiscoveredVolumesStatusSpec -type DiscoveryRefreshRequestSpec -type DiscoveryRefreshStatusSpec -type DiskSpec -type FSScrubScheduleSpec -type FSScrubStatusSpec -type MountRequestSpec -type MountStatusSpec -type ParameterSpec -type SMARTStatusSpec -type SwapStatusSpec -type SymlinkSpec -type SystemDiskSpec -type UserDiskConfigStatusSpec -type VolumeConfigSpec -type VolumeLifecycleSpec -type VolumeMountRequestSpec -type VolumeMountStatusSpec -type VolumeStatusSpec -type VolumeTrimScheduleSpec -type ZswapStatusSpec -header-file ../../../../hack/boilerplate.txt -o deep_copy.generated.go .
 
 //go:generate go tool github.com/siderolabs/talos/tools/redactgen -header-file ../../../../hack/boilerplate.txt -o redact.generated.go .
 
@@ -88,6 +90,32 @@ func GetSystemDisk(ctx context.Context, st state.State) (*SystemDiskSpec, error)
 		}
 
 		return nil, fmt.Errorf("error getting system disk: %w", err)
+	}
+
+	return systemDisk.TypedSpec(), nil
+}
+
+// WaitForSystemDisk waits (up to the timeout) for the system disk to be published.
+//
+// The system disk follows the META volume, so it shows up shortly after the META volume is ready.
+//
+// If the system disk doesn't show up, it returns nil.
+func WaitForSystemDisk(ctx context.Context, st state.State, timeout time.Duration) (*SystemDiskSpec, error) {
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	systemDisk, err := safe.StateWatchFor[*SystemDisk](
+		waitCtx,
+		st,
+		NewSystemDisk(NamespaceName, SystemDiskID).Metadata(),
+		state.WithEventTypes(state.Created, state.Updated),
+	)
+	if err != nil {
+		if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil, nil
+		}
+
+		return nil, fmt.Errorf("error waiting for system disk: %w", err)
 	}
 
 	return systemDisk.TypedSpec(), nil

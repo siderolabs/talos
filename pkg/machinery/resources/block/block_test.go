@@ -7,6 +7,7 @@ package block_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/state"
@@ -26,6 +27,7 @@ func TestRegisterResource(t *testing.T) {
 	resourceRegistry := registry.NewResourceRegistry(resources)
 
 	for _, resource := range []meta.ResourceWithRD{
+		&block.BootDisk{},
 		&block.Device{},
 		&block.DiscoveryRefreshRequest{},
 		&block.DiscoveryRefreshStatus{},
@@ -72,6 +74,59 @@ func TestGetSystemDisk(t *testing.T) {
 		require.NotNil(t, spec)
 		assert.Equal(t, "sda", spec.DiskID)
 		assert.Equal(t, "/dev/sda", spec.DevPath)
+	})
+}
+
+func TestWaitForSystemDisk(t *testing.T) {
+	t.Run("absent", func(t *testing.T) {
+		ctx := t.Context()
+		st := state.WrapCore(inmem.NewState())
+
+		spec, err := block.WaitForSystemDisk(ctx, st, 100*time.Millisecond)
+		require.NoError(t, err)
+		assert.Nil(t, spec)
+	})
+
+	t.Run("present", func(t *testing.T) {
+		ctx := t.Context()
+		st := state.WrapCore(inmem.NewState())
+
+		createSystemDisk(ctx, t, st, "sda", "/dev/sda")
+
+		spec, err := block.WaitForSystemDisk(ctx, st, time.Minute)
+		require.NoError(t, err)
+		require.NotNil(t, spec)
+		assert.Equal(t, "/dev/sda", spec.DevPath)
+	})
+
+	t.Run("published later", func(t *testing.T) {
+		ctx := t.Context()
+		st := state.WrapCore(inmem.NewState())
+
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+
+			systemDisk := block.NewSystemDisk(block.NamespaceName, block.SystemDiskID)
+			systemDisk.TypedSpec().DiskID = "sda"
+			systemDisk.TypedSpec().DevPath = "/dev/sda"
+
+			assert.NoError(t, st.Create(ctx, systemDisk))
+		}()
+
+		spec, err := block.WaitForSystemDisk(ctx, st, time.Minute)
+		require.NoError(t, err)
+		require.NotNil(t, spec)
+		assert.Equal(t, "/dev/sda", spec.DevPath)
+	})
+
+	t.Run("canceled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		st := state.WrapCore(inmem.NewState())
+
+		_, err := block.WaitForSystemDisk(ctx, st, time.Minute)
+		require.ErrorIs(t, err, context.Canceled)
 	})
 }
 

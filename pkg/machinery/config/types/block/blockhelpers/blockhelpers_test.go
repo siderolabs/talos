@@ -7,11 +7,17 @@ package blockhelpers_test
 import (
 	"testing"
 
+	"github.com/siderolabs/gen/optional"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	blockpb "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/block"
+	"github.com/siderolabs/talos/pkg/machinery/cel"
+	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
+	"github.com/siderolabs/talos/pkg/machinery/config/container"
+	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/block/blockhelpers"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
@@ -71,7 +77,7 @@ func TestBuildMatchContexts(t *testing.T) {
 		volume("vdc1", "/dev/vdc1", "/dev/vdc"),
 	}
 
-	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, "/dev/vda")
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, optional.Some("/dev/vda"))
 	require.NoError(t, err)
 
 	byPath := contextsByPath(t, got)
@@ -119,7 +125,7 @@ func TestBuildMatchContextsEncryptedVolume(t *testing.T) {
 
 	statuses := []*block.VolumeStatus{volumeStatus("r-lvmdata", "/dev/vdb1", "/dev/dm-0")}
 
-	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, "")
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, optional.Some(""))
 	require.NoError(t, err)
 
 	byPath := contextsByPath(t, got)
@@ -155,7 +161,7 @@ func TestBuildMatchContextsVolumeNotPrepared(t *testing.T) {
 		volumeStatus("r-ready", "/dev/vdb2", "/dev/vdb2"),
 	}
 
-	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, "")
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, optional.Some(""))
 	require.NoError(t, err)
 
 	byPath := contextsByPath(t, got)
@@ -178,7 +184,7 @@ func TestBuildMatchContextsUnclaimedCiphertext(t *testing.T) {
 		volume("vdb2", "/dev/vdb2", "/dev/vdb"),
 	}
 
-	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, "")
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, optional.Some(""))
 	require.NoError(t, err)
 
 	byPath := contextsByPath(t, got)
@@ -208,7 +214,7 @@ func TestBuildMatchContextsEncryptedWholeDisk(t *testing.T) {
 		volumeStatus("STATE", "/dev/vda", "/dev/dm-1"),
 	}
 
-	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, "/dev/vda")
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, statuses, nil, optional.Some("/dev/vda"))
 	require.NoError(t, err)
 
 	byPath := contextsByPath(t, got)
@@ -223,4 +229,167 @@ func TestBuildMatchContextsEncryptedWholeDisk(t *testing.T) {
 	assert.Equal(t, "STATE", byPath["/dev/dm-1"].VolumeID)
 	// bound from the ciphertext, so `disk` predicates still describe the real disk
 	assert.Equal(t, "/dev/vda", byPath["/dev/dm-1"].CELContext["disk"].(*blockpb.DiskSpec).DevPath)
+}
+
+func mustExpression(t *testing.T, expr string) *cel.Expression {
+	t.Helper()
+
+	var e cel.Expression
+
+	require.NoError(t, e.UnmarshalText([]byte(expr)))
+
+	return &e
+}
+
+func TestBuildMatchContextsSystemDiskPending(t *testing.T) {
+	disks := []*block.Disk{disk("/dev/vda"), disk("/dev/vdb")}
+
+	volumes := []*block.DiscoveredVolume{
+		volume("vda", "/dev/vda", ""),
+		volume("vda1", "/dev/vda1", "/dev/vda"),
+		volume("vdb", "/dev/vdb", ""),
+	}
+
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, optional.None[string]())
+	require.NoError(t, err)
+
+	byPath := contextsByPath(t, got)
+
+	for _, c := range got {
+		// not known yet, so not bound and not flagged
+		assert.NotContains(t, c.CELContext, "system_disk")
+		assert.False(t, c.SystemDisk)
+	}
+
+	for _, test := range []struct {
+		name     string
+		selector string
+		devPath  string
+
+		matches bool
+		pending bool
+	}{
+		{
+			name:     "does not depend on system_disk",
+			selector: `volume.dev_path == "/dev/vdb"`,
+			devPath:  "/dev/vdb",
+			matches:  true,
+		},
+		{
+			name:     "depends on system_disk",
+			selector: `volume.dev_path == "/dev/vdb" && !system_disk`,
+			devPath:  "/dev/vdb",
+			pending:  true,
+		},
+		{
+			name:     "short-circuits before system_disk",
+			selector: `volume.dev_path == "/dev/vdb" && !system_disk`,
+			devPath:  "/dev/vda1",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			require.Contains(t, byPath, test.devPath)
+
+			matches, pending, err := byPath[test.devPath].Match(celenv.MemberVolumeLocator(), mustExpression(t, test.selector))
+			require.NoError(t, err)
+
+			assert.Equal(t, test.matches, matches)
+			assert.Equal(t, test.pending, pending)
+		})
+	}
+}
+
+func TestBuildMatchContextsSystemDiskKnown(t *testing.T) {
+	disks := []*block.Disk{disk("/dev/vda"), disk("/dev/vdb")}
+
+	volumes := []*block.DiscoveredVolume{
+		volume("vda", "/dev/vda", ""),
+		volume("vda1", "/dev/vda1", "/dev/vda"),
+		volume("vdb", "/dev/vdb", ""),
+	}
+
+	selector := mustExpression(t, `!system_disk`)
+
+	for _, test := range []struct {
+		name       string
+		systemDisk string
+
+		expected map[string]bool
+	}{
+		{
+			name:       "system disk",
+			systemDisk: "/dev/vda",
+			expected:   map[string]bool{"/dev/vda": false, "/dev/vda1": false, "/dev/vdb": true},
+		},
+		{
+			name:     "no system disk",
+			expected: map[string]bool{"/dev/vda": true, "/dev/vda1": true, "/dev/vdb": true},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, nil, optional.Some(test.systemDisk))
+			require.NoError(t, err)
+
+			for devPath, c := range contextsByPath(t, got) {
+				matches, pending, err := c.Match(celenv.MemberVolumeLocator(), selector)
+				require.NoError(t, err)
+
+				assert.False(t, pending, devPath)
+				assert.Equal(t, test.expected[devPath], matches, devPath)
+			}
+		})
+	}
+}
+
+func TestBuildMatchContextsWholeDiskVolumeSystemDiskPending(t *testing.T) {
+	disks := []*block.Disk{disk("/dev/vda"), disk("/dev/vdb")}
+
+	volumes := []*block.DiscoveredVolume{
+		volume("vda", "/dev/vda", ""),
+		volume("vdb", "/dev/vdb", ""),
+	}
+
+	uvc := blockcfg.NewUserVolumeConfigV1Alpha1()
+	uvc.MetaName = "data"
+	uvc.VolumeType = new(block.VolumeTypeDisk)
+	require.NoError(t, uvc.ProvisioningSpec.DiskSelectorSpec.Match.UnmarshalText([]byte(`!system_disk && disk.dev_path == "/dev/vdb"`)))
+
+	cfg, err := container.New(uvc)
+	require.NoError(t, err)
+
+	// while the system disk is not known, a disk the whole-disk volume might claim is withheld
+	got, err := blockhelpers.BuildMatchContexts(disks, volumes, nil, cfg, optional.None[string]())
+	require.NoError(t, err)
+
+	byPath := contextsByPath(t, got)
+	assert.Contains(t, byPath, "/dev/vda")
+	assert.NotContains(t, byPath, "/dev/vdb")
+
+	// once it is known, the claim is decided
+	got, err = blockhelpers.BuildMatchContexts(disks, volumes, nil, cfg, optional.Some("/dev/vdb"))
+	require.NoError(t, err)
+
+	byPath = contextsByPath(t, got)
+	assert.Contains(t, byPath, "/dev/vda")
+	assert.Contains(t, byPath, "/dev/vdb")
+}
+
+func TestSystemDiskDevPath(t *testing.T) {
+	systemDisk := block.NewSystemDisk(block.NamespaceName, block.SystemDiskID)
+	systemDisk.TypedSpec().DevPath = "/dev/vda"
+
+	metaLocated := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaLocated.TypedSpec().Phase = block.VolumePhaseLocated
+
+	metaMissing := block.NewVolumeStatus(block.NamespaceName, constants.MetaPartitionLabel)
+	metaMissing.TypedSpec().Phase = block.VolumePhaseMissing
+
+	stateMissing := block.NewVolumeStatus(block.NamespaceName, constants.StatePartitionLabel)
+	stateMissing.TypedSpec().Phase = block.VolumePhaseMissing
+
+	assert.Equal(t, optional.Some("/dev/vda"), blockhelpers.SystemDiskDevPath(systemDisk, []*block.VolumeStatus{metaLocated}))
+	assert.Equal(t, optional.Some(""), blockhelpers.SystemDiskDevPath(nil, []*block.VolumeStatus{metaMissing}))
+	assert.Equal(t, optional.None[string](), blockhelpers.SystemDiskDevPath(nil, []*block.VolumeStatus{metaLocated}))
+	assert.Equal(t, optional.None[string](), blockhelpers.SystemDiskDevPath(nil, []*block.VolumeStatus{stateMissing}))
+	assert.Equal(t, optional.None[string](), blockhelpers.SystemDiskDevPath(nil, nil))
 }

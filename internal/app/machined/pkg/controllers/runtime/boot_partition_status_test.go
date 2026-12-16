@@ -32,6 +32,13 @@ func (suite *BootPartitionStatusSuite) createCmdline(cmdline string) {
 	suite.Create(kernelCmdline)
 }
 
+// assertUnknown asserts that the boot partition status is published as not known.
+func (suite *BootPartitionStatusSuite) assertUnknown() {
+	ctest.AssertResource(suite, runtimeres.BootPartitionStatusID, func(r *runtimeres.BootPartitionStatus, asrt *assert.Assertions) {
+		asrt.Empty(r.TypedSpec().PartitionUUID)
+	})
+}
+
 func (suite *BootPartitionStatusSuite) TestContainerMode() {
 	suite.Require().NoError(suite.Runtime().RegisterController(&runtimecontrollers.BootPartitionStatusController{
 		V1Alpha1Mode: machineruntime.ModeContainer,
@@ -42,8 +49,8 @@ func (suite *BootPartitionStatusSuite) TestContainerMode() {
 
 	suite.createCmdline("talos.platform=container talos.boot.partuuid=6f5a6e8a-9c79-4c0f-8f35-0c2a1f1a0002")
 
-	// in container mode the devices are not ours, so the boot partition is never published
-	ctest.AssertNoResource[*runtimeres.BootPartitionStatus](suite, runtimeres.BootPartitionStatusID)
+	// in container mode the devices are not ours, so the boot partition is not known
+	suite.assertUnknown()
 }
 
 func (suite *BootPartitionStatusSuite) TestEFI() {
@@ -118,10 +125,13 @@ func (suite *BootPartitionStatusSuite) TestUnknown() {
 		ReadEFIBootPartitionUUID: noEFI,
 	}))
 
+	// no kernel cmdline yet => the detection is not done yet
+	ctest.AssertNoResource[*runtimeres.BootPartitionStatus](suite, runtimeres.BootPartitionStatusID)
+
 	// neither the EFI variable nor the kernel argument: the boot partition is not known
 	suite.createCmdline("talos.platform=metal console=ttyS0")
 
-	ctest.AssertNoResource[*runtimeres.BootPartitionStatus](suite, runtimeres.BootPartitionStatusID)
+	suite.assertUnknown()
 }
 
 func (suite *BootPartitionStatusSuite) TestInvalidCmdline() {
@@ -132,7 +142,7 @@ func (suite *BootPartitionStatusSuite) TestInvalidCmdline() {
 
 	suite.createCmdline("talos.platform=metal talos.boot.partuuid=not-a-uuid")
 
-	ctest.AssertNoResource[*runtimeres.BootPartitionStatus](suite, runtimeres.BootPartitionStatusID)
+	suite.assertUnknown()
 }
 
 func TestBootPartitionStatusSuite(t *testing.T) {
