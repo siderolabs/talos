@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -135,6 +136,161 @@ func TestExchange(t *testing.T) {
 
 	_, err = bad.Exchange(t.Context(), req, "udp")
 	require.Error(t, err)
+}
+
+// blockingServer is a DoH server which holds the requests until released, and tracks its open connections.
+type blockingServer struct {
+	*httptest.Server
+
+	entered chan struct{}
+	release chan struct{}
+	open    atomic.Int32
+}
+
+func newBlockingServer(t *testing.T) *blockingServer {
+	t.Helper()
+
+	s := &blockingServer{
+		entered: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
+
+	handler := &dohServer{}
+
+	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.entered <- struct{}{}
+
+		select {
+		case <-s.release:
+			handler.ServeHTTP(w, r)
+		case <-r.Context().Done():
+		}
+	}))
+	s.EnableHTTP2 = true
+	s.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		switch state { //nolint:exhaustive
+		case http.StateNew:
+			s.open.Add(1)
+		case http.StateClosed:
+			s.open.Add(-1)
+		}
+	}
+	s.StartTLS()
+
+	t.Cleanup(s.Close)
+
+	return s
+}
+
+func (s *blockingServer) newProxy(t *testing.T) *doh.Proxy {
+	t.Helper()
+
+	pool := x509.NewCertPool()
+	pool.AddCert(s.Certificate())
+
+	p := doh.NewProxy(s.Listener.Addr().String(), "example.com")
+	t.Cleanup(p.Close)
+
+	p.SetRootCAs(pool)
+
+	return p
+}
+
+func (s *blockingServer) waitEntered(t *testing.T) {
+	t.Helper()
+
+	select {
+	case <-s.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request didn't reach the server")
+	}
+}
+
+func (s *blockingServer) assertNoConnections(t *testing.T) {
+	t.Helper()
+
+	assert.Eventually(t, func() bool { return s.open.Load() == 0 }, 2*time.Second, 10*time.Millisecond,
+		"connections should be closed")
+}
+
+func TestCloseIdle(t *testing.T) {
+	server := newBlockingServer(t)
+	close(server.release)
+
+	p := server.newProxy(t)
+
+	req := new(dns.Msg)
+	req.SetQuestion("example.com.", dns.TypeA)
+
+	_, err := p.Exchange(t.Context(), req, "udp")
+	require.NoError(t, err)
+
+	p.Close()
+	server.assertNoConnections(t)
+
+	_, err = p.Exchange(t.Context(), req, "udp")
+	require.ErrorIs(t, err, doh.ErrClosed)
+}
+
+// TestCloseDuringExchange verifies that a query in progress is interrupted, and doesn't leave its connection open.
+func TestCloseDuringExchange(t *testing.T) {
+	server := newBlockingServer(t)
+	p := server.newProxy(t)
+
+	req := new(dns.Msg)
+	req.SetQuestion("example.com.", dns.TypeA)
+
+	errCh := make(chan error, 1)
+
+	go func() {
+		_, err := p.Exchange(t.Context(), req, "udp")
+		errCh <- err
+	}()
+
+	server.waitEntered(t)
+	p.Close()
+
+	require.Error(t, <-errCh)
+	server.assertNoConnections(t)
+}
+
+// TestCloseDuringHealthcheck verifies that a health check stuck on the upstream is interrupted.
+func TestCloseDuringHealthcheck(t *testing.T) {
+	server := newBlockingServer(t)
+	p := server.newProxy(t)
+
+	p.Healthcheck()
+
+	server.waitEntered(t)
+	p.Close()
+
+	server.assertNoConnections(t)
+}
+
+// TestCloseDuringHandshake verifies that a connection stuck in the TLS handshake is closed.
+func TestCloseDuringHandshake(t *testing.T) {
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	t.Cleanup(func() { ln.Close() }) //nolint:errcheck
+
+	p := doh.NewProxy(ln.Addr().String(), "example.com")
+	t.Cleanup(p.Close)
+
+	p.Healthcheck()
+
+	conn, err := ln.Accept()
+	require.NoError(t, err)
+
+	t.Cleanup(func() { conn.Close() }) //nolint:errcheck
+
+	p.Close()
+
+	// the server never answers the handshake, so the read ends only when the client closes the connection
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+
+	_, err = io.Copy(io.Discard, conn)
+	require.NotErrorIs(t, err, os.ErrDeadlineExceeded)
 }
 
 // TestDialContextRouting verifies that the transport's DialContext redirects

@@ -50,6 +50,9 @@ const (
 // nextProtos is the ALPN list of a DoH client (RFC 8484, section 5.2).
 var nextProtos = []string{"h2", "http/1.1"}
 
+// ErrClosed is returned when the proxy is used after it was closed.
+var ErrClosed = errors.New("doh: proxy is closed")
+
 // Proxy is a DoH upstream resolver.
 //
 // It satisfies both the [dns.Upstream] interface used by the resolver handler
@@ -67,8 +70,26 @@ type Proxy struct {
 	httpClient *http.Client
 	probe      probe.Probe
 
-	fails  atomic.Uint32
-	closed atomic.Bool
+	// closed is canceled by Close: it interrupts the queries and the health check in progress,
+	// and closes all connections to the upstream.
+	closed context.Context //nolint:containedctx
+	cancel context.CancelFunc
+
+	fails atomic.Uint32
+}
+
+// upstreamConn is a connection which is closed when the proxy is closed.
+type upstreamConn struct {
+	net.Conn
+
+	stopWatch func() bool
+}
+
+// Close implements [net.Conn].
+func (c *upstreamConn) Close() error {
+	c.stopWatch()
+
+	return c.Conn.Close()
 }
 
 // NewProxy creates a new DoH proxy.
@@ -84,19 +105,19 @@ func NewProxy(addr, serverName string) *Proxy {
 		url:        "https://" + serverName + path,
 	}
 
+	p.closed, p.cancel = context.WithCancel(context.Background())
+
 	transport := &http.Transport{
 		// Redirect direct dials to the upstream to the pre-resolved IP so DoH
 		// itself does not require recursive DNS. When http.Transport.Proxy
 		// returns a URL, address is the proxy's host:port — pass it through so
 		// HTTPS_PROXY is honored.
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			d := &net.Dialer{Timeout: dialTimeout}
-
 			if host, _, err := net.SplitHostPort(address); err == nil && host == serverName {
-				return d.DialContext(ctx, network, addr)
+				address = addr
 			}
 
-			return d.DialContext(ctx, network, address)
+			return p.dial(ctx, network, address)
 		},
 		ForceAttemptHTTP2:     true,
 		IdleConnTimeout:       90 * time.Second,
@@ -155,17 +176,41 @@ func (p *Proxy) Healthcheck() {
 // Start sets the interval between health check probes.
 func (p *Proxy) Start(duration time.Duration) { p.probe.Start(duration) }
 
-// Close releases any idle connections held by the underlying transport.
+// Close stops the health checks, interrupts the queries in progress and closes the connections to the upstream.
 func (p *Proxy) Close() {
-	if p.closed.Swap(true) {
-		return
-	}
-
 	p.probe.Stop()
+	p.cancel()
+}
 
-	if t, ok := p.httpClient.Transport.(*http.Transport); ok {
-		t.CloseIdleConnections()
+// withClose returns a context which is also canceled when the proxy is closed.
+func (p *Proxy) withClose(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(p.closed, cancel)
+
+	return ctx, func() {
+		stop()
+		cancel()
 	}
+}
+
+// dial establishes a connection which is closed when the proxy is closed.
+//
+// [http.Transport.CloseIdleConnections] is not enough here: the transport finishes a dial in the background after
+// its request is canceled, and an HTTP/2 connection might be still busy for a moment after the response is read.
+// Either would leave a connection open until IdleConnTimeout.
+func (p *Proxy) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx, cancel := p.withClose(ctx)
+	defer cancel()
+
+	conn, err := (&net.Dialer{Timeout: dialTimeout}).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+
+	return &upstreamConn{
+		Conn:      conn,
+		stopWatch: context.AfterFunc(p.closed, func() { conn.Close() }), //nolint:errcheck
+	}, nil
 }
 
 // Exchange sends the DNS query as a DoH POST request and returns the parsed
@@ -188,6 +233,13 @@ func (p *Proxy) connect(ctx context.Context, req *dns.Msg) (*dns.Msg, error) {
 	if req == nil {
 		return nil, errors.New("doh: nil request")
 	}
+
+	if p.closed.Err() != nil {
+		return nil, ErrClosed
+	}
+
+	ctx, cancel := p.withClose(ctx)
+	defer cancel()
 
 	// the ID is set to zero for HTTP cache friendliness (RFC 8484, section 4.1)
 	query := *req
