@@ -98,9 +98,9 @@ func parseLibvirtHostIDList(list string, maxID int) (cpuset.CPUSet, error) {
 		}
 
 		if exclude {
-			ids = ids.Difference(set)
+			ids = ids.Difference(cpuset.New(set...))
 		} else {
-			ids = ids.Union(set)
+			ids = ids.Union(cpuset.New(set...))
 		}
 	}
 

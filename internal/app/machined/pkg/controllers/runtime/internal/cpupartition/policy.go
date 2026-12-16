@@ -49,7 +49,7 @@ type Policy struct {
 func NewPolicy(spec *runtime.CPUPartitionSpecSpec, online cpuset.CPUSet) (Policy, error) {
 	var policy Policy
 
-	if err := container.CheckCPUPartitionOnline(spec, online); err != nil {
+	if err := container.CheckCPUPartitionOnline(spec, online.List()); err != nil {
 		return policy, err
 	}
 

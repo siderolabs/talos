@@ -12,7 +12,6 @@ import (
 	"slices"
 
 	"github.com/siderolabs/go-pointer"
-	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/internal/registry"
@@ -20,6 +19,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
+	"github.com/siderolabs/talos/pkg/machinery/internal/cpuset"
 )
 
 // CPUPartitionConfigKind is a CPU partition config document kind.
@@ -375,24 +375,24 @@ func (s *CPUPartitionConfigV1Alpha1) Validate(validation.RuntimeMode, ...validat
 
 // parseRequiredCPUList rejects an empty list, which ParseHostIDList accepts as the empty set.
 func parseRequiredCPUList(path, list string) (cpuset.CPUSet, error) {
-	set, err := hypervisorhelpers.ParseHostIDList(list, hypervisorhelpers.MaxHostCPUID)
+	ids, err := hypervisorhelpers.ParseHostIDList(list, hypervisorhelpers.MaxHostCPUID)
 	if err != nil {
 		return cpuset.New(), fmt.Errorf("%s %q: %w", path, list, err)
 	}
 
-	if set.IsEmpty() {
+	if len(ids) == 0 {
 		return cpuset.New(), fmt.Errorf("%s is required", path)
 	}
 
-	return set, nil
+	return cpuset.New(ids...), nil
 }
 
 // canonicalCPUList returns an unparseable list unchanged; validation rejects it before any consumer reads it.
 func canonicalCPUList(list string) string {
-	set, err := hypervisorhelpers.ParseHostIDList(list, hypervisorhelpers.MaxHostCPUID)
+	canonical, err := hypervisorhelpers.CanonicalHostIDList(list, hypervisorhelpers.MaxHostCPUID)
 	if err != nil {
 		return list
 	}
 
-	return set.String()
+	return canonical
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/hashicorp/go-multierror"
 	"github.com/siderolabs/gen/xslices"
-	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/pkg/machinery/config"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
@@ -26,6 +25,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/internal/cpuset"
 	"github.com/siderolabs/talos/pkg/machinery/kernel"
 	"github.com/siderolabs/talos/pkg/machinery/kubelet"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
@@ -231,7 +231,7 @@ func validateCPUPartitionOnline(ctx context.Context, st state.State, spec *runti
 		return nil, err
 	}
 
-	if err = CheckCPUPartitionOnline(spec, topology.TypedSpec().OnlineCPUSet()); err != nil {
+	if err = CheckCPUPartitionOnline(spec, topology.TypedSpec().OnlineCPUIDs()); err != nil {
 		return []string{fmt.Sprintf("CPUPartitionConfig: %s", err)}, nil
 	}
 
@@ -242,8 +242,10 @@ func validateCPUPartitionOnline(ctx context.Context, st state.State, spec *runti
 // outside a bounded kubepods root: the kubelet static CPU manager policy refuses to start without a
 // reserved CPU. Slices stay within their root, so the roots cover them; an invalid list is left to
 // the document validation.
-func CheckCPUPartitionOnline(spec *runtime.CPUPartitionSpecSpec, online cpuset.CPUSet) error {
+func CheckCPUPartitionOnline(spec *runtime.CPUPartitionSpecSpec, onlineCPUs []int) error {
 	var errs error
+
+	online := cpuset.New(onlineCPUs...)
 
 	for _, root := range slices.Sorted(maps.Keys(spec.Roots)) {
 		bound, err := cpuset.Parse(spec.Roots[root])

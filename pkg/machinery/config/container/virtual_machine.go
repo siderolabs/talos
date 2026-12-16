@@ -10,11 +10,11 @@ import (
 	"slices"
 
 	"github.com/hashicorp/go-multierror"
-	"k8s.io/utils/cpuset"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
+	"github.com/siderolabs/talos/pkg/machinery/internal/cpuset"
 )
 
 // validateVirtualMachinePoolReferences checks pools for virtual machine disks and cloud-init seeds.
@@ -109,13 +109,13 @@ func checkVirtualMachinePins(name string, pinning config.VirtualMachineCPUPinnin
 	var errs *multierror.Error
 
 	for _, pin := range pinning.VCPUs() {
-		if err := hypervisorhelpers.CheckHostIDListWithin(fmt.Sprintf("vCPU %d pin", pin.VCPU()), pin.CPUs(), pool); err != nil {
+		if err := hypervisorhelpers.CheckHostIDListWithin(fmt.Sprintf("vCPU %d pin", pin.VCPU()), pin.CPUs(), pool.List()); err != nil {
 			errs = multierror.Append(errs, fmt.Errorf("virtual machine %q: %w", name, err))
 		}
 	}
 
 	if emulator := pinning.Emulator(); emulator != "" {
-		if err := hypervisorhelpers.CheckHostIDListWithin("emulator pin", emulator, pool); err != nil {
+		if err := hypervisorhelpers.CheckHostIDListWithin("emulator pin", emulator, pool.List()); err != nil {
 			errs = multierror.Append(errs, fmt.Errorf("virtual machine %q: %w", name, err))
 		}
 	}
