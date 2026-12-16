@@ -83,6 +83,7 @@ message NodeTopologySpec {
   string provider = 1;
   string region = 2;
   string zone = 3;
+  bool label_kubernetes_node = 4;
 }
 
 // ServiceEndpoint describes a service endpoint for discovery.

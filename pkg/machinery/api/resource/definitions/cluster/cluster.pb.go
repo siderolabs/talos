@@ -559,12 +559,13 @@ func (x *MemberSpec) GetTopology() *TopologySpec {
 
 // NodeTopologySpec describes the node topology.
 type NodeTopologySpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Region        string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
-	Zone          string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Provider            string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Region              string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
+	Zone                string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
+	LabelKubernetesNode bool                   `protobuf:"varint,4,opt,name=label_kubernetes_node,json=labelKubernetesNode,proto3" json:"label_kubernetes_node,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *NodeTopologySpec) Reset() {
@@ -616,6 +617,13 @@ func (x *NodeTopologySpec) GetZone() string {
 		return x.Zone
 	}
 	return ""
+}
+
+func (x *NodeTopologySpec) GetLabelKubernetesNode() bool {
+	if x != nil {
+		return x.LabelKubernetesNode
+	}
+	return false
 }
 
 // ServiceEndpoint describes a service endpoint for discovery.
@@ -788,11 +796,12 @@ const file_resource_definitions_cluster_cluster_proto_rawDesc = "" +
 	"\fmachine_type\x18\x04 \x01(\x0e2-.talos.resource.definitions.enums.MachineTypeR\vmachineType\x12)\n" +
 	"\x10operating_system\x18\x05 \x01(\tR\x0foperatingSystem\x12U\n" +
 	"\rcontrol_plane\x18\x06 \x01(\v20.talos.resource.definitions.cluster.ControlPlaneR\fcontrolPlane\x12L\n" +
-	"\btopology\x18\a \x01(\v20.talos.resource.definitions.cluster.TopologySpecR\btopology\"Z\n" +
+	"\btopology\x18\a \x01(\v20.talos.resource.definitions.cluster.TopologySpecR\btopology\"\x8e\x01\n" +
 	"\x10NodeTopologySpec\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
-	"\x04zone\x18\x03 \x01(\tR\x04zone\"]\n" +
+	"\x04zone\x18\x03 \x01(\tR\x04zone\x122\n" +
+	"\x15label_kubernetes_node\x18\x04 \x01(\bR\x13labelKubernetesNode\"]\n" +
 	"\x0fServiceEndpoint\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x1a\n" +

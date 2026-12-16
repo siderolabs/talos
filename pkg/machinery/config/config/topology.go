@@ -13,6 +13,7 @@ import (
 // TopologyConfig is an interface that defines methods for retrieving topology configuration details.
 type TopologyConfig interface {
 	TopologyConfigSignal()
+	LabelKubernetesNode() bool
 	SourceConfig() []TopologySourceConfig
 }
 

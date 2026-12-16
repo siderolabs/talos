@@ -128,6 +128,8 @@ func (ctrl *NodeTopologyController) resolve(ctx context.Context, r controller.Re
 
 	for _, src := range topology.SourceConfig() {
 		if spec := fromSource(logger, src, md, addrs.All()); spec != nil {
+			spec.LabelKubernetesNode = topology.LabelKubernetesNode()
+
 			return spec, nil
 		}
 	}

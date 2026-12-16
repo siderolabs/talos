@@ -1,5 +1,6 @@
 apiVersion: v1alpha1
 kind: TopologyConfig
+labelKubernetesNode: true
 source:
     - platform: {}
     - network:

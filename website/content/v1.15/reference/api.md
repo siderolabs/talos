@@ -8374,6 +8374,7 @@ NodeTopologySpec describes the node topology.
 | provider | [string](#string) |  |  |
 | region | [string](#string) |  |  |
 | zone | [string](#string) |  |  |
+| label_kubernetes_node | [bool](#bool) |  |  |
 
 
 

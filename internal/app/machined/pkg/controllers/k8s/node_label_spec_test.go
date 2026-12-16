@@ -21,6 +21,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/extensions"
+	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
@@ -132,6 +133,100 @@ func (suite *NodeLabelsSuite) TestDeleteLabel() {
 	// then
 	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), expectedLabel)
 	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelNodeRoleControlPlane)
+}
+
+func (suite *NodeLabelsSuite) createTopology(region, zone string, label bool) *cluster.NodeTopology {
+	topo := cluster.NewNodeTopology()
+	*topo.TypedSpec() = cluster.NodeTopologySpec{Provider: "aws", Region: region, Zone: zone, LabelKubernetesNode: label}
+	suite.Create(topo)
+
+	return topo
+}
+
+func (suite *NodeLabelsSuite) assertLabel(key, value string) {
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []string{key},
+		func(labelSpec *k8s.NodeLabelSpec, asrt *assert.Assertions) {
+			asrt.Equal(value, labelSpec.TypedSpec().Value)
+		})
+}
+
+func (suite *NodeLabelsSuite) TestTopologyLabels() {
+	suite.updateMachineConfig(machine.TypeWorker, nil)
+	suite.createTopology("us-west-2", "us-west-2b", true)
+
+	suite.assertLabel(constants.LabelTopologyRegion, "us-west-2")
+	suite.assertLabel(constants.LabelTopologyZone, "us-west-2b")
+}
+
+func (suite *NodeLabelsSuite) TestTopologyLabelsOptIn() {
+	// topology exists before the config, so the run producing "foo" has seen it
+	suite.createTopology("us-east-1", "us-east-1a", false)
+	suite.updateMachineConfig(machine.TypeWorker, map[string]string{"foo": "bar"})
+
+	suite.assertLabel("foo", "bar")
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyRegion)
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyZone)
+}
+
+func (suite *NodeLabelsSuite) TestTopologyLabelsRemoved() {
+	suite.updateMachineConfig(machine.TypeWorker, nil)
+	topo := suite.createTopology("us-east-1", "us-east-1a", true)
+
+	suite.assertLabel(constants.LabelTopologyZone, "us-east-1a")
+
+	// labeling turned off
+	ctest.UpdateWithConflicts(suite, topo, func(r *cluster.NodeTopology) error {
+		r.TypedSpec().LabelKubernetesNode = false
+
+		return nil
+	})
+
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyRegion)
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyZone)
+
+	// labeling back on, then topology goes away
+	ctest.UpdateWithConflicts(suite, topo, func(r *cluster.NodeTopology) error {
+		r.TypedSpec().LabelKubernetesNode = true
+
+		return nil
+	})
+
+	suite.assertLabel(constants.LabelTopologyZone, "us-east-1a")
+
+	suite.Destroy(topo)
+
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyRegion)
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyZone)
+}
+
+func (suite *NodeLabelsSuite) TestTopologyLabelsSkipEmptyAndInvalid() {
+	suite.updateMachineConfig(machine.TypeWorker, map[string]string{"foo": "bar"})
+	topo := suite.createTopology("", "us-east-1a", true)
+
+	suite.assertLabel(constants.LabelTopologyZone, "us-east-1a")
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyRegion)
+
+	// platform metadata is not validated by the config, so an invalid value can reach the controller
+	ctest.UpdateWithConflicts(suite, topo, func(r *cluster.NodeTopology) error {
+		r.TypedSpec().Region = "us-east-1"
+		r.TypedSpec().Zone = "zone with spaces"
+
+		return nil
+	})
+
+	suite.assertLabel(constants.LabelTopologyRegion, "us-east-1")
+	rtestutils.AssertNoResource[*k8s.NodeLabelSpec](suite.Ctx(), suite.T(), suite.State(), constants.LabelTopologyZone)
+	suite.assertLabel("foo", "bar")
+}
+
+func (suite *NodeLabelsSuite) TestTopologyLabelsConfigWins() {
+	suite.updateMachineConfig(machine.TypeWorker, map[string]string{
+		constants.LabelTopologyZone: "from-config",
+	})
+	suite.createTopology("us-east-1", "us-east-1a", true)
+
+	suite.assertLabel(constants.LabelTopologyRegion, "us-east-1")
+	suite.assertLabel(constants.LabelTopologyZone, "from-config")
 }
 
 func (suite *NodeLabelsSuite) TestExtensionLabels() {

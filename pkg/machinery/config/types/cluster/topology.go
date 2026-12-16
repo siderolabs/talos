@@ -60,6 +60,17 @@ type TopologyConfigV1Alpha1 struct {
 	meta.Meta `yaml:",inline"`
 
 	//   description: |
+	//     Label the Kubernetes node with the resolved region and zone
+	//     (`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`).
+	//
+	//     Disabled by default. Empty values are not applied, and labels set in the machine
+	//     configuration take precedence.
+	//
+	//     Do not enable it if a cloud controller manager also manages these labels:
+	//     both would update the same labels and may keep overwriting each other.
+	TopologyLabelKubernetesNode bool `yaml:"labelKubernetesNode,omitempty"`
+
+	//   description: |
 	//    Sources are used to configure the topology of the node.
 	//
 	//    Sources are evaluated in order, and the first source that resolves a topology is used.
@@ -140,6 +151,7 @@ func NewTopologyConfigV1Alpha1() *TopologyConfigV1Alpha1 {
 
 func exampleTopologyConfigV1Alpha1() *TopologyConfigV1Alpha1 {
 	example := NewTopologyConfigV1Alpha1()
+	example.TopologyLabelKubernetesNode = true
 	example.TopologySources = []TopologySourceConfig{
 		{
 			PlatformConfig: &PlatformTopologySourceConfig{},
@@ -172,6 +184,11 @@ func exampleTopologyConfigV1Alpha1() *TopologyConfigV1Alpha1 {
 
 // TopologyConfigSignal implements config.TopologyConfig interface.
 func (t *TopologyConfigV1Alpha1) TopologyConfigSignal() {}
+
+// LabelKubernetesNode implements config.TopologyConfig interface.
+func (t *TopologyConfigV1Alpha1) LabelKubernetesNode() bool {
+	return t.TopologyLabelKubernetesNode
+}
 
 // SourceConfig implements config.TopologyConfig interface.
 func (t *TopologyConfigV1Alpha1) SourceConfig() []config.TopologySourceConfig {

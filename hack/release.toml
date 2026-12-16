@@ -41,6 +41,10 @@ The topology is resolved from an ordered list of sources, and the first source t
 
 The resolved topology is published as the `NodeTopology` resource, and it is shared with the other cluster members
 via the discovery service, so each `Member` carries the topology of its node.
+
+With `labelKubernetesNode: true` (disabled by default), the Kubernetes node is labeled with the resolved region and zone
+(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`). Empty values are not applied, and labels set in the
+machine configuration take precedence. Do not enable it if a cloud controller manager also manages these labels.
 """
 
     [notes.20_disk_image_guids]

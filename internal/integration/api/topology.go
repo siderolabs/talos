@@ -19,11 +19,12 @@ import (
 	"github.com/siderolabs/talos/internal/integration/base"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	clustertypes "github.com/siderolabs/talos/pkg/machinery/config/types/cluster"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
 
-// TopologySuite verifies TopologyConfig: topology resolution and propagation via discovery.
+// TopologySuite verifies TopologyConfig: topology resolution, propagation via discovery and node labels.
 type TopologySuite struct {
 	base.K8sSuite
 
@@ -143,6 +144,33 @@ func (suite *TopologySuite) TestNetworkFallthrough() {
 	suite.removeTopology(nodeCtx)
 }
 
+// TestNodeLabels verifies that opt-in labeling sets the well-known topology labels, and removes them with the config.
+func (suite *TopologySuite) TestNodeLabels() {
+	node, nodeCtx := suite.pickNode()
+
+	doc := clustertypes.NewTopologyConfigV1Alpha1()
+	doc.TopologyLabelKubernetesNode = true
+	doc.TopologySources = []clustertypes.TopologySourceConfig{
+		{StaticConfig: &clustertypes.StaticTopologySourceConfig{TopologyProvider: "integration", TopologyRegion: "region-label", TopologyZone: "zone-label"}},
+	}
+
+	suite.T().Cleanup(func() { suite.removeTopology(client.WithNode(context.Background(), node)) })
+
+	suite.PatchMachineConfig(nodeCtx, doc)
+
+	suite.assertNodeLabels(node, map[string]string{
+		constants.LabelTopologyRegion: "region-label",
+		constants.LabelTopologyZone:   "zone-label",
+	})
+
+	suite.removeTopology(nodeCtx)
+
+	suite.assertNodeLabels(node, map[string]string{
+		constants.LabelTopologyRegion: "",
+		constants.LabelTopologyZone:   "",
+	})
+}
+
 // pickNode picks a random node.
 func (suite *TopologySuite) pickNode() (string, context.Context) {
 	node := suite.RandomDiscoveredNodeInternalIP()
@@ -211,6 +239,26 @@ func (suite *TopologySuite) assertMemberTopology(node string, nodeCtx context.Co
 				asrt.Equal(expected, m.TypedSpec().Topology)
 			})
 	}
+}
+
+// assertNodeLabels waits for the Kubernetes node labels to match; an empty value means the label is absent.
+func (suite *TopologySuite) assertNodeLabels(node string, expected map[string]string) {
+	suite.EventuallyWithT(func(collect *assert.CollectT) {
+		k8sNode, err := suite.GetK8sNodeByInternalIP(suite.ctx, node)
+		if !assert.NoError(collect, err) {
+			return
+		}
+
+		for key, value := range expected {
+			actual, ok := k8sNode.Labels[key]
+
+			if value == "" {
+				assert.False(collect, ok, "label %q is still present", key)
+			} else {
+				assert.Equal(collect, value, actual, "label %q", key)
+			}
+		}
+	}, 2*time.Minute, time.Second)
 }
 
 func init() {

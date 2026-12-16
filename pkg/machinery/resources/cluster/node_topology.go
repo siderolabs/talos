@@ -26,9 +26,10 @@ type NodeTopology = typed.Resource[NodeTopologySpec, NodeTopologyExtension]
 //
 //gotagsrewrite:gen
 type NodeTopologySpec struct {
-	Provider string `yaml:"provider" protobuf:"1"`
-	Region   string `yaml:"region" protobuf:"2"`
-	Zone     string `yaml:"zone" protobuf:"3"`
+	Provider            string `yaml:"provider" protobuf:"1"`
+	Region              string `yaml:"region" protobuf:"2"`
+	Zone                string `yaml:"zone" protobuf:"3"`
+	LabelKubernetesNode bool   `yaml:"labelKubernetesNode" protobuf:"4"`
 }
 
 // NewNodeTopology initializes a NodeTopology resource.

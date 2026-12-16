@@ -1525,6 +1525,13 @@
           "markdownDescription": "kind is the kind of the resource.",
           "x-intellij-html-description": "\u003cp\u003ekind is the kind of the resource.\u003c/p\u003e\n"
         },
+        "labelKubernetesNode": {
+          "type": "boolean",
+          "title": "labelKubernetesNode",
+          "description": "Label the Kubernetes node with the resolved region and zone\n(topology.kubernetes.io/region and topology.kubernetes.io/zone).\n\nDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\n\nDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.\n",
+          "markdownDescription": "Label the Kubernetes node with the resolved region and zone\n(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`).\n\nDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\n\nDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.",
+          "x-intellij-html-description": "\u003cp\u003eLabel the Kubernetes node with the resolved region and zone\n(\u003ccode\u003etopology.kubernetes.io/region\u003c/code\u003e and \u003ccode\u003etopology.kubernetes.io/zone\u003c/code\u003e).\u003c/p\u003e\n\n\u003cp\u003eDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\u003c/p\u003e\n\n\u003cp\u003eDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.\u003c/p\u003e\n"
+        },
         "source": {
           "items": {
             "$ref": "#/$defs/cluster.TopologySourceConfig"

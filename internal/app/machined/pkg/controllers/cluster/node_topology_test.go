@@ -216,6 +216,39 @@ func (suite *NodeTopologySuite) TestFirstMatchWins() {
 	suite.assertTopology("net", "region", "10.5.0.0/24")
 }
 
+func (suite *NodeTopologySuite) TestLabelKubernetesNode() {
+	doc := clustercfg.NewTopologyConfigV1Alpha1()
+	doc.TopologyLabelKubernetesNode = true
+	doc.TopologySources = []clustercfg.TopologySourceConfig{staticSource("baremetal", "rack-2", "sled-4")}
+
+	ctr, err := container.New(doc)
+	suite.Require().NoError(err)
+
+	cfg := config.NewMachineConfig(ctr)
+	suite.Create(cfg)
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{cluster.LocalNodeTopology},
+		func(t *cluster.NodeTopology, asrt *assert.Assertions) {
+			asrt.True(t.TypedSpec().LabelKubernetesNode)
+			asrt.Equal("sled-4", t.TypedSpec().Zone)
+		})
+
+	doc = doc.DeepCopy()
+	doc.TopologyLabelKubernetesNode = false
+
+	ctr, err = container.New(doc)
+	suite.Require().NoError(err)
+
+	newCfg := config.NewMachineConfig(ctr)
+	newCfg.Metadata().SetVersion(cfg.Metadata().Version())
+	suite.Update(newCfg)
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(), []resource.ID{cluster.LocalNodeTopology},
+		func(t *cluster.NodeTopology, asrt *assert.Assertions) {
+			asrt.False(t.TypedSpec().LabelKubernetesNode)
+		})
+}
+
 func (suite *NodeTopologySuite) TestConfigRemoved() {
 	cfg := suite.createConfig(staticSource("baremetal", "rack-2", "sled-4"))
 

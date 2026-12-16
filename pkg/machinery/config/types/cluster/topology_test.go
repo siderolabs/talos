@@ -24,6 +24,7 @@ var expectedTopologyConfigDocument []byte
 
 func exampleTopologyConfig() *cluster.TopologyConfigV1Alpha1 {
 	cfg := cluster.NewTopologyConfigV1Alpha1()
+	cfg.TopologyLabelKubernetesNode = true
 	cfg.TopologySources = []cluster.TopologySourceConfig{
 		{
 			PlatformConfig: &cluster.PlatformTopologySourceConfig{},
@@ -116,8 +117,10 @@ func TestTopologyConfigMerge(t *testing.T) {
 	t.Parallel()
 
 	left := exampleTopologyConfig()
+	left.TopologyLabelKubernetesNode = false
 
 	right := cluster.NewTopologyConfigV1Alpha1()
+	right.TopologyLabelKubernetesNode = true
 	right.TopologySources = []cluster.TopologySourceConfig{
 		{StaticConfig: &cluster.StaticTopologySourceConfig{TopologyProvider: "patched", TopologyRegion: "r", TopologyZone: "z"}},
 	}
@@ -126,6 +129,7 @@ func TestTopologyConfigMerge(t *testing.T) {
 
 	// sources are an ordered precedence list: the patch replaces it instead of appending
 	assert.Equal(t, right.TopologySources, left.TopologySources)
+	assert.True(t, left.TopologyLabelKubernetesNode)
 }
 
 func TestTopologyConfigValidate(t *testing.T) {

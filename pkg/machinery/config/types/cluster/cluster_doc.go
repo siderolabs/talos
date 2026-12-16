@@ -124,6 +124,13 @@ func (TopologyConfigV1Alpha1) Doc() *encoder.Doc {
 				Inline: true,
 			},
 			{
+				Name:        "labelKubernetesNode",
+				Type:        "bool",
+				Note:        "",
+				Description: "Label the Kubernetes node with the resolved region and zone\n(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`).\n\nDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\n\nDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Label the Kubernetes node with the resolved region and zone" /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
 				Name:        "source",
 				Type:        "[]TopologySourceConfig",
 				Note:        "",

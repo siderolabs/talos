@@ -18,6 +18,7 @@ title: TopologyConfig
 {{< highlight yaml >}}
 apiVersion: v1alpha1
 kind: TopologyConfig
+labelKubernetesNode: true # Label the Kubernetes node with the resolved region and zone
 # Sources are used to configure the topology of the node.
 source:
     - # Platform topology source is used to configure the topology of the node using platform configuration.
@@ -42,6 +43,7 @@ source:
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
+|`labelKubernetesNode` |bool |Label the Kubernetes node with the resolved region and zone<br>(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`).<br><br>Disabled by default. Empty values are not applied, and labels set in the machine<br>configuration take precedence.<br><br>Do not enable it if a cloud controller manager also manages these labels:<br>both would update the same labels and may keep overwriting each other.  | |
 |`source` |<a href="#TopologyConfig.source.">[]TopologySourceConfig</a> |Sources are used to configure the topology of the node.<br><br>Sources are evaluated in order, and the first source that resolves a topology is used.<br>A config patch replaces the whole list, as appending would change the precedence.  | |
 
 
