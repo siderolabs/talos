@@ -96,10 +96,13 @@ func fieldToDefinitionInfo(pkg string, field *Field) SchemaDefinitionInfo {
 		}
 	}
 
-	if after, ok := strings.CutPrefix(goType, "map[string]"); ok {
+	// YAML/JSON map keys are always strings, whatever the Go key type (e.g. netip.Prefix).
+	if strings.HasPrefix(goType, "map[") {
+		_, value, _ := strings.Cut(goType, "]")
+
 		return SchemaDefinitionInfo{
 			typeInfo:         SchemaTypeInfo{typeName: "object"},
-			mapValueTypeInfo: goTypeToTypeInfo(pkg, after),
+			mapValueTypeInfo: goTypeToTypeInfo(pkg, value),
 		}
 	}
 

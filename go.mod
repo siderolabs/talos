@@ -129,8 +129,8 @@ require (
 	github.com/safchain/ethtool v0.7.0
 	github.com/scaleway/scaleway-sdk-go v1.42.0
 	github.com/siderolabs/crypto v0.7.1
-	github.com/siderolabs/discovery-api v0.1.8
-	github.com/siderolabs/discovery-client v0.1.15
+	github.com/siderolabs/discovery-api v0.2.1
+	github.com/siderolabs/discovery-client v0.1.16
 	github.com/siderolabs/gen v0.8.8
 	github.com/siderolabs/go-adv v1.0.0
 	github.com/siderolabs/go-blockdevice/v2 v2.0.37
@@ -185,7 +185,7 @@ require (
 	golang.org/x/text v0.44.0
 	golang.org/x/time v0.16.0
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/typ.v4 v4.4.0
 	k8s.io/api v0.38.0

@@ -36,6 +36,7 @@ type AffiliateSpec struct {
 	MachineType     enums.MachineType      `protobuf:"varint,6,opt,name=machine_type,json=machineType,proto3,enum=talos.resource.definitions.enums.MachineType" json:"machine_type,omitempty"`
 	KubeSpan        *KubeSpanAffiliateSpec `protobuf:"bytes,7,opt,name=kube_span,json=kubeSpan,proto3" json:"kube_span,omitempty"`
 	ControlPlane    *ControlPlane          `protobuf:"bytes,8,opt,name=control_plane,json=controlPlane,proto3" json:"control_plane,omitempty"`
+	Topology        *TopologySpec          `protobuf:"bytes,9,opt,name=topology,proto3" json:"topology,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -122,6 +123,13 @@ func (x *AffiliateSpec) GetKubeSpan() *KubeSpanAffiliateSpec {
 func (x *AffiliateSpec) GetControlPlane() *ControlPlane {
 	if x != nil {
 		return x.ControlPlane
+	}
+	return nil
+}
+
+func (x *AffiliateSpec) GetTopology() *TopologySpec {
+	if x != nil {
+		return x.Topology
 	}
 	return nil
 }
@@ -465,6 +473,7 @@ type MemberSpec struct {
 	MachineType     enums.MachineType      `protobuf:"varint,4,opt,name=machine_type,json=machineType,proto3,enum=talos.resource.definitions.enums.MachineType" json:"machine_type,omitempty"`
 	OperatingSystem string                 `protobuf:"bytes,5,opt,name=operating_system,json=operatingSystem,proto3" json:"operating_system,omitempty"`
 	ControlPlane    *ControlPlane          `protobuf:"bytes,6,opt,name=control_plane,json=controlPlane,proto3" json:"control_plane,omitempty"`
+	Topology        *TopologySpec          `protobuf:"bytes,7,opt,name=topology,proto3" json:"topology,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -541,6 +550,74 @@ func (x *MemberSpec) GetControlPlane() *ControlPlane {
 	return nil
 }
 
+func (x *MemberSpec) GetTopology() *TopologySpec {
+	if x != nil {
+		return x.Topology
+	}
+	return nil
+}
+
+// NodeTopologySpec describes the node topology.
+type NodeTopologySpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Region        string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
+	Zone          string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeTopologySpec) Reset() {
+	*x = NodeTopologySpec{}
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeTopologySpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeTopologySpec) ProtoMessage() {}
+
+func (x *NodeTopologySpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeTopologySpec.ProtoReflect.Descriptor instead.
+func (*NodeTopologySpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_cluster_cluster_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *NodeTopologySpec) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *NodeTopologySpec) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *NodeTopologySpec) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
 // ServiceEndpoint describes a service endpoint for discovery.
 type ServiceEndpoint struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -553,7 +630,7 @@ type ServiceEndpoint struct {
 
 func (x *ServiceEndpoint) Reset() {
 	*x = ServiceEndpoint{}
-	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[7]
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +642,7 @@ func (x *ServiceEndpoint) String() string {
 func (*ServiceEndpoint) ProtoMessage() {}
 
 func (x *ServiceEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[7]
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +655,7 @@ func (x *ServiceEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceEndpoint.ProtoReflect.Descriptor instead.
 func (*ServiceEndpoint) Descriptor() ([]byte, []int) {
-	return file_resource_definitions_cluster_cluster_proto_rawDescGZIP(), []int{7}
+	return file_resource_definitions_cluster_cluster_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ServiceEndpoint) GetName() string {
@@ -602,11 +679,72 @@ func (x *ServiceEndpoint) GetInsecure() bool {
 	return false
 }
 
+// TopologySpec describes topology data if any.
+type TopologySpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Region        string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
+	Zone          string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TopologySpec) Reset() {
+	*x = TopologySpec{}
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TopologySpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TopologySpec) ProtoMessage() {}
+
+func (x *TopologySpec) ProtoReflect() protoreflect.Message {
+	mi := &file_resource_definitions_cluster_cluster_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TopologySpec.ProtoReflect.Descriptor instead.
+func (*TopologySpec) Descriptor() ([]byte, []int) {
+	return file_resource_definitions_cluster_cluster_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TopologySpec) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *TopologySpec) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *TopologySpec) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
 var File_resource_definitions_cluster_cluster_proto protoreflect.FileDescriptor
 
 const file_resource_definitions_cluster_cluster_proto_rawDesc = "" +
 	"\n" +
-	"*resource/definitions/cluster/cluster.proto\x12\"talos.resource.definitions.cluster\x1a\x13common/common.proto\x1a&resource/definitions/enums/enums.proto\"\xb9\x03\n" +
+	"*resource/definitions/cluster/cluster.proto\x12\"talos.resource.definitions.cluster\x1a\x13common/common.proto\x1a&resource/definitions/enums/enums.proto\"\x87\x04\n" +
 	"\rAffiliateSpec\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
 	"\taddresses\x18\x02 \x03(\v2\r.common.NetIPR\taddresses\x12\x1a\n" +
@@ -615,7 +753,8 @@ const file_resource_definitions_cluster_cluster_proto_rawDesc = "" +
 	"\x10operating_system\x18\x05 \x01(\tR\x0foperatingSystem\x12P\n" +
 	"\fmachine_type\x18\x06 \x01(\x0e2-.talos.resource.definitions.enums.MachineTypeR\vmachineType\x12V\n" +
 	"\tkube_span\x18\a \x01(\v29.talos.resource.definitions.cluster.KubeSpanAffiliateSpecR\bkubeSpan\x12U\n" +
-	"\rcontrol_plane\x18\b \x01(\v20.talos.resource.definitions.cluster.ControlPlaneR\fcontrolPlane\"\xe0\x03\n" +
+	"\rcontrol_plane\x18\b \x01(\v20.talos.resource.definitions.cluster.ControlPlaneR\fcontrolPlane\x12L\n" +
+	"\btopology\x18\t \x01(\v20.talos.resource.definitions.cluster.TopologySpecR\btopology\"\xe0\x03\n" +
 	"\n" +
 	"ConfigSpec\x12+\n" +
 	"\x11discovery_enabled\x18\x01 \x01(\bR\x10discoveryEnabled\x12>\n" +
@@ -640,7 +779,7 @@ const file_resource_definitions_cluster_cluster_proto_rawDesc = "" +
 	"\aaddress\x18\x02 \x01(\v2\r.common.NetIPR\aaddress\x12F\n" +
 	"\x14additional_addresses\x18\x03 \x03(\v2\x13.common.NetIPPrefixR\x13additionalAddresses\x12/\n" +
 	"\tendpoints\x18\x04 \x03(\v2\x11.common.NetIPPortR\tendpoints\x12S\n" +
-	"\x1bexclude_advertised_networks\x18\x05 \x03(\v2\x13.common.NetIPPrefixR\x19excludeAdvertisedNetworks\"\xc2\x02\n" +
+	"\x1bexclude_advertised_networks\x18\x05 \x03(\v2\x13.common.NetIPPrefixR\x19excludeAdvertisedNetworks\"\x90\x03\n" +
 	"\n" +
 	"MemberSpec\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
@@ -648,11 +787,20 @@ const file_resource_definitions_cluster_cluster_proto_rawDesc = "" +
 	"\bhostname\x18\x03 \x01(\tR\bhostname\x12P\n" +
 	"\fmachine_type\x18\x04 \x01(\x0e2-.talos.resource.definitions.enums.MachineTypeR\vmachineType\x12)\n" +
 	"\x10operating_system\x18\x05 \x01(\tR\x0foperatingSystem\x12U\n" +
-	"\rcontrol_plane\x18\x06 \x01(\v20.talos.resource.definitions.cluster.ControlPlaneR\fcontrolPlane\"]\n" +
+	"\rcontrol_plane\x18\x06 \x01(\v20.talos.resource.definitions.cluster.ControlPlaneR\fcontrolPlane\x12L\n" +
+	"\btopology\x18\a \x01(\v20.talos.resource.definitions.cluster.TopologySpecR\btopology\"Z\n" +
+	"\x10NodeTopologySpec\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x16\n" +
+	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
+	"\x04zone\x18\x03 \x01(\tR\x04zone\"]\n" +
 	"\x0fServiceEndpoint\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x1a\n" +
-	"\binsecure\x18\x03 \x01(\bR\binsecureBx\n" +
+	"\binsecure\x18\x03 \x01(\bR\binsecure\"V\n" +
+	"\fTopologySpec\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x16\n" +
+	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
+	"\x04zone\x18\x03 \x01(\tR\x04zoneBx\n" +
 	"*dev.talos.api.resource.definitions.clusterZJgithub.com/siderolabs/talos/pkg/machinery/api/resource/definitions/clusterb\x06proto3"
 
 var (
@@ -667,7 +815,7 @@ func file_resource_definitions_cluster_cluster_proto_rawDescGZIP() []byte {
 	return file_resource_definitions_cluster_cluster_proto_rawDescData
 }
 
-var file_resource_definitions_cluster_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_resource_definitions_cluster_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_resource_definitions_cluster_cluster_proto_goTypes = []any{
 	(*AffiliateSpec)(nil),         // 0: talos.resource.definitions.cluster.AffiliateSpec
 	(*ConfigSpec)(nil),            // 1: talos.resource.definitions.cluster.ConfigSpec
@@ -676,30 +824,34 @@ var file_resource_definitions_cluster_cluster_proto_goTypes = []any{
 	(*InfoSpec)(nil),              // 4: talos.resource.definitions.cluster.InfoSpec
 	(*KubeSpanAffiliateSpec)(nil), // 5: talos.resource.definitions.cluster.KubeSpanAffiliateSpec
 	(*MemberSpec)(nil),            // 6: talos.resource.definitions.cluster.MemberSpec
-	(*ServiceEndpoint)(nil),       // 7: talos.resource.definitions.cluster.ServiceEndpoint
-	(*common.NetIP)(nil),          // 8: common.NetIP
-	(enums.MachineType)(0),        // 9: talos.resource.definitions.enums.MachineType
-	(*common.NetIPPrefix)(nil),    // 10: common.NetIPPrefix
-	(*common.NetIPPort)(nil),      // 11: common.NetIPPort
+	(*NodeTopologySpec)(nil),      // 7: talos.resource.definitions.cluster.NodeTopologySpec
+	(*ServiceEndpoint)(nil),       // 8: talos.resource.definitions.cluster.ServiceEndpoint
+	(*TopologySpec)(nil),          // 9: talos.resource.definitions.cluster.TopologySpec
+	(*common.NetIP)(nil),          // 10: common.NetIP
+	(enums.MachineType)(0),        // 11: talos.resource.definitions.enums.MachineType
+	(*common.NetIPPrefix)(nil),    // 12: common.NetIPPrefix
+	(*common.NetIPPort)(nil),      // 13: common.NetIPPort
 }
 var file_resource_definitions_cluster_cluster_proto_depIdxs = []int32{
-	8,  // 0: talos.resource.definitions.cluster.AffiliateSpec.addresses:type_name -> common.NetIP
-	9,  // 1: talos.resource.definitions.cluster.AffiliateSpec.machine_type:type_name -> talos.resource.definitions.enums.MachineType
+	10, // 0: talos.resource.definitions.cluster.AffiliateSpec.addresses:type_name -> common.NetIP
+	11, // 1: talos.resource.definitions.cluster.AffiliateSpec.machine_type:type_name -> talos.resource.definitions.enums.MachineType
 	5,  // 2: talos.resource.definitions.cluster.AffiliateSpec.kube_span:type_name -> talos.resource.definitions.cluster.KubeSpanAffiliateSpec
 	2,  // 3: talos.resource.definitions.cluster.AffiliateSpec.control_plane:type_name -> talos.resource.definitions.cluster.ControlPlane
-	7,  // 4: talos.resource.definitions.cluster.ConfigSpec.service_endpoints:type_name -> talos.resource.definitions.cluster.ServiceEndpoint
-	8,  // 5: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.address:type_name -> common.NetIP
-	10, // 6: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.additional_addresses:type_name -> common.NetIPPrefix
-	11, // 7: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.endpoints:type_name -> common.NetIPPort
-	10, // 8: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.exclude_advertised_networks:type_name -> common.NetIPPrefix
-	8,  // 9: talos.resource.definitions.cluster.MemberSpec.addresses:type_name -> common.NetIP
-	9,  // 10: talos.resource.definitions.cluster.MemberSpec.machine_type:type_name -> talos.resource.definitions.enums.MachineType
-	2,  // 11: talos.resource.definitions.cluster.MemberSpec.control_plane:type_name -> talos.resource.definitions.cluster.ControlPlane
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	9,  // 4: talos.resource.definitions.cluster.AffiliateSpec.topology:type_name -> talos.resource.definitions.cluster.TopologySpec
+	8,  // 5: talos.resource.definitions.cluster.ConfigSpec.service_endpoints:type_name -> talos.resource.definitions.cluster.ServiceEndpoint
+	10, // 6: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.address:type_name -> common.NetIP
+	12, // 7: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.additional_addresses:type_name -> common.NetIPPrefix
+	13, // 8: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.endpoints:type_name -> common.NetIPPort
+	12, // 9: talos.resource.definitions.cluster.KubeSpanAffiliateSpec.exclude_advertised_networks:type_name -> common.NetIPPrefix
+	10, // 10: talos.resource.definitions.cluster.MemberSpec.addresses:type_name -> common.NetIP
+	11, // 11: talos.resource.definitions.cluster.MemberSpec.machine_type:type_name -> talos.resource.definitions.enums.MachineType
+	2,  // 12: talos.resource.definitions.cluster.MemberSpec.control_plane:type_name -> talos.resource.definitions.cluster.ControlPlane
+	9,  // 13: talos.resource.definitions.cluster.MemberSpec.topology:type_name -> talos.resource.definitions.cluster.TopologySpec
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_cluster_cluster_proto_init() }
@@ -713,7 +865,7 @@ func file_resource_definitions_cluster_cluster_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resource_definitions_cluster_cluster_proto_rawDesc), len(file_resource_definitions_cluster_cluster_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

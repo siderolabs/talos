@@ -18,6 +18,7 @@ message AffiliateSpec {
   talos.resource.definitions.enums.MachineType machine_type = 6;
   KubeSpanAffiliateSpec kube_span = 7;
   ControlPlane control_plane = 8;
+  TopologySpec topology = 9;
 }
 
 // ConfigSpec describes Discovery configuration.
@@ -74,6 +75,14 @@ message MemberSpec {
   talos.resource.definitions.enums.MachineType machine_type = 4;
   string operating_system = 5;
   ControlPlane control_plane = 6;
+  TopologySpec topology = 7;
+}
+
+// NodeTopologySpec describes the node topology.
+message NodeTopologySpec {
+  string provider = 1;
+  string region = 2;
+  string zone = 3;
 }
 
 // ServiceEndpoint describes a service endpoint for discovery.
@@ -81,5 +90,12 @@ message ServiceEndpoint {
   string name = 1;
   string endpoint = 2;
   bool insecure = 3;
+}
+
+// TopologySpec describes topology data if any.
+message TopologySpec {
+  string provider = 1;
+  string region = 2;
+  string zone = 3;
 }
 

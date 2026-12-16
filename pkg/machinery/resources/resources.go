@@ -118,6 +118,7 @@ func All() []meta.ResourceWithRD {
 		&cluster.Identity{},
 		&cluster.Info{},
 		&cluster.Member{},
+		&cluster.NodeTopology{},
 		&config.MachineConfig{},
 		&config.MachineType{},
 		&cri.ImageCacheConfig{},

@@ -113,6 +113,126 @@ func (StaticEndpointsConfigV1Alpha1) Doc() *encoder.Doc {
 	return doc
 }
 
+func (TopologyConfigV1Alpha1) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "TopologyConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "TopologyConfig is a config document to configure node topology." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "TopologyConfig is a config document to configure node topology.\nTopologyConfig is a config document to configure node topology.\n",
+		Fields: []encoder.Doc{
+			{
+				Type:   "Meta",
+				Inline: true,
+			},
+			{
+				Name:        "source",
+				Type:        "[]TopologySourceConfig",
+				Note:        "",
+				Description: "Sources are used to configure the topology of the node.\n\nSources are evaluated in order, and the first source that resolves a topology is used.\nA config patch replaces the whole list, as appending would change the precedence.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Sources are used to configure the topology of the node." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.AddExample("", exampleTopologyConfigV1Alpha1())
+
+	return doc
+}
+
+func (TopologySourceConfig) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "TopologySourceConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "TopologySourceConfig defines a source of topology configuration for a node." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "TopologySourceConfig defines a source of topology configuration for a node.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "TopologyConfigV1Alpha1",
+				FieldName: "source",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "network",
+				Type:        "TopologyNetworkConfig",
+				Note:        "",
+				Description: "Network topology source is used to configure the topology of the node based on network configuration.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Network topology source is used to configure the topology of the node based on network configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "platform",
+				Type:        "PlatformTopologySourceConfig",
+				Note:        "",
+				Description: "Platform topology source is used to configure the topology of the node using platform configuration.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Platform topology source is used to configure the topology of the node using platform configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "static",
+				Type:        "StaticTopologySourceConfig",
+				Note:        "",
+				Description: "Static topology source is used to configure the topology of the node using static configuration.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Static topology source is used to configure the topology of the node using static configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	return doc
+}
+
+func (PlatformTopologySourceConfig) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "PlatformTopologySourceConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "PlatformTopologySourceConfig defines a source of topology configuration using platform configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "PlatformTopologySourceConfig defines a source of topology configuration using platform configuration.\nMust remain empty - it's a marker, the actual configuration is provided by the platform.\n",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "TopologySourceConfig",
+				FieldName: "platform",
+			},
+		},
+		Fields: []encoder.Doc{},
+	}
+
+	return doc
+}
+
+func (StaticTopologySourceConfig) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "StaticTopologySourceConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "StaticTopologySourceConfig defines a source of topology configuration using static configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "StaticTopologySourceConfig defines a source of topology configuration using static configuration.",
+		AppearsIn: []encoder.Appearance{
+			{
+				TypeName:  "TopologySourceConfig",
+				FieldName: "static",
+			},
+		},
+		Fields: []encoder.Doc{
+			{
+				Name:        "provider",
+				Type:        "string",
+				Note:        "",
+				Description: "Provider defines the cloud provider for the cluster.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Provider defines the cloud provider for the cluster." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "region",
+				Type:        "string",
+				Note:        "",
+				Description: "Region defines the cloud region for the cluster.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Region defines the cloud region for the cluster." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "zone",
+				Type:        "string",
+				Note:        "",
+				Description: "Zone defines the cloud zone for the cluster.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Zone defines the cloud zone for the cluster." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	return doc
+}
+
 // GetFileDoc returns documentation for the file cluster_doc.go.
 func GetFileDoc() *encoder.FileDoc {
 	return &encoder.FileDoc{
@@ -122,6 +242,10 @@ func GetFileDoc() *encoder.FileDoc {
 			DiscoveryServiceConfigV1Alpha1{}.Doc(),
 			DiscoveryIdentityConfigV1Alpha1{}.Doc(),
 			StaticEndpointsConfigV1Alpha1{}.Doc(),
+			TopologyConfigV1Alpha1{}.Doc(),
+			TopologySourceConfig{}.Doc(),
+			PlatformTopologySourceConfig{}.Doc(),
+			StaticTopologySourceConfig{}.Doc(),
 		},
 	}
 }

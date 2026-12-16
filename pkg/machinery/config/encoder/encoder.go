@@ -7,6 +7,7 @@ package encoder
 import (
 	"cmp"
 	"encoding"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -287,8 +288,8 @@ func toYamlNode(in any, options *Options) (*yaml.Node, error) {
 	case reflect.Map:
 		node.Kind = yaml.MappingNode
 		keys := v.MapKeys()
-		// always interate keys in alphabetical order to preserve the same output for maps
-		slices.SortFunc(keys, func(a, b reflect.Value) int { return cmp.Compare(a.String(), b.String()) })
+		// always iterate keys in alphabetical order to preserve the same output for maps
+		slices.SortFunc(keys, func(a, b reflect.Value) int { return cmp.Compare(mapKeyString(a), mapKeyString(b)) })
 
 		for _, k := range keys {
 			element := v.MapIndex(k)
@@ -322,6 +323,18 @@ func toYamlNode(in any, options *Options) (*yaml.Node, error) {
 	}
 
 	return node, nil
+}
+
+// mapKeyString returns the sort key for a map key.
+//
+// reflect.Value.String() returns "<T Value>" for non-string kinds, which would make
+// all keys equal (e.g. netip.Prefix), so format the key value instead.
+func mapKeyString(k reflect.Value) string {
+	if k.Kind() == reflect.String {
+		return k.String()
+	}
+
+	return fmt.Sprint(k.Interface())
 }
 
 func appendNodes(dest *yaml.Node, nodes ...*yaml.Node) {

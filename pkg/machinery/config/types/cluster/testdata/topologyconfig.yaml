@@ -1,0 +1,17 @@
+apiVersion: v1alpha1
+kind: TopologyConfig
+source:
+    - platform: {}
+    - network:
+        172.20.0.0/16:
+            provider: talos-director
+            region: us-lax-1
+            zone: us-lax-1a
+        172.21.0.0/16:
+            provider: talos-director
+            region: us-lax-1
+            zone: us-lax-1b
+    - static:
+        provider: baremetal
+        region: rack-2
+        zone: dell-sled-4
