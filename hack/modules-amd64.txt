@@ -106,6 +106,7 @@ kernel/drivers/hwmon/nct6775.ko
 kernel/drivers/hwmon/spd5118.ko
 kernel/drivers/i2c/algos/i2c-algo-bit.ko
 kernel/drivers/i2c/busses/i2c-i801.ko
+kernel/drivers/i2c/i2c-dev.ko
 kernel/drivers/i2c/i2c-smbus.ko
 kernel/drivers/infiniband/core/ib_cm.ko
 kernel/drivers/infiniband/core/ib_core.ko
