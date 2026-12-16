@@ -5,16 +5,17 @@
 package volumes
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os"
 
+	celgo "cel.dev/cel-go/cel"
 	"github.com/siderolabs/gen/value"
 	"github.com/siderolabs/gen/xerrors"
 	"go.uber.org/zap"
 
 	blockpb "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/block"
+	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
@@ -49,8 +50,15 @@ func LocateAndProvision(ctx context.Context, logger *zap.Logger, vc ManagerConte
 		return err
 	}
 
-	if located {
+	switch located {
+	case locateFound:
 		return nil
+	case locatePending:
+		// the locator depends on something not known yet (e.g. the boot disk): wait
+		vc.Status.Phase = block.VolumePhaseWaiting
+
+		return nil
+	case locateNotFound:
 	}
 
 	// 5. Handle Waiting State
@@ -107,26 +115,53 @@ func handleSimpleVolumeTypes(vc ManagerContext) bool {
 	}
 }
 
+// locateResult is the result of locating an existing volume.
+type locateResult int
+
+const (
+	// locateNotFound means that no volume matches the locator.
+	locateNotFound locateResult = iota
+	// locateFound means that the volume was located.
+	locateFound
+	// locatePending means that the locator can't be evaluated yet, as it depends on something not known yet
+	// (e.g. the boot disk, or the system disk).
+	locatePending
+)
+
+// evalPartial evaluates a locator which might depend on unknown variables.
+//
+// It returns whether the expression matches, or false and pending set if the result depends on the unknown variables.
+func evalPartial(expr cel.Expression, env *celgo.Env, values map[string]any, unknowns []string) (matches, pending bool, err error) {
+	result, err := expr.EvalBoolPartial(env, values, unknowns...)
+	if err != nil {
+		return false, false, err
+	}
+
+	val, ok := result.Get()
+
+	return val, !ok, nil
+}
+
 // locateExistingVolume iterates through discovered volumes or disks to find a match.
 //
 // For disk volumes with a DiskMatch locator the function iterates over disks
 // (each disk is evaluated exactly once) and then picks the best discovered
 // volume for the matched disk.  For all other volume types it iterates over
 // discovered volumes and returns on the first match.
-func locateExistingVolume(vc ManagerContext) (bool, error) {
+func locateExistingVolume(vc ManagerContext) (locateResult, error) {
 	spec := vc.Cfg.TypedSpec()
 
 	switch {
 	case !spec.Locator.DiskMatch.IsZero():
 		if spec.Type != block.VolumeTypeDisk {
-			return false, fmt.Errorf("DiskMatch locator is only valid for disk volumes")
+			return locateNotFound, fmt.Errorf("DiskMatch locator is only valid for disk volumes")
 		}
 
 		return locateDiskByDiskMatch(vc)
 	case !spec.Locator.Match.IsZero():
 		return locateVolumeByMatch(vc)
 	default:
-		return false, fmt.Errorf("no locator expression set for volume")
+		return locateNotFound, fmt.Errorf("no locator expression set for volume")
 	}
 }
 
@@ -138,29 +173,40 @@ func locateExistingVolume(vc ManagerContext) (bool, error) {
 // whole-disk entries over partition entries.
 //
 //nolint:gocyclo
-func locateDiskByDiskMatch(vc ManagerContext) (bool, error) {
+func locateDiskByDiskMatch(vc ManagerContext) (locateResult, error) {
 	spec := vc.Cfg.TypedSpec()
 	env := celenv.DiskLocator()
 
-	var matchedDisks []string
+	var (
+		matchedDisks []string
+		anyPending   bool
+	)
 
 	for _, diskCtx := range vc.Disks {
-		matches, err := spec.Locator.DiskMatch.EvalBool(env, map[string]any{"disk": diskCtx.Disk})
+		values, unknowns := vc.diskCELContext(diskCtx.Disk)
+
+		matches, pending, err := evalPartial(spec.Locator.DiskMatch, env, values, unknowns)
 		if err != nil {
-			return false, fmt.Errorf("error evaluating disk locator: %w", err)
+			return locateNotFound, fmt.Errorf("error evaluating disk locator: %w", err)
 		}
+
+		anyPending = anyPending || pending
 
 		if matches {
 			matchedDisks = append(matchedDisks, diskCtx.Disk.DevPath)
 		}
 	}
 
+	if anyPending {
+		return locatePending, nil
+	}
+
 	if len(matchedDisks) > 1 {
-		return false, fmt.Errorf("multiple disks matched locator for disk volume; matched disks: %v", matchedDisks)
+		return locateNotFound, fmt.Errorf("multiple disks matched locator for disk volume; matched disks: %v", matchedDisks)
 	}
 
 	if len(matchedDisks) == 0 {
-		return false, nil
+		return locateNotFound, nil
 	}
 
 	diskDev := matchedDisks[0]
@@ -187,17 +233,27 @@ func locateDiskByDiskMatch(vc ManagerContext) (bool, error) {
 	if matchedVol != nil {
 		applyLocatedStatus(vc, matchedVol)
 
-		return true, nil
+		return locateFound, nil
 	}
 
-	return false, nil
+	return locateNotFound, nil
 }
 
 // locateVolumeByMatch handles volumes with Locator.Match (a CEL expression
 // evaluated against each discovered volume).
-func locateVolumeByMatch(vc ManagerContext) (bool, error) {
+//
+// If several volumes match, the one on the system disk (if it's known) is preferred, otherwise the first one is located.
+//
+// The volume is not located while the locator can't be evaluated for some volume yet: it might be the one which
+// should be located.
+func locateVolumeByMatch(vc ManagerContext) (locateResult, error) {
 	spec := vc.Cfg.TypedSpec()
 	env := celenv.VolumeLocator()
+
+	var (
+		matchedVol   *blockpb.DiscoveredVolumeSpec
+		onSystemDisk bool
+	)
 
 	for _, dv := range vc.DiscoveredVolumes {
 		// a partition without a device (e.g. of an ISO image on a CD-ROM) can't be used
@@ -205,26 +261,35 @@ func locateVolumeByMatch(vc ManagerContext) (bool, error) {
 			continue
 		}
 
-		matchContext := map[string]any{"volume": dv}
+		values, unknowns := vc.volumeCELContext(dv)
 
-		// Resolve the parent disk for CEL context
-		if disk := vc.FindDisk(cmp.Or(dv.ParentDevPath, dv.DevPath)); disk != nil {
-			matchContext["disk"] = disk
-		}
-
-		matches, err := spec.Locator.Match.EvalBool(env, matchContext)
+		matches, pending, err := evalPartial(spec.Locator.Match, env, values, unknowns)
 		if err != nil {
-			return false, fmt.Errorf("error evaluating volume locator: %w", err)
+			return locateNotFound, fmt.Errorf("error evaluating volume locator: %w", err)
 		}
 
-		if matches {
-			applyLocatedStatus(vc, dv)
+		if pending {
+			return locatePending, nil
+		}
 
-			return true, nil
+		if !matches {
+			continue
+		}
+
+		dvOnSystemDisk := vc.SystemDisk.is(volumeDiskDevPath(dv))
+
+		if matchedVol == nil || (dvOnSystemDisk && !onSystemDisk) {
+			matchedVol, onSystemDisk = dv, dvOnSystemDisk
 		}
 	}
 
-	return false, nil
+	if matchedVol == nil {
+		return locateNotFound, nil
+	}
+
+	applyLocatedStatus(vc, matchedVol)
+
+	return locateFound, nil
 }
 
 // applyLocatedStatus updates the status when a volume is found.
@@ -256,9 +321,16 @@ func provisionNewVolume(ctx context.Context, logger *zap.Logger, vc ManagerConte
 	}
 
 	// 1. Find candidate disks
-	candidates, err := findCandidateDisks(vc)
+	candidates, pending, err := findCandidateDisks(vc)
 	if err != nil {
 		return err
+	}
+
+	if pending {
+		// the selector depends on something not known yet (e.g. the system disk): wait
+		vc.Status.Phase = block.VolumePhaseWaiting
+
+		return nil
 	}
 
 	logger.Debug("matched disks", zap.Strings("disks", candidates))
@@ -276,7 +348,9 @@ func provisionNewVolume(ctx context.Context, logger *zap.Logger, vc ManagerConte
 }
 
 // findCandidateDisks filters available disks based on the selector.
-func findCandidateDisks(vc ManagerContext) ([]string, error) {
+//
+// If the selector can't be evaluated yet for some disk, pending is returned.
+func findCandidateDisks(vc ManagerContext) (candidates []string, pending bool, err error) {
 	var matchedDisks []string
 
 	spec := vc.Cfg.TypedSpec()
@@ -286,9 +360,15 @@ func findCandidateDisks(vc ManagerContext) ([]string, error) {
 			continue
 		}
 
-		matches, err := spec.Provisioning.DiskSelector.Match.EvalBool(celenv.DiskLocator(), diskCtx.ToCELContext())
+		values, unknowns := vc.diskCELContext(diskCtx.Disk)
+
+		matches, diskPending, err := evalPartial(spec.Provisioning.DiskSelector.Match, celenv.DiskLocator(), values, unknowns)
 		if err != nil {
-			return nil, fmt.Errorf("error evaluating disk locator: %w", err)
+			return nil, false, fmt.Errorf("error evaluating disk locator: %w", err)
+		}
+
+		if diskPending {
+			return nil, true, nil
 		}
 
 		if matches {
@@ -297,14 +377,14 @@ func findCandidateDisks(vc ManagerContext) ([]string, error) {
 	}
 
 	if len(matchedDisks) == 0 {
-		return nil, fmt.Errorf("no disks matched selector for volume")
+		return nil, false, fmt.Errorf("no disks matched selector for volume")
 	}
 
 	if spec.Type == block.VolumeTypeDisk && len(matchedDisks) > 1 {
-		return nil, fmt.Errorf("multiple disks matched locator for disk volume; matched disks: %v", matchedDisks)
+		return nil, false, fmt.Errorf("multiple disks matched locator for disk volume; matched disks: %v", matchedDisks)
 	}
 
-	return matchedDisks, nil
+	return matchedDisks, false, nil
 }
 
 // selectBestDisk analyzes candidates and picks the one that satisfies constraints.

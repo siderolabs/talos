@@ -13,8 +13,10 @@ import (
 	"sort"
 	"strings"
 
+	celgo "cel.dev/cel-go/cel"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/siderolabs/gen/optional"
 
 	blockpb "github.com/siderolabs/talos/pkg/machinery/api/resource/definitions/block"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
@@ -57,6 +59,28 @@ func MatchDisks(ctx context.Context, st state.State, expression *cel.Expression)
 	return matchedDisks, nil
 }
 
+// celVarSystemDisk is the CEL variable which tells whether the device is on the system disk.
+const celVarSystemDisk = "system_disk"
+
+// SystemDiskDevPath returns what is known about the system disk, for BuildMatchContexts.
+//
+// The system disk is known once the SystemDisk resource exists. Without it, there
+// is no system disk if the META volume is missing; otherwise the system disk is
+// still being determined (optional.None).
+func SystemDiskDevPath(systemDisk *block.SystemDisk, statuses []*block.VolumeStatus) optional.Optional[string] {
+	if systemDisk != nil {
+		return optional.Some(systemDisk.TypedSpec().DevPath)
+	}
+
+	for _, status := range statuses {
+		if status.Metadata().ID() == constants.MetaPartitionLabel && status.TypedSpec().Phase == block.VolumePhaseMissing {
+			return optional.Some("")
+		}
+	}
+
+	return optional.None[string]()
+}
+
 // MatchContext is a discovered block device (whole disk or partition) prepared
 // for CEL selector evaluation.
 type MatchContext struct {
@@ -70,8 +94,11 @@ type MatchContext struct {
 	// CELContext holds the CEL variables bound for evaluation: `volume`, `disk`,
 	// `volume_id` and `system_disk`. Partitions and disks without a matching Disk
 	// resource get an empty `disk`, so disk-level predicates evaluate false rather
-	// than erroring on an unbound variable. All four are always bound. A selector
-	// parsed with a narrower environment ignores the extra bindings.
+	// than erroring on an unbound variable. `system_disk` is not bound while the
+	// system disk is still being determined, the other three are always bound.
+	// A selector parsed with a narrower environment ignores the extra bindings.
+	//
+	// Use Match to evaluate a selector against it.
 	CELContext map[string]any
 	// Disk reports whether this is a whole disk (no parent partition).
 	Disk bool
@@ -79,7 +106,48 @@ type MatchContext struct {
 	// cannot back a physical volume or RAID member directly.
 	Partitioned bool
 	// SystemDisk reports whether this device is, or belongs to, the Talos system disk.
+	//
+	// It is false while the system disk is still being determined.
 	SystemDisk bool
+
+	// unknowns are the CEL variables which are not known yet.
+	unknowns []string
+}
+
+// Match evaluates the selector against the device.
+//
+// If the result depends on a variable which is not known yet (`system_disk`
+// while the system disk is still being determined), pending is set and matches
+// is false: the device is neither a match nor a non-match yet.
+func (c MatchContext) Match(env *celgo.Env, selector *cel.Expression) (matches, pending bool, err error) {
+	return evalPartial(env, selector, c.CELContext, c.unknowns)
+}
+
+func evalPartial(env *celgo.Env, selector *cel.Expression, values map[string]any, unknowns []string) (matches, pending bool, err error) {
+	result, err := selector.EvalBoolPartial(env, values, unknowns...)
+	if err != nil {
+		return false, false, err
+	}
+
+	val, ok := result.Get()
+
+	return val, !ok, nil
+}
+
+// bindSystemDisk binds the `system_disk` variable: whether the disk with the given
+// device path is the system disk. If the system disk is still being determined,
+// the variable is left unbound and returned as unknown.
+func bindSystemDisk(values map[string]any, systemDisk optional.Optional[string], diskDevPaths ...string) (bool, []string) {
+	systemDiskDevPath, known := systemDisk.Get()
+	if !known {
+		return false, []string{celVarSystemDisk}
+	}
+
+	isSystemDisk := systemDiskDevPath != "" && slices.Contains(diskDevPaths, systemDiskDevPath)
+
+	values[celVarSystemDisk] = isSystemDisk
+
+	return isSystemDisk, nil
 }
 
 // BuildMatchContexts prepares CEL evaluation contexts from discovered disks and
@@ -89,8 +157,10 @@ type MatchContext struct {
 //
 // Every volume gets a `volume` variable; `disk` is bound to the real disk only
 // for whole-disk volumes (partitions get an empty DiskSpec). `system_disk` is
-// true for the system disk and its partitions when systemDiskDevPath is known
-// ("" if not).
+// true for the system disk and its partitions; systemDisk is the device path of
+// the system disk ("" if there is none), or none while the system disk is still
+// being determined (see SystemDiskDevPath): then `system_disk` is not bound, and
+// a selector which depends on it is pending (see MatchContext.Match).
 //
 // An encrypted volume splits identity from device. The operator's GPT label is
 // on the ciphertext partition, while the device to write to is the opened
@@ -106,7 +176,7 @@ func BuildMatchContexts(
 	volumes []*block.DiscoveredVolume,
 	statuses []*block.VolumeStatus,
 	cfg configconfig.Config,
-	systemDiskDevPath string,
+	systemDisk optional.Optional[string],
 ) ([]MatchContext, error) {
 	diskByDevPath, err := diskSpecsByDevPath(disks)
 	if err != nil {
@@ -116,7 +186,7 @@ func BuildMatchContexts(
 	volumeIDByLocation, mountLocations := indexVolumeStatuses(statuses)
 	hasPartitions := partitionedDevPaths(volumes)
 
-	claimedDisks, err := wholeDiskVolumeDevPaths(cfg, diskByDevPath, systemDiskDevPath)
+	claimedDisks, err := wholeDiskVolumeDevPaths(cfg, diskByDevPath, systemDisk)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +195,7 @@ func BuildMatchContexts(
 
 	for _, v := range volumes {
 		context, ok, err := buildMatchContext(
-			v, diskByDevPath, hasPartitions, volumeIDByLocation, mountLocations, claimedDisks, systemDiskDevPath,
+			v, diskByDevPath, hasPartitions, volumeIDByLocation, mountLocations, claimedDisks, systemDisk,
 		)
 		if err != nil {
 			return nil, err
@@ -155,10 +225,13 @@ func namesVolume(partitionLabel string) bool {
 // wholeDiskVolumeDevPaths returns the disks matched by the disk selector of a
 // whole-disk volume declared in cfg, evaluated with celenv.DiskLocator, the
 // environment that parsed and validated it.
+//
+// A disk the selector might match once the system disk is known is returned
+// as well, so that it is withheld until then.
 func wholeDiskVolumeDevPaths(
 	cfg configconfig.Config,
 	diskByDevPath map[string]*blockpb.DiskSpec,
-	systemDiskDevPath string,
+	systemDisk optional.Optional[string],
 ) (map[string]struct{}, error) {
 	if cfg == nil {
 		return nil, nil
@@ -177,15 +250,18 @@ func wholeDiskVolumeDevPaths(
 		}
 
 		for devPath, spec := range diskByDevPath {
-			matches, err := selector.EvalBool(celenv.DiskLocator(), map[string]any{
-				"disk":        spec,
-				"system_disk": systemDiskDevPath != "" && devPath == systemDiskDevPath,
-			})
+			values := map[string]any{
+				"disk": spec,
+			}
+
+			_, unknowns := bindSystemDisk(values, systemDisk, devPath)
+
+			matches, pending, err := evalPartial(celenv.DiskLocator(), &selector, values, unknowns)
 			if err != nil {
 				return nil, fmt.Errorf("evaluate disk selector of whole-disk volume %q: %w", doc.Name(), err)
 			}
 
-			if matches {
+			if matches || pending {
 				claimed[devPath] = struct{}{}
 			}
 		}
@@ -301,7 +377,7 @@ func buildMatchContext(
 	volumeIDByLocation map[string]volumeLocation,
 	mountLocations map[string]struct{},
 	claimedDisks map[string]struct{},
-	systemDiskDevPath string,
+	systemDisk optional.Optional[string],
 ) (MatchContext, bool, error) {
 	spec := &blockpb.DiscoveredVolumeSpec{}
 
@@ -324,20 +400,28 @@ func buildMatchContext(
 
 	disk, isDisk := matchContextDisk(spec, diskByDevPath)
 	_, partitioned := hasPartitions[devPath]
-	systemDisk := systemDiskDevPath != "" && (spec.DevPath == systemDiskDevPath || spec.ParentDevPath == systemDiskDevPath)
+
+	values := map[string]any{
+		"volume":    spec,
+		"disk":      disk,
+		"volume_id": vol.id,
+	}
+
+	diskDevPaths := []string{spec.DevPath}
+	if spec.ParentDevPath != "" {
+		diskDevPaths = append(diskDevPaths, spec.ParentDevPath)
+	}
+
+	isSystemDisk, unknowns := bindSystemDisk(values, systemDisk, diskDevPaths...)
 
 	return MatchContext{
-		DevPath:  devPath,
-		VolumeID: vol.id,
-		CELContext: map[string]any{
-			"volume":      spec,
-			"disk":        disk,
-			"volume_id":   vol.id,
-			"system_disk": systemDisk,
-		},
+		DevPath:     devPath,
+		VolumeID:    vol.id,
+		CELContext:  values,
 		Disk:        isDisk,
 		Partitioned: isDisk && partitioned,
-		SystemDisk:  systemDisk,
+		SystemDisk:  isSystemDisk,
+		unknowns:    unknowns,
 	}, true, nil
 }
 

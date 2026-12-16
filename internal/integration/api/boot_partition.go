@@ -68,7 +68,9 @@ func (suite *BootPartitionSuite) TestBootPartitionDiscovered() {
 	}
 
 	partitionUUID := bootPartition.TypedSpec().PartitionUUID
-	suite.Assert().NotEmpty(partitionUUID)
+	if partitionUUID == "" {
+		suite.T().Skipf("boot partition is not known on node %s", node)
+	}
 
 	discoveredVolumes, err := safe.StateListAll[*block.DiscoveredVolume](ctx, suite.Client.State())
 	suite.Require().NoError(err)
@@ -86,6 +88,27 @@ func (suite *BootPartitionSuite) TestBootPartitionDiscovered() {
 	}
 
 	suite.Assert().True(found, "boot partition %s is not among the discovered volumes on node %s", partitionUUID, node)
+}
+
+// TestBootDisk verifies that the boot disk is detected, and the system disk (the disk of META) is the boot disk.
+func (suite *BootPartitionSuite) TestBootDisk() {
+	node := suite.RandomDiscoveredNodeInternalIP()
+	ctx := client.WithNode(suite.ctx, node)
+
+	bootDisk, err := safe.StateGetByID[*block.BootDisk](ctx, suite.Client.State(), block.BootDiskID)
+	suite.Require().NoError(err)
+
+	if bootDisk.TypedSpec().DiskID == "" {
+		suite.T().Skipf("boot disk can't be determined on node %s", node)
+	}
+
+	suite.T().Logf("boot disk is %s on node %s", bootDisk.TypedSpec().DiskID, node)
+
+	systemDisk, err := safe.StateGetByID[*block.SystemDisk](ctx, suite.Client.State(), block.SystemDiskID)
+	suite.Require().NoError(err)
+
+	suite.Assert().Equal(bootDisk.TypedSpec().DiskID, systemDisk.TypedSpec().DiskID)
+	suite.Assert().Equal(bootDisk.TypedSpec().DevPath, systemDisk.TypedSpec().DevPath)
 }
 
 func init() {

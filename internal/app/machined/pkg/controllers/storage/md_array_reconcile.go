@@ -504,17 +504,13 @@ func applyDetail(status *storage.MDArrayStatusSpec, detail md.Detail) {
 	status.Metadata = detail.Metadata
 }
 
-func (ctrl *MDArrayReconcileController) systemDiskDevPath(ctx context.Context) (string, error) {
+func (ctrl *MDArrayReconcileController) systemDisk(ctx context.Context) (*block.SystemDisk, error) {
 	systemDisk, err := safe.StateGetByID[*block.SystemDisk](ctx, ctrl.State, block.SystemDiskID)
 	if err != nil && !state.IsNotFoundError(err) {
-		return "", fmt.Errorf("get system disk: %w", err)
+		return nil, fmt.Errorf("get system disk: %w", err)
 	}
 
-	if systemDisk == nil {
-		return "", nil
-	}
-
-	return systemDisk.TypedSpec().DevPath, nil
+	return systemDisk, nil
 }
 
 func (ctrl *MDArrayReconcileController) activeConfig(ctx context.Context) (configconfig.Config, error) {
@@ -549,7 +545,7 @@ func (ctrl *MDArrayReconcileController) matchMembers(ctx context.Context, select
 		return nil, fmt.Errorf("list volume statuses: %w", err)
 	}
 
-	systemDiskDevPath, err := ctrl.systemDiskDevPath(ctx)
+	systemDisk, err := ctrl.systemDisk(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -559,12 +555,14 @@ func (ctrl *MDArrayReconcileController) matchMembers(ctx context.Context, select
 		return nil, err
 	}
 
+	statusList := slices.Collect(statuses.All())
+
 	contexts, err := blockhelpers.BuildMatchContexts(
 		slices.Collect(disks.All()),
 		slices.Collect(volumes.All()),
-		slices.Collect(statuses.All()),
+		statusList,
 		cfg,
-		systemDiskDevPath,
+		blockhelpers.SystemDiskDevPath(systemDisk, statusList),
 	)
 	if err != nil {
 		return nil, err
@@ -581,7 +579,8 @@ func matchingMemberDevices(contexts []blockhelpers.MatchContext, selector *cel.E
 			continue
 		}
 
-		matches, err := selector.EvalBool(celenv.MemberVolumeLocator(), c.CELContext)
+		// a member which depends on the system disk being known is not a member until it is known
+		matches, _, err := c.Match(celenv.MemberVolumeLocator(), selector)
 		if err != nil {
 			return nil, fmt.Errorf("evaluate selector: %w", err)
 		}

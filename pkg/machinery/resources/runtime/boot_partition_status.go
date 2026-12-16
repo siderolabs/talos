@@ -18,10 +18,12 @@ const BootPartitionStatusType = resource.Type("BootPartitionStatuses.runtime.tal
 
 // BootPartitionStatus resource describes the partition the machine was booted from.
 //
-// The resource only exists if the boot partition is known: for sd-boot it comes from the
-// `LoaderDevicePartUUID` EFI variable (the ESP), for GRUB from the `talos.boot.partuuid` kernel
-// argument set by the generated GRUB config (the BOOT partition). On kexec, Talos passes the
-// `talos.boot.partuuid` kernel argument, which takes precedence over the EFI variable.
+// The resource is published once the boot partition detection is done, with an empty partition UUID
+// if the boot partition is not known (e.g. PXE boot, or in container mode).
+//
+// For sd-boot the boot partition comes from the `LoaderDevicePartUUID` EFI variable (the ESP), for GRUB from
+// the `talos.boot.partuuid` kernel argument set by the generated GRUB config (the BOOT partition).
+// On kexec, Talos passes the `talos.boot.partuuid` kernel argument, which takes precedence over the EFI variable.
 type BootPartitionStatus = typed.Resource[BootPartitionStatusSpec, BootPartitionStatusExtension]
 
 // BootPartitionStatusID is the ID of BootPartitionStatus resource.

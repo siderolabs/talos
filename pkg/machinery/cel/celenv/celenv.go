@@ -64,6 +64,12 @@ var DiskLocator = sync.OnceValue(func() *cel.Env {
 })
 
 // VolumeLocator is a volume locator CEL environment.
+//
+// Besides the `volume` and its `disk`, it has:
+//   - `system_disk` (bool): whether the volume is on the system disk (the disk of the META volume);
+//   - `boot_disk` (optional bool): whether the volume is on the disk Talos was booted from,
+//     `optional.none()` if the boot disk can't be determined (e.g. PXE boot), so
+//     `boot_disk.orValue(true)` matches the boot disk, or any disk if it's not known.
 var VolumeLocator = sync.OnceValue(func() *cel.Env {
 	var (
 		volumeSpec block.DiscoveredVolumeSpec
@@ -73,10 +79,13 @@ var VolumeLocator = sync.OnceValue(func() *cel.Env {
 	env, err := cel.NewEnv(
 		slices.Concat(
 			[]cel.EnvOption{
+				cel.OptionalTypes(),
 				cel.Types(&volumeSpec),
 				cel.Types(&diskSpec),
 				cel.Variable("volume", cel.ObjectType(string(volumeSpec.ProtoReflect().Descriptor().FullName()))),
 				cel.Variable("disk", cel.ObjectType(string(diskSpec.ProtoReflect().Descriptor().FullName()))),
+				cel.Variable("system_disk", types.BoolType),
+				cel.Variable("boot_disk", cel.OptionalType(cel.BoolType)),
 			},
 			celUnitMultipliersConstants(),
 		)...,

@@ -19,6 +19,8 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
+const metaLocator = `volume.partition_label == "META" && volume.size == 1048576u && boot_disk.orValue(true)`
+
 func TestLocateAndProvision(t *testing.T) {
 	// Helpers to reduce boilerplate in test table
 	mkCEL := func(expr string, env *cel.Env) taloscel.Expression {
@@ -67,6 +69,8 @@ func TestLocateAndProvision(t *testing.T) {
 		disks               []volumes.DiskContext
 		devicesReady        bool
 		prevWaveProvisioned bool
+		bootDisk            volumes.DiskState
+		systemDisk          volumes.DiskState
 		expectedPhase       block.VolumePhase
 		expectedError       string
 		assertStatus        func(*testing.T, block.VolumeStatusSpec)
@@ -323,6 +327,242 @@ func TestLocateAndProvision(t *testing.T) {
 			},
 			expectedError: "multiple disks matched locator for disk volume",
 		},
+
+		// --- Boot disk and system disk ---
+		{
+			name: "META waits while the boot disk is being detected",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(metaLocator, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p4", "/dev/dm-0", 1<<20, withLabel("META")),
+				mkVol("/dev/sda4", "/dev/sda", 1<<20, withLabel("META")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			devicesReady:  true,
+			bootDisk:      volumes.PendingDisk(),
+			expectedPhase: block.VolumePhaseWaiting,
+		},
+		{
+			name: "META is located on the boot disk",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(metaLocator, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p4", "/dev/dm-0", 1<<20, withLabel("META")),
+				mkVol("/dev/sda4", "/dev/sda", 1<<20, withLabel("META")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			bootDisk:      volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sda4", s.Location)
+			},
+		},
+		{
+			name: "META is located on any disk if the boot disk can't be determined",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(metaLocator, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p4", "/dev/dm-0", 1<<20, withLabel("META")),
+				mkVol("/dev/sda4", "/dev/sda", 1<<20, withLabel("META")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			bootDisk:      volumes.NoDisk(),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/dm-0p4", s.Location)
+			},
+		},
+		{
+			name: "META on the boot disk is missing",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(metaLocator, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p4", "/dev/dm-0", 1<<20, withLabel("META")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			devicesReady:  true,
+			bootDisk:      volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseMissing,
+		},
+		{
+			name: "STATE waits while META is not located",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/sda5", "/dev/sda", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/sda", 10*gb)},
+			devicesReady:  true,
+			systemDisk:    volumes.PendingDisk(),
+			expectedPhase: block.VolumePhaseWaiting,
+		},
+		{
+			name: "STATE is located on the system disk",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p5", "/dev/dm-0", 1*gb, withLabel("STATE")),
+				mkVol("/dev/sda5", "/dev/sda", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			bootDisk:      volumes.KnownDisk("/dev/sda"),
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sda5", s.Location)
+			},
+		},
+		{
+			name: "STATE on another disk is missing if the boot disk is known",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p5", "/dev/dm-0", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb)},
+			devicesReady:  true,
+			bootDisk:      volumes.KnownDisk("/dev/sda"),
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseMissing,
+		},
+		{
+			name: "STATE prefers the system disk if the boot disk can't be determined",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/dm-0p5", "/dev/dm-0", 1*gb, withLabel("STATE")),
+				mkVol("/dev/sda5", "/dev/sda", 1*gb, withLabel("STATE")),
+				mkVol("/dev/sdb5", "/dev/sdb", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/dm-0", 10*gb), mkDisk("/dev/sda", 10*gb), mkDisk("/dev/sdb", 10*gb)},
+			bootDisk:      volumes.NoDisk(),
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sda5", s.Location)
+			},
+		},
+		{
+			name: "STATE is located on another disk if the boot disk can't be determined",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				// a leftover META partition on sda, Talos is installed on sdb
+				mkVol("/dev/sda4", "/dev/sda", 1<<20, withLabel("META")),
+				mkVol("/dev/sdb4", "/dev/sdb", 1<<20, withLabel("META")),
+				mkVol("/dev/sdb5", "/dev/sdb", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/sda", 10*gb), mkDisk("/dev/sdb", 10*gb)},
+			bootDisk:      volumes.NoDisk(),
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sdb5", s.Location)
+			},
+		},
+		{
+			name: "STATE is located without a system disk if the boot disk can't be determined",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/sda5", "/dev/sda", 1*gb, withLabel("STATE")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/sda", 10*gb)},
+			devicesReady:  true,
+			bootDisk:      volumes.NoDisk(),
+			systemDisk:    volumes.NoDisk(),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sda5", s.Location)
+			},
+		},
+		{
+			name: "the first match is located if none is on the system disk",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "EPHEMERAL"`, celenv.VolumeLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/sdb6", "/dev/sdb", 1*gb, withLabel("EPHEMERAL")),
+				mkVol("/dev/sdc6", "/dev/sdc", 1*gb, withLabel("EPHEMERAL")),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/sda", 10*gb), mkDisk("/dev/sdb", 10*gb), mkDisk("/dev/sdc", 10*gb)},
+			bootDisk:      volumes.KnownDisk("/dev/sda"),
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sdb6", s.Location)
+			},
+		},
+		{
+			name: "provisioning on the system disk waits while META is not located",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+				Provisioning: block.ProvisioningSpec{
+					DiskSelector:  block.DiskSelector{Match: mkCEL(`system_disk`, celenv.DiskLocator())},
+					PartitionSpec: block.PartitionSpec{MinSize: 1 * gb},
+				},
+			},
+			disks:               []volumes.DiskContext{mkDisk("/dev/sda", 10*gb)},
+			devicesReady:        true,
+			prevWaveProvisioned: true,
+			systemDisk:          volumes.PendingDisk(),
+			expectedPhase:       block.VolumePhaseWaiting,
+		},
+		{
+			name: "provisioning on the system disk fails without a system disk",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypePartition,
+				Locator: block.LocatorSpec{Match: mkCEL(`volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`, celenv.VolumeLocator())},
+				Provisioning: block.ProvisioningSpec{
+					DiskSelector:  block.DiskSelector{Match: mkCEL(`system_disk`, celenv.DiskLocator())},
+					PartitionSpec: block.PartitionSpec{MinSize: 1 * gb},
+				},
+			},
+			disks:               []volumes.DiskContext{mkDisk("/dev/sda", 10*gb)},
+			devicesReady:        true,
+			prevWaveProvisioned: true,
+			systemDisk:          volumes.NoDisk(),
+			expectedError:       "no disks matched selector for volume",
+		},
+		{
+			name: "disk locator with the system disk",
+			volumeConfig: block.VolumeConfigSpec{
+				Type:    block.VolumeTypeDisk,
+				Locator: block.LocatorSpec{DiskMatch: mkCEL(`!system_disk`, celenv.DiskLocator())},
+			},
+			discoveredVolumes: []*blockpb.DiscoveredVolumeSpec{
+				mkVol("/dev/sda", "", 10*gb),
+				mkVol("/dev/sdb", "", 20*gb),
+			},
+			disks:         []volumes.DiskContext{mkDisk("/dev/sda", 10*gb), mkDisk("/dev/sdb", 20*gb)},
+			systemDisk:    volumes.KnownDisk("/dev/sda"),
+			expectedPhase: block.VolumePhaseLocated,
+			assertStatus: func(t *testing.T, s block.VolumeStatusSpec) {
+				assert.Equal(t, "/dev/sdb", s.Location)
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -343,6 +583,8 @@ func TestLocateAndProvision(t *testing.T) {
 				Disks:                   test.disks,
 				DevicesReady:            test.devicesReady,
 				PreviousWaveProvisioned: test.prevWaveProvisioned,
+				BootDisk:                test.bootDisk,
+				SystemDisk:              test.systemDisk,
 			}
 
 			// Execute

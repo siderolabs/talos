@@ -10,6 +10,12 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "resource/definitions/enums/enums.proto";
 
+// BootDiskSpec is the spec for BootDisks resource.
+message BootDiskSpec {
+  string disk_id = 1;
+  string dev_path = 2;
+}
+
 // DeviceSpec is the spec for devices status.
 message DeviceSpec {
   string type = 1;
