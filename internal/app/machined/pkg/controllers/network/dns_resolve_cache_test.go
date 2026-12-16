@@ -6,6 +6,7 @@ package network_test
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -185,6 +186,46 @@ func (suite *DNSServer) TestSetupStartStop() {
 	})
 
 	rtestutils.AssertLength[*network.DNSUpstream](suite.Ctx(), suite.T(), suite.State(), len(dnsSlice))
+}
+
+func (suite *DNSServer) TestListenRetry() {
+	port := strconv.Itoa(testport.ListenableTCPUDP(suite.T()))
+	addr := "[::1]:" + port
+
+	// occupy the UDP port, so that the first attempt to listen fails
+	blocker, err := (&net.ListenConfig{}).ListenPacket(suite.Ctx(), "udp6", addr)
+	if err != nil {
+		suite.T().Skipf("IPv6 loopback is not available: %v", err)
+	}
+
+	cfg := network.NewHostDNSConfig(network.HostDNSConfigID)
+	cfg.TypedSpec().Enabled = true
+	cfg.TypedSpec().ListenAddresses = makeAddrs(port)
+	suite.Create(cfg)
+
+	rtestutils.AssertResources(suite.Ctx(), suite.T(), suite.State(),
+		append(expectedDNSRunners(port), "tcp6-"+addr),
+		func(r *network.DNSResolveCache, assert *assert.Assertions) {
+			assert.Equal("running", r.TypedSpec().Status)
+		},
+	)
+
+	ctest.AssertNoResource[*network.DNSResolveCache](suite, "udp6-"+addr)
+
+	suite.Require().NoError(blocker.Close())
+
+	ctest.AssertResource(suite, "udp6-"+addr, func(r *network.DNSResolveCache, assert *assert.Assertions) {
+		assert.Equal("running", r.TypedSpec().Status)
+	})
+
+	// there are no upstreams, but the server should respond
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		_, err := dns.Exchange(&dns.Msg{
+			Id:       dns.Id(),
+			Question: []dns.Question{{Name: dns.Fqdn("example.com"), Qtype: dns.TypeA, Qclass: dns.ClassINET}},
+		}, addr)
+		assert.NoError(collect, err)
+	}, 3*time.Second, 100*time.Millisecond)
 }
 
 func (suite *DNSServer) TestResolveMembers() {

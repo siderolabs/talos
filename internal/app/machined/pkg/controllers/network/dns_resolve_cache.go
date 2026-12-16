@@ -7,12 +7,15 @@ package network
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"net/netip"
 	"slices"
 	"sync"
+	"time"
 
+	"github.com/cenkalti/backoff/v7"
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
@@ -21,6 +24,7 @@ import (
 	"github.com/thejerf/suture/v4"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/talos/internal/pkg/dns"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
@@ -67,6 +71,8 @@ func (ctrl *DNSResolveCacheController) Outputs() []controller.Output {
 }
 
 // Run implements controller.Controller interface.
+//
+//nolint:gocyclo
 func (ctrl *DNSResolveCacheController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
 	ctrl.init(ctx)
 
@@ -83,22 +89,45 @@ func (ctrl *DNSResolveCacheController) Run(ctx context.Context, r controller.Run
 		}
 	}()
 
+	retryBackoff := backoff.NewExponentialBackOff()
+
+	var retryCh <-chan time.Time
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-r.EventCh():
 		case <-ctrl.reconcile:
+		case <-retryCh:
+			retryCh = nil
 		}
 
-		if err := ctrl.run(ctx, r); err != nil {
+		retry, err := ctrl.run(ctx, r)
+		if err != nil {
 			return err
+		}
+
+		// Listeners which failed to start are retried here: the address to listen on might not be assigned yet
+		// (e.g. the host DNS address on lo is still being set up), and nothing else would trigger a reconcile
+		// once it shows up.
+		//
+		// Reconciles triggered by other events retry the failed listeners as well, but they should neither
+		// postpone a pending retry nor advance the backoff.
+		if retry {
+			if retryCh == nil {
+				retryCh = time.After(retryBackoff.NextBackOff())
+			}
+		} else {
+			retryBackoff.Reset()
+
+			retryCh = nil
 		}
 	}
 }
 
 //nolint:gocyclo
-func (ctrl *DNSResolveCacheController) run(ctx context.Context, r controller.Runtime) (resErr error) {
+func (ctrl *DNSResolveCacheController) run(ctx context.Context, r controller.Runtime) (retry bool, resErr error) {
 	r.StartTrackingOutputs()
 	defer cleanupOutputs(ctx, r, &resErr)
 
@@ -106,16 +135,16 @@ func (ctrl *DNSResolveCacheController) run(ctx context.Context, r controller.Run
 
 	switch {
 	case state.IsNotFoundError(err):
-		return nil
+		return false, nil
 	case err != nil:
-		return fmt.Errorf("error getting host dns config: %w", err)
+		return false, fmt.Errorf("error getting host dns config: %w", err)
 	}
 
 	ctrl.setLogLevel(cfg.TypedSpec().LogLevel)
 	ctrl.manager.AllowNodeResolving(cfg.TypedSpec().ResolveMemberNames)
 
 	if !cfg.TypedSpec().Enabled {
-		return ctrl.manager.ClearAll(false)
+		return false, ctrl.manager.ClearAll(false)
 	}
 
 	pairs := allAddressPairs(cfg.TypedSpec().ListenAddresses)
@@ -123,24 +152,33 @@ func (ctrl *DNSResolveCacheController) run(ctx context.Context, r controller.Run
 
 	for runCfg, runErr := range ctrl.manager.RunAll(pairs, forwardKubeDNSToHost) {
 		switch {
-		case runErr != nil && (runCfg.Network == "tcp6" || runCfg.Network == "udp6"):
-			// Ignore ipv6 errors
+		case runErr != nil && isIPv6Network(runCfg.Network) && errors.Is(runErr, unix.EAFNOSUPPORT):
+			// IPv6 is disabled in the kernel, there is no point in retrying
 			ctrl.Logger.Warn("ignoring ipv6 dns runner error", zap.Error(runErr))
+
+			continue
+		case runErr != nil && errors.Is(runErr, dns.ErrCreatingRunner):
+			// failed to listen, e.g. the address is not assigned yet, retry later
+			ctrl.Logger.Warn("failed to start dns runner, will retry", zap.Stringer("runner", runCfg.AddressPair), zap.Error(runErr))
+
+			retry = true
+
+			continue
 		case runErr != nil:
-			return fmt.Errorf("error updating dns runner '%v': %w", runCfg, runErr)
+			return false, fmt.Errorf("error updating dns runner '%v': %w", runCfg, runErr)
 		case runCfg.Status == dns.StatusRemoved:
 			// Removed runned, no reason to update status
 			continue
 		}
 
 		if err = ctrl.writeDNSStatus(ctx, r, runCfg.AddressPair); err != nil {
-			return fmt.Errorf("error writing dns status: %w", err)
+			return false, fmt.Errorf("error writing dns status: %w", err)
 		}
 	}
 
 	upstreams, err := safe.ReaderListAll[*network.DNSUpstream](ctx, r)
 	if err != nil {
-		return fmt.Errorf("error getting resolver status: %w", err)
+		return false, fmt.Errorf("error getting resolver status: %w", err)
 	}
 
 	prxs := xiter.Map(
@@ -155,7 +193,11 @@ func (ctrl *DNSResolveCacheController) run(ctx context.Context, r controller.Run
 		ctrl.Logger.Info("updated dns server nameservers", zap.Array("addrs", addrsArr(upstreams)))
 	}
 
-	return nil
+	return retry, nil
+}
+
+func isIPv6Network(network string) bool {
+	return network == "tcp6" || network == "udp6"
 }
 
 func cleanupOutputs(ctx context.Context, r controller.Runtime, resErr *error) {
