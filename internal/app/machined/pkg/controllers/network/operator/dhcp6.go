@@ -9,29 +9,34 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/insomniacslk/dhcp/dhcpv6"
 	"github.com/insomniacslk/dhcp/dhcpv6/nclient6"
+	"github.com/insomniacslk/dhcp/iana"
+	"github.com/insomniacslk/dhcp/rfc1035label"
 	"github.com/jsimonetti/rtnetlink/v2"
-	"github.com/siderolabs/gen/xslices"
 	"github.com/siderolabs/go-retry/retry"
 	"go.uber.org/zap"
-	"go4.org/netipx"
 	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/operator/internal/dhcpparse"
-	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
 
+// DHCP6ClientFactory creates a DHCPv6 client for the link.
+type DHCP6ClientFactory func(linkName string, opts ...nclient6.ClientOpt) (*nclient6.Client, error)
+
+// dhcp6FQDNFlagN is the "N" bit of the Client FQDN option flags (RFC 4704, section 4.1).
+const dhcp6FQDNFlagN = 1 << 2
+
 // DHCP6 implements the DHCPv6 network operator.
 type DHCP6 struct {
-	logger *zap.Logger
-	state  state.State
+	logger        *zap.Logger
+	state         state.State
+	clientFactory DHCP6ClientFactory
 
 	linkName            string
 	clientIdentifier    network.ClientIdentifierSpec
@@ -45,10 +50,17 @@ type DHCP6 struct {
 }
 
 // NewDHCP6 creates DHCPv6 operator.
-func NewDHCP6(logger *zap.Logger, linkName string, config network.DHCP6OperatorSpec, state state.State) *DHCP6 {
+//
+// A nil client factory uses the UDP sockets on the link.
+func NewDHCP6(logger *zap.Logger, linkName string, config network.DHCP6OperatorSpec, state state.State, clientFactory DHCP6ClientFactory) *DHCP6 {
+	if clientFactory == nil {
+		clientFactory = nclient6.New
+	}
+
 	return &DHCP6{
 		logger:              logger,
 		state:               state,
+		clientFactory:       clientFactory,
 		linkName:            linkName,
 		clientIdentifier:    config.ClientIdentifier,
 		skipHostnameRequest: config.SkipHostnameRequest,
@@ -76,7 +88,7 @@ func (d *DHCP6) Run(ctx context.Context, notifyCh chan<- struct{}) {
 	renewInterval := minRenewDuration
 
 	for {
-		leaseTime, err := d.renew(ctx)
+		nextRenewInterval, err := d.renew(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			d.logger.Warn("renew failed", zap.Error(err), zap.String("link", d.linkName))
 		}
@@ -89,8 +101,8 @@ func (d *DHCP6) Run(ctx context.Context, notifyCh chan<- struct{}) {
 			}
 		}
 
-		if leaseTime > 0 {
-			renewInterval = leaseTime / 2
+		if nextRenewInterval > 0 {
+			renewInterval = nextRenewInterval
 		} else {
 			renewInterval /= 2
 		}
@@ -152,91 +164,63 @@ func (d *DHCP6) LLDPNeighborSpecs() []network.LLDPNeighborSpec {
 	return nil
 }
 
-func (d *DHCP6) parseReply(reply *dhcpv6.Message) (leaseTime time.Duration) {
+func (d *DHCP6) parseReply(reply *dhcpv6.Message) (renewInterval time.Duration) {
+	specs := dhcpparse.ParseDHCP6Reply(reply, d.linkName, !d.skipHostnameRequest)
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	if reply.Options.OneIANA() != nil && reply.Options.OneIANA().Options.OneAddress() != nil {
-		addr, _ := netipx.FromStdIPNet(&net.IPNet{
-			IP:   reply.Options.OneIANA().Options.OneAddress().IPv6Addr,
-			Mask: net.CIDRMask(128, 128),
-		})
+	d.addresses = specs.Addresses
+	d.hostname = specs.Hostname
+	d.resolvers = specs.Resolvers
+	d.timeservers = specs.TimeServers
 
-		d.addresses = []network.AddressSpecSpec{
-			{
-				Address:     addr,
-				LinkName:    d.linkName,
-				Family:      nethelpers.FamilyInet6,
-				Scope:       nethelpers.ScopeGlobal,
-				Flags:       nethelpers.AddressFlags(nethelpers.AddressPermanent),
-				ConfigLayer: network.ConfigOperator,
-			},
-		}
-
-		leaseTime = reply.Options.OneIANA().Options.OneAddress().ValidLifetime
-	} else {
-		d.addresses = nil
-	}
-
-	if len(reply.Options.DNS()) > 0 {
-		convertIP := func(ip net.IP) netip.Addr {
-			result, _ := netipx.FromStdIP(ip)
-
-			return result
-		}
-
-		d.resolvers = []network.ResolverSpecSpec{
-			{
-				NameServers: xslices.Map(reply.Options.DNS(), func(ip net.IP) network.NameServerSpec {
-					return network.NameServerSpec{Addr: convertIP(ip)}
-				}),
-				ConfigLayer: network.ConfigOperator,
-			},
-		}
-	} else {
-		d.resolvers = nil
-	}
-
-	if !d.skipHostnameRequest {
-		d.hostname = dhcpparse.ParseDHCP6FQDN(reply.Options.FQDN())
-	} else {
-		d.hostname = nil
-	}
-
-	if len(reply.Options.NTPServers()) > 0 {
-		convertIP := func(ip net.IP) string {
-			result, _ := netipx.FromStdIP(ip)
-
-			return result.String()
-		}
-
-		d.timeservers = []network.TimeServerSpecSpec{
-			{
-				NTPServers:  xslices.Map(reply.Options.NTPServers(), convertIP),
-				ConfigLayer: network.ConfigOperator,
-			},
-		}
-	} else {
-		d.timeservers = nil
-	}
-
-	return leaseTime
+	return specs.RenewInterval
 }
 
 func (d *DHCP6) renew(ctx context.Context) (time.Duration, error) {
-	cli, err := nclient6.New(d.linkName)
+	cli, err := d.clientFactory(d.linkName)
 	if err != nil {
 		return 0, err
 	}
 
 	defer cli.Close() //nolint:errcheck
 
-	clientIdentifierModifiers, err := GetDHCPv6ClientIdentifier(ctx, d.state, d.logger, d.linkName, d.clientIdentifier)
+	mods, err := GetDHCPv6ClientIdentifier(ctx, d.state, d.logger, d.linkName, d.clientIdentifier)
 	if err != nil {
 		return 0, fmt.Errorf("error getting DHCPv6 client identifier: %w", err)
 	}
 
-	reply, err := cli.RapidSolicit(ctx, clientIdentifierModifiers...)
+	if len(mods) == 0 {
+		// RFC 8415, section 11: the DUID must not change over time.
+		//
+		// Left alone, the client generates a new DUID-LLT on every SOLICIT, as it is stamped with the current time.
+		// Use a DUID-LL derived from the link address instead (RFC 8415, section 11.4), as there is no stable storage
+		// to persist a DUID-LLT across operator restarts (e.g. on link flaps) and reboots.
+		mods = append(mods, dhcpv6.WithClientID(&dhcpv6.DUIDLL{
+			HWType:        iana.HWTypeEthernet,
+			LinkLayerAddr: cli.InterfaceAddr(),
+		}))
+	}
+
+	// The client requests the DNS servers and the domain search list by default.
+	mods = append(mods, dhcpv6.WithRequestedOptions(dhcpv6.OptionNTPServer))
+
+	if !d.skipHostnameRequest {
+		// RFC 4704, section 5: the server only returns the FQDN if the client sends the option and requests it.
+		// An empty name asks the server to provide one, and the "N" bit asks it to leave DNS alone,
+		// as the node doesn't publish its hostname via DHCPv6.
+		mods = append(
+			mods,
+			dhcpv6.WithRequestedOptions(dhcpv6.OptionFQDN),
+			dhcpv6.WithOption(&dhcpv6.OptFQDN{
+				Flags:      dhcp6FQDNFlagN,
+				DomainName: &rfc1035label.Labels{},
+			}),
+		)
+	}
+
+	reply, err := cli.RapidSolicit(ctx, mods...)
 	if err != nil {
 		return 0, err
 	}
