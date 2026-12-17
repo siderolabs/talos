@@ -22,7 +22,7 @@ preface = """
     [notes.00_updates]
         title = "Component Updates"
         description = """\
-Kubernetes: 1.38.0-rc.1
+Kubernetes: 1.38.0
 Linux 7.3.9
 etcd: 3.7.5
 
