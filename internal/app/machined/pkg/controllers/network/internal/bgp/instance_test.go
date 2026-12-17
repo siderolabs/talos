@@ -55,7 +55,7 @@ func TestOriginatedPaths(t *testing.T) {
 				}
 			}
 
-			return true
+			return instance.peerStatus(t, "127.0.0.2").Advertised == uint32(len(expected))
 		}
 	}
 
