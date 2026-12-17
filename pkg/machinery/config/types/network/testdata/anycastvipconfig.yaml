@@ -1,0 +1,4 @@
+apiVersion: v1alpha1
+kind: AnycastVIPConfig
+name: 1.2.3.4
+link: lo

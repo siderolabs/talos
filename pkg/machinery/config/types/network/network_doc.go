@@ -15,6 +15,43 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
 
+func (AnycastVIPConfigV1Alpha1) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "AnycastVIPConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "AnycastVIPConfig is a config document to configure an anycast virtual IP for the Kubernetes API server." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "AnycastVIPConfig is a config document to configure an anycast virtual IP for the Kubernetes API server.\nAnycast virtual IP configuration should be used only on controlplane nodes to provide a virtual IP for the Kubernetes API server.\nIt requires the network to accept route announcements from the nodes (e.g. BGP peering with the upstream routers),\nand works on Layer 3 (routed) networks without a shared Layer 2 segment.\nAny other use cases are not supported and may lead to unexpected behavior.\nThe virtual IP is assigned on every controlplane node at the same time (no leader election),\nbut only while the local Kubernetes API server is healthy; it is removed when the API server becomes unhealthy.\nThe address is assigned as a host address (/32 for IPv4, /128 for IPv6) to the specified link.\nTo announce the virtual IP to the network, the link should be advertised with a routing protocol, e.g. via `BGPInstanceConfig` `advertise` field.\nThe virtual IP is never used as the node address (e.g. for etcd, kubelet, or discovery).\n",
+		Fields: []encoder.Doc{
+			{
+				Type:   "Meta",
+				Inline: true,
+			},
+			{
+				Name:        "name",
+				Type:        "string",
+				Note:        "",
+				Description: "IP address to be assigned as an anycast VIP.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "IP address to be assigned as an anycast VIP." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "link",
+				Type:        "string",
+				Note:        "",
+				Description: "Name of the link to assign the VIP to.\n\nUsually this is a loopback (`lo`) or a dummy link which is advertised by the routing protocol.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Name of the link to assign the VIP to." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.AddExample("", exampleAnycastVIPConfigV1Alpha1())
+
+	doc.Fields[1].AddExample("", "10.3.4.5")
+	doc.Fields[1].AddExample("", "fd00::5")
+	doc.Fields[2].AddExample("", "lo")
+	doc.Fields[2].AddExample("", "dummy0")
+
+	return doc
+}
+
 func (BGPInstanceConfigV1Alpha1) Doc() *encoder.Doc {
 	doc := &encoder.Doc{
 		Type:        "BGPInstanceConfig",
@@ -2924,6 +2961,7 @@ func GetFileDoc() *encoder.FileDoc {
 		Name:        "network",
 		Description: "Package network provides network machine configuration documents.\n",
 		Structs: []*encoder.Doc{
+			AnycastVIPConfigV1Alpha1{}.Doc(),
 			BGPInstanceConfigV1Alpha1{}.Doc(),
 			BGPImportRoute{}.Doc(),
 			BGPNeighborConfig{}.Doc(),

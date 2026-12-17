@@ -443,6 +443,10 @@ func (ctrl *OperatorSpecController) newOperator(logger *zap.Logger, spec *networ
 		logger = logger.With(zap.String("operator", "vip"))
 
 		return operator.NewVIP(logger, spec.LinkName, spec.VIP, ctrl.State)
+	case network.OperatorAnycastVIP:
+		logger = logger.With(zap.String("operator", "anycast-vip"))
+
+		return operator.NewAnycastVIP(logger, spec.LinkName, spec.AnycastVIP, ctrl.State)
 	case network.OperatorLLDP:
 		logger = logger.With(zap.String("operator", "lldp"))
 
