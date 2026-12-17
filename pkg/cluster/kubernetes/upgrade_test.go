@@ -73,104 +73,40 @@ func TestValidateImageReference(t *testing.T) {
 	}
 }
 
-func TestUpgradeOptions_validate(t *testing.T) {
-	tests := []struct {
-		name    string
-		options kubernetes.UpgradeOptions
-		wantErr bool
-		errMsg  string
-	}{
-		{
-			name: "valid images",
-			options: kubernetes.UpgradeOptions{
-				KubeletImage:           "k8s.gcr.io/kubelet:v1.23.0",
-				APIServerImage:         "k8s.gcr.io/kube-apiserver:v1.23.0",
-				ControllerManagerImage: "k8s.gcr.io/kube-controller-manager:v1.23.0",
-				SchedulerImage:         "k8s.gcr.io/kube-scheduler:v1.23.0",
-				ProxyImage:             "k8s.gcr.io/kube-proxy:v1.23.0",
-			},
-			wantErr: false,
-		},
-		{
-			name: "invalid kubelet image",
-			options: kubernetes.UpgradeOptions{
-				KubeletImage:           "invalid/image@sha256:invalid",
-				APIServerImage:         "k8s.gcr.io/kube-apiserver:v1.23.0",
-				ControllerManagerImage: "k8s.gcr.io/kube-controller-manager:v1.23.0",
-				SchedulerImage:         "k8s.gcr.io/kube-scheduler:v1.23.0",
-				ProxyImage:             "k8s.gcr.io/kube-proxy:v1.23.0",
-			},
-			wantErr: true,
-			errMsg:  "kubelet: invalid image reference",
-		},
-		{
-			name: "invalid apiserver image",
-			options: kubernetes.UpgradeOptions{
-				KubeletImage:           "k8s.gcr.io/kubelet:v1.23.0",
-				APIServerImage:         ":v1.23.0",
-				ControllerManagerImage: "k8s.gcr.io/kube-controller-manager:v1.23.0",
-				SchedulerImage:         "k8s.gcr.io/kube-scheduler:v1.23.0",
-				ProxyImage:             "k8s.gcr.io/kube-proxy:v1.23.0",
-			},
-			wantErr: true,
-			errMsg:  "apiserver: invalid image reference",
-		},
-		{
-			name: "image with digest",
-			options: kubernetes.UpgradeOptions{
-				KubeletImage:           "k8s.gcr.io/kubelet@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-				APIServerImage:         "k8s.gcr.io/kube-apiserver:v1.23.0@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-				ControllerManagerImage: "k8s.gcr.io/kube-controller-manager:v1.23.0",
-				SchedulerImage:         "k8s.gcr.io/kube-scheduler:v1.23.0",
-				ProxyImage:             "k8s.gcr.io/kube-proxy:v1.23.0",
-			},
-			wantErr: false,
-		},
-		{
-			name: "image with port number",
-			options: kubernetes.UpgradeOptions{
-				KubeletImage:           "localhost:5000/kubelet:latest",
-				APIServerImage:         "k8s.gcr.io/kube-apiserver:v1.23.0",
-				ControllerManagerImage: "k8s.gcr.io/kube-controller-manager:v1.23.0",
-				SchedulerImage:         "k8s.gcr.io/kube-scheduler:v1.23.0",
-				ProxyImage:             "k8s.gcr.io/kube-proxy:v1.23.0",
-			},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.options.Validate()
-			if tt.wantErr {
-				assert.Error(t, err)
-
-				if tt.errMsg != "" {
-					assert.Contains(t, err.Error(), tt.errMsg)
-				}
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
-func TestUpgradeOptionsPinnedVersion(t *testing.T) {
-	const digest = "@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+func TestUpgradeOptionsValidate(t *testing.T) {
+	const (
+		repo   = "localhost:5000/kubelet"
+		tag    = repo + ":v1.35.0"
+		digest = "@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	)
 
 	path, err := upgrade.NewPath("1.34.0", "1.35.0")
 	require.NoError(t, err)
 
-	opts := kubernetes.UpgradeOptions{
-		Path:                   path,
-		KubeletImage:           constants.KubeletImage + ":v1.35.0-slim" + digest,
-		APIServerImage:         constants.KubernetesAPIServerImage,
-		ControllerManagerImage: constants.KubernetesControllerManagerImage,
-		SchedulerImage:         constants.KubernetesSchedulerImage,
-		ProxyImage:             constants.KubeProxyImage,
+	for _, tt := range []struct {
+		name, repository, ref string
+		valid                 bool
+	}{
+		{"registry with port", repo, "", true},
+		{"explicit tag", "", tag, true},
+		{"pinned variant", "", tag + "-slim" + digest, true},
+		{"both options", repo, tag, false},
+		{"tag in repository", tag, "", false},
+		{"digest in repository", repo + digest, "", false},
+		{"missing tag", "", repo + digest, false},
+		{"wrong version", "", repo + ":v1.34.0" + digest, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := kubernetes.UpgradeOptions{
+				Path:                   path,
+				KubeletImage:           tt.repository,
+				KubeletImageRef:        tt.ref,
+				APIServerImage:         constants.KubernetesAPIServerImage,
+				ControllerManagerImage: constants.KubernetesControllerManagerImage,
+				SchedulerImage:         constants.KubernetesSchedulerImage,
+				ProxyImage:             constants.KubeProxyImage,
+			}
+			assert.Equal(t, tt.valid, opts.Validate() == nil)
+		})
 	}
-	require.NoError(t, opts.Validate())
-
-	opts.SchedulerImage += ":v1.34.0" + digest
-	require.Error(t, opts.Validate())
 }

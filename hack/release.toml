@@ -50,6 +50,14 @@ This allows the pods to trust both the old and the new CA while the Kubernetes C
 Containers declared via `ContainerConfig` now get an open file limit (`RLIMIT_NOFILE`) of 1048576 instead of containerd's default of 1024.
 """
 
+    [notes.20_upgrade_k8s_images]
+        title = "Kubernetes Upgrade Images"
+        description = """\
+`talosctl upgrade-k8s` now accepts exact image references such as `--apiserver-image-ref registry.example.com/kube-apiserver:v1.35.0@sha256:<digest>`.
+The tag must match the target version. Use a reference with just the tag to remove a pin.
+The existing `--*-image` flags accept repositories only and preserve a digest when the repository and tag match.
+"""
+
 [make_deps]
 
     [make_deps.tools]
