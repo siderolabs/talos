@@ -98,22 +98,26 @@ func (ctrl *APIController) Run(ctx context.Context, r controller.Runtime, logger
 			machineType = machineTypeRes.MachineType()
 		}
 
-		networkResource, err := safe.ReaderGet[*network.Status](ctx, r, resource.NewMetadata(network.NamespaceName, network.StatusType, network.StatusID, resource.VersionUndefined))
-		if err != nil {
-			if state.IsNotFoundError(err) {
-				continue
+		// The maintenance API doesn't wait for the node addresses:
+		//   - the node might have only link-local addresses, which are never node addresses
+		//   - the client doesn't verify the server certificate in maintenance mode
+		//   - the certificate is re-issued as the node addresses change (via the maintenance cert SANs)
+		if machineType != machine.TypeUnknown {
+			networkResource, err := safe.ReaderGet[*network.Status](ctx, r, resource.NewMetadata(network.NamespaceName, network.StatusType, network.StatusID, resource.VersionUndefined))
+			if err != nil {
+				if state.IsNotFoundError(err) {
+					continue
+				}
+
+				return err
 			}
 
-			return err
+			if !networkResource.TypedSpec().AddressReady {
+				continue
+			}
 		}
 
-		networkStatus := networkResource.TypedSpec()
-
-		if !networkStatus.AddressReady {
-			continue
-		}
-
-		// machine type is known and network is ready, we can now proceed to one or another reconcile loop
+		// machine type is known and network is ready (if required), we can now proceed to one or another reconcile loop
 		switch machineType {
 		case machine.TypeInit, machine.TypeControlPlane:
 			err = ctrl.reconcile(ctx, r, logger, true)

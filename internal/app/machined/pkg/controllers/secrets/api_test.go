@@ -144,8 +144,9 @@ func (suite *APISuite) TestReconcileControlPlane() {
 func (suite *APISuite) TestReconcileMaintenance() {
 	suite.Require().NoError(suite.Runtime().RegisterController(&secretsctrl.MaintenanceRootController{}))
 
+	// maintenance mode doesn't wait for the node addresses (e.g. link-local only network)
 	networkStatus := network.NewStatus(network.NamespaceName, network.StatusID)
-	networkStatus.TypedSpec().AddressReady = true
+	networkStatus.TypedSpec().AddressReady = false
 	suite.Create(networkStatus)
 
 	certSANs := secrets.NewCertSAN(secrets.NamespaceName, secrets.CertSANMaintenanceID)
