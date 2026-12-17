@@ -1,3 +1,75 @@
+## [Talos 1.13.14](https://github.com/siderolabs/talos/releases/tag/v1.13.14) (2026-12-17)
+
+Welcome to the v1.13.14 release of Talos!
+
+
+
+Please try out the release binaries and report any issues at
+https://github.com/siderolabs/talos/issues.
+
+### Component Updates
+
+Linux: 6.18.68
+runc: 1.4.4
+
+Talos is built with Go 1.26.12
+
+
+### Contributors
+
+* Andrey Smirnov
+* Noel Georgi
+* Jordan DESNOËS
+
+### Changes
+<details><summary>10 commits</summary>
+<p>
+
+* [`281d52b6f`](https://github.com/siderolabs/talos/commit/281d52b6fcc9262ddd2b0e03bed53a6c6bd263d2) fix: bound the filesystem sync in SafeUnmount
+* [`d0d25d2f6`](https://github.com/siderolabs/talos/commit/d0d25d2f60949e86176bf1a14543735f72d9e5e4) fix: only wait for TPM-encrypted volumes before locking the PCR
+* [`f45293e1f`](https://github.com/siderolabs/talos/commit/f45293e1fbd3dfb7b73f506b860b8b510aef656b) fix: confine Kubernetes container log opens to /var/log/pods
+* [`324302fc2`](https://github.com/siderolabs/talos/commit/324302fc23e48e35c5318119ac28a9d37f124ff9) test: drop the inner ".." case from the RESOLVE_BENEATH test
+* [`a61cb9923`](https://github.com/siderolabs/talos/commit/a61cb992313b58267ac84fef3d22df0581e0cec8) fix: write extension service config files to a detached tmpfs
+* [`9ddb06908`](https://github.com/siderolabs/talos/commit/9ddb069086e1f1f38e93a55945a22019dc309fc7) fix: keep xfs.UnixRoot path resolution inside the root
+* [`303e73735`](https://github.com/siderolabs/talos/commit/303e73735f79296884972ba2a424acad653510ad) fix: prevent panics in the Talos ServiceAccount controller
+* [`ce446b9dc`](https://github.com/siderolabs/talos/commit/ce446b9dc98635bdb61e2bfd151f4b2a11734edb) fix: kill leftover workloads before the volume teardown
+* [`710afb209`](https://github.com/siderolabs/talos/commit/710afb209967b93b72ca857bcb6eabec388b6c99) fix: harden the image verification matching rules
+* [`87145a226`](https://github.com/siderolabs/talos/commit/87145a2262a845f787de6bb2d4953eb6969f8445) feat: bring in new pkgs/tools
+</p>
+</details>
+
+### Changes from siderolabs/pkgs
+<details><summary>4 commits</summary>
+<p>
+
+* [`8f48b78`](https://github.com/siderolabs/pkgs/commit/8f48b78d78bf49475565c619bac3fc595fc21d10) feat: update dependencies
+* [`5673aae`](https://github.com/siderolabs/pkgs/commit/5673aae8f8b665d33196aa45187a768cecb44c93) feat: update Linux to 6.18.66
+* [`8acd579`](https://github.com/siderolabs/pkgs/commit/8acd579160e2dbd2ebff5231a68a084e1ea16445) feat: update Linux firmware to 20261124
+* [`f9ab006`](https://github.com/siderolabs/pkgs/commit/f9ab0063a5bc0ff457455564ee29d71c3736660d) chore: rekres and bring new tools
+</p>
+</details>
+
+### Changes from siderolabs/tools
+<details><summary>2 commits</summary>
+<p>
+
+* [`b51059e`](https://github.com/siderolabs/tools/commit/b51059e574ea26513aafaabc1c8e4f8590ee3096) feat: update some dependendcies vs. release-1.14
+* [`244aa4f`](https://github.com/siderolabs/tools/commit/244aa4f9b308129d1fa0d2d417206b9cd6f624a3) chore: rekres and sync toolchain
+</p>
+</details>
+
+### Dependency Changes
+
+* **github.com/siderolabs/pkgs**   v1.13.0-83-g6558de8 -> v1.13.0-87-g8f48b78
+* **github.com/siderolabs/tools**  v1.13.0-17-g23de717 -> v1.13.0-19-gb51059e
+* **golang.org/x/net**             v0.62.0 -> v0.64.0
+* **golang.org/x/sync**            v0.24.0 -> v0.25.0
+* **golang.org/x/sys**             v0.49.0 -> v0.50.0
+* **golang.org/x/term**            v0.47.0 -> v0.48.0
+* **golang.org/x/text**            v0.43.0 -> v0.44.0
+
+Previous release can be found at [v1.13.13](https://github.com/siderolabs/talos/releases/tag/v1.13.13)
+
 ## [Talos 1.13.13](https://github.com/siderolabs/talos/releases/tag/v1.13.13) (2026-11-26)
 
 Welcome to the v1.13.13 release of Talos!
