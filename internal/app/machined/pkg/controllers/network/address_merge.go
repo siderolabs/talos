@@ -10,6 +10,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
 
@@ -45,6 +46,11 @@ func NewAddressMergeController() controller.Controller {
 					)
 
 					spec.Flags = spec.Flags.Managed()
+				}
+
+				// the kernel derives the scope of IPv6 addresses from the address itself, so reflect it in the spec
+				if spec.Family == nethelpers.FamilyInet6 {
+					spec.Scope = nethelpers.IPv6AddressScope(spec.Address.Addr())
 				}
 
 				addresses[id] = &spec

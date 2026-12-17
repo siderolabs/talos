@@ -124,6 +124,41 @@ func (suite *AddressMergeSuite) TestMergeKernelManagedFlags() {
 	)
 }
 
+func (suite *AddressMergeSuite) TestMergeIPv6Scope() {
+	// the kernel derives the scope of IPv6 addresses from the address itself
+	for _, tt := range []struct {
+		address  string
+		scope    nethelpers.Scope
+		expected nethelpers.Scope
+	}{
+		{"fe80::b1/64", nethelpers.ScopeGlobal, nethelpers.ScopeLink},
+		{"2001:db8::1/64", nethelpers.ScopeLink, nethelpers.ScopeGlobal},
+		{"fd00::1/64", nethelpers.ScopeGlobal, nethelpers.ScopeGlobal},
+	} {
+		prefix := netip.MustParsePrefix(tt.address)
+
+		static := network.NewAddressSpec(network.ConfigNamespaceName, "configuration/"+network.AddressID("eth0", prefix))
+		*static.TypedSpec() = network.AddressSpecSpec{
+			Address:     prefix,
+			LinkName:    "eth0",
+			Family:      nethelpers.FamilyInet6,
+			Scope:       tt.scope,
+			Flags:       nethelpers.AddressFlags(nethelpers.AddressPermanent),
+			ConfigLayer: network.ConfigMachineConfiguration,
+		}
+
+		suite.Create(static)
+
+		suite.assertAddresses(
+			[]string{
+				network.AddressID("eth0", prefix),
+			}, func(r *network.AddressSpec, asrt *assert.Assertions) {
+				asrt.Equal(tt.expected, r.TypedSpec().Scope)
+			},
+		)
+	}
+}
+
 func (suite *AddressMergeSuite) TestMergeFlapping() {
 	// simulate two conflicting address definitions which are getting removed/added constantly
 	dhcp := network.NewAddressSpec(network.ConfigNamespaceName, "dhcp/eth0/10.0.0.1/8")

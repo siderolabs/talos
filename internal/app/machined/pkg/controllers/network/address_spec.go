@@ -214,6 +214,13 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 		}
 
 		expectedFlags := address.TypedSpec().Flags.Managed()
+		expectedScope := address.TypedSpec().Scope
+
+		if address.TypedSpec().Family == nethelpers.FamilyInet6 {
+			// the kernel ignores the requested scope of IPv6 addresses, and derives it from the address itself,
+			// so enforcing any other scope would delete and re-create the address in a loop
+			expectedScope = nethelpers.IPv6AddressScope(address.TypedSpec().Address.Addr())
+		}
 
 		if existing := findAddress(addrs, linkIndex, address.TypedSpec().Address); existing != nil {
 			// compare only the flags managed by Talos: the rest of the flags are set and cleared by the kernel
@@ -222,7 +229,7 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 			existingFlags := addressFlags(existing).Managed()
 
 			// check if existing matches the spec: if it does, skip update
-			if existing.Scope == uint8(address.TypedSpec().Scope) && existingFlags == expectedFlags &&
+			if existing.Scope == uint8(expectedScope) && existingFlags == expectedFlags &&
 				existing.Attributes.Priority == address.TypedSpec().Priority {
 				return nil
 			}
@@ -232,7 +239,7 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 				zap.Stringer("address", address.TypedSpec().Address),
 				zap.String("link", address.TypedSpec().LinkName),
 				zap.Stringer("old_scope", nethelpers.Scope(existing.Scope)),
-				zap.Stringer("new_scope", address.TypedSpec().Scope),
+				zap.Stringer("new_scope", expectedScope),
 				zap.Stringer("old_flags", existingFlags),
 				zap.Stringer("new_flags", expectedFlags),
 				zap.Uint32("old_priority", existing.Attributes.Priority),
@@ -263,7 +270,7 @@ func (ctrl *AddressSpecController) syncAddress(ctx context.Context, r controller
 			Family:       uint8(address.TypedSpec().Family),
 			PrefixLength: uint8(address.TypedSpec().Address.Bits()),
 			Flags:        uint8(expectedFlags),
-			Scope:        uint8(address.TypedSpec().Scope),
+			Scope:        uint8(expectedScope),
 			Index:        linkIndex,
 			Attributes: &rtnetlink.AddressAttributes{
 				Address:   address.TypedSpec().Address.Addr().AsSlice(),
