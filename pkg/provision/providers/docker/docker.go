@@ -7,8 +7,10 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strconv"
 
 	"github.com/moby/moby/client"
@@ -61,6 +63,15 @@ func NewProvisioner(ctx context.Context) (provision.Provisioner, error) {
 
 	p.client, err = client.New(client.FromEnv)
 	if err != nil {
+		return nil, err
+	}
+
+	_, err = p.client.Ping(ctx, client.PingOptions{})
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("check if DOCKER_HOST is set correctly: %w", err)
+		}
+
 		return nil, err
 	}
 

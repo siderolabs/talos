@@ -254,6 +254,13 @@ talosctl cluster create dev [flags]
 
 Create a local Docker based kubernetes cluster
 
+### Synopsis
+
+Create a local Docker based kubernetes cluster.
+
+This command respects DOCKER_* environment variables.
+If you are using a non-standard Docker socket location, please ensure that DOCKER_HOST is set correctly.
+
 ```
 talosctl cluster create docker [flags]
 ```
