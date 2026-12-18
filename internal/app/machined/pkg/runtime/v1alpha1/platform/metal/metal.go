@@ -29,6 +29,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/imager/quirks"
 	"github.com/siderolabs/talos/pkg/machinery/meta"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
@@ -63,10 +64,15 @@ func (m *Metal) Configuration(ctx context.Context, r state.State) ([]byte, error
 
 		downloadEndpoint, err := url.Populate(ctx, *option, r)
 		if err != nil {
-			log.Printf("failed to populate talos.config fetch URL %q: %s", *option, err.Error())
+			// the URL might carry credentials, so only the redacted one is logged
+			redactedOption, _ := redactable.RedactURL(*option)
+
+			log.Printf("failed to populate talos.config fetch URL %q: %s", redactedOption, err.Error())
 		}
 
-		log.Printf("fetching machine config from: %q", downloadEndpoint)
+		redactedEndpoint, _ := redactable.RedactURL(downloadEndpoint)
+
+		log.Printf("fetching machine config from: %q", redactedEndpoint)
 
 		return downloadEndpoint, nil
 	}

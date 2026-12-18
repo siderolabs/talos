@@ -23,6 +23,7 @@ import (
 	metalurl "github.com/siderolabs/talos/internal/app/machined/pkg/runtime/v1alpha1/platform/metal/url"
 	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 // Config represents the OAuth2 configuration.
@@ -89,7 +90,7 @@ func NewConfig(cmdline *procfs.Cmdline, downloadURL string) (*Config, error) {
 	} else {
 		u, err := url.Parse(downloadURL)
 		if err != nil {
-			return nil, err
+			return nil, redactable.RedactURLError(err)
 		}
 
 		u.Path = "/device/code"
@@ -102,7 +103,7 @@ func NewConfig(cmdline *procfs.Cmdline, downloadURL string) (*Config, error) {
 	} else {
 		u, err := url.Parse(downloadURL)
 		if err != nil {
-			return nil, err
+			return nil, redactable.RedactURLError(err)
 		}
 
 		u.Path = "/token"
@@ -135,8 +136,9 @@ func (c *Config) DeviceAuthFlow(ctx context.Context, st state.State) error {
 
 	log.Printf("[OAuth] starting the authentication device flow with the following settings:")
 	log.Printf("[OAuth]  - client ID: %q", c.ClientID)
-	log.Printf("[OAuth]  - device auth URL: %q", c.DeviceAuthURL)
-	log.Printf("[OAuth]  - token URL: %q", c.TokenURL)
+	// the URLs are derived from the config download URL by default, which might carry credentials
+	log.Printf("[OAuth]  - device auth URL: %q", redactURL(c.DeviceAuthURL))
+	log.Printf("[OAuth]  - token URL: %q", redactURL(c.TokenURL))
 	log.Printf("[OAuth]  - extra variables: %q", c.ExtraVariables)
 
 	// acquire device variables
@@ -201,4 +203,10 @@ func (c *Config) getVariableValues(ctx context.Context, st state.State) (map[str
 // ExtraHeaders returns the extra headers to include in the download request.
 func (c *Config) ExtraHeaders() map[string]string {
 	return c.extraHeaders
+}
+
+func redactURL(u string) string {
+	redacted, _ := redactable.RedactURL(u)
+
+	return redacted
 }

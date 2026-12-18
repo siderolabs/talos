@@ -17,6 +17,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/siderolabs/gen/optional"
 
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
 )
 
@@ -112,7 +113,7 @@ func GenerateHosts(cfg cri.Registries, basePath string) (*HostsConfig, error) {
 		for _, endpoint := range endpoints.Endpoints() {
 			u, err := url.Parse(endpoint.Endpoint())
 			if err != nil {
-				return nil, fmt.Errorf("error parsing endpoint %q for host %q: %w", endpoint, registryName, err)
+				return nil, fmt.Errorf("error parsing endpoint for host %q: %w", registryName, redactable.RedactURLError(err))
 			}
 
 			hostEntry := HostEntry{

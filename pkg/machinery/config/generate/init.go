@@ -21,6 +21,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	v1alpha1 "github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 //nolint:gocyclo,cyclop
@@ -175,7 +176,7 @@ func (in *Input) init() ([]config.Document, error) {
 	if in.Options.CNICustomURL != "" {
 		customCNIURL, err = url.Parse(in.Options.CNICustomURL)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse custom CNI URL: %w", err)
+			return nil, fmt.Errorf("failed to parse custom CNI URL: %w", redactable.RedactURLError(err))
 		}
 
 		if !in.Options.VersionContract.MultidocKubernetesConfigSupported() {

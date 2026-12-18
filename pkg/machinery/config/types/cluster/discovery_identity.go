@@ -161,14 +161,16 @@ func (s *DiscoveryIdentityConfigV1Alpha1) V1Alpha1ConflictValidate(v1alpha1Cfg *
 
 // ValidateBase64WithLen validates that the given string is a valid base64 encoded
 // string and that it decodes to the expected length in bytes.
+//
+// The value is never included in the returned error, as it might be a secret.
 func ValidateBase64WithLen(base64Str string, encoding *base64.Encoding, wantLenBytes int) error {
 	decoded, err := encoding.DecodeString(base64Str)
 	if err != nil {
-		return fmt.Errorf("failed to decode from base64: %s; %w", base64Str, err)
+		return fmt.Errorf("failed to decode from base64: %w", err)
 	}
 
 	if len(decoded) != wantLenBytes {
-		return fmt.Errorf("expected %d bytes, got %d: %s", wantLenBytes, len(decoded), base64Str)
+		return fmt.Errorf("expected %d bytes, got %d", wantLenBytes, len(decoded))
 	}
 
 	return nil

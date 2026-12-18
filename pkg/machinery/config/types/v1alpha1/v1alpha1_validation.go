@@ -34,6 +34,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/kubelet"
 	"github.com/siderolabs/talos/pkg/machinery/labels"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/role"
 )
 
@@ -496,9 +497,10 @@ func ValidateCNI(cni *CNIConfig) ([]string, error) {
 			result = multierror.Append(result, err)
 		}
 
-		for _, u := range cni.URLs() {
+		// the URLs might carry credentials, so they are referred to by their index
+		for i, u := range cni.URLs() {
 			if err := sideronet.ValidateEndpointURI(u); err != nil {
-				result = multierror.Append(result, err)
+				result = multierror.Append(result, fmt.Errorf("invalid CNI url at index %d: %w", i, redactable.RedactURLError(err)))
 			}
 		}
 
@@ -518,9 +520,10 @@ func (ecp *ExternalCloudProviderConfig) Validate() error {
 
 	var result *multierror.Error
 
-	for _, url := range ecp.ExternalManifests {
+	// the URLs might carry credentials, so they are referred to by their index
+	for i, url := range ecp.ExternalManifests {
 		if err := sideronet.ValidateEndpointURI(url); err != nil {
-			err = fmt.Errorf("invalid external cloud provider manifest url %q: %w", url, err)
+			err = fmt.Errorf("invalid external cloud provider manifest url at index %d: %w", i, redactable.RedactURLError(err))
 			result = multierror.Append(result, err)
 		}
 	}
@@ -751,8 +754,9 @@ func checkWireguard(b *DeviceWireguardConfig) error {
 			return err
 		}
 
+		// don't include the key: it might be the private one
 		if len(raw) != 32 {
-			return fmt.Errorf("wrong key %q length: %d", key, len(raw))
+			return fmt.Errorf("wrong key length: %d", len(raw))
 		}
 
 		return nil

@@ -256,7 +256,8 @@ func (c *ContainerConfigV1Alpha1) Validate(validation.RuntimeMode, ...validation
 
 	for i, env := range c.ContainerEnvironment {
 		if !strings.Contains(env, "=") {
-			validationErrors = errors.Join(validationErrors, fmt.Errorf("environment[%d]: %q must be in KEY=value form", i, env))
+			// don't include the entry: it might be a secret (e.g. "TOKEN:value")
+			validationErrors = errors.Join(validationErrors, fmt.Errorf("environment[%d]: must be in KEY=value form", i))
 		}
 	}
 

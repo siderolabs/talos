@@ -14,6 +14,8 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/maps"
 	"github.com/siderolabs/gen/xslices"
+
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 // Populate populates the config download URL with values replacing variables.
@@ -27,7 +29,7 @@ func Populate(ctx context.Context, downloadURL string, st state.State) (string, 
 func PopulateVariables(ctx context.Context, downloadURL string, st state.State, variables []*Variable) (string, error) {
 	u, err := url.Parse(downloadURL)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse URL: %w", err)
+		return "", fmt.Errorf("failed to parse URL: %w", redactable.RedactURLError(err))
 	}
 
 	query := u.Query()
