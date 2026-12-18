@@ -9,4 +9,6 @@ const (
 	TokenTypeKMS = "sideroKMS"
 	// TokenTypeTPM is TPM assisted encryption token.
 	TokenTypeTPM = "talos-tpm2"
+	// TokenTypeKeyVolume identifies a slot enrolled with a separate key volume.
+	TokenTypeKeyVolume = "talos-key-volume"
 )

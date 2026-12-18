@@ -1590,6 +1590,11 @@ func (e *EncryptionKey) KMS() config.EncryptionKeyKMS {
 	return e.KeyKMS
 }
 
+// KeyVolume implements the config.EncryptionKey interface.
+func (e *EncryptionKey) KeyVolume() config.EncryptionKeyVolume {
+	return nil // supported only in VolumeConfig documents
+}
+
 // TPM implements the config.Provider interface.
 func (e *EncryptionKey) TPM() config.EncryptionKeyTPM {
 	if e.KeyTPM == nil {

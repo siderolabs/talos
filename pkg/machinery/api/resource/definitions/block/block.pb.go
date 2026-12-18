@@ -769,8 +769,10 @@ type EncryptionKey struct {
 	TpmpcRs []int64 `protobuf:"varint,7,rep,packed,name=tpmpc_rs,json=tpmpcRs,proto3" json:"tpmpc_rs,omitempty"`
 	// Only for Type == "tpm":
 	TpmPubKeyPcRs []int64 `protobuf:"varint,8,rep,packed,name=tpm_pub_key_pc_rs,json=tpmPubKeyPcRs,proto3" json:"tpm_pub_key_pc_rs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Only for Type == "keyVolume":
+	KeyVolumeDevice string `protobuf:"bytes,9,opt,name=key_volume_device,json=keyVolumeDevice,proto3" json:"key_volume_device,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *EncryptionKey) Reset() {
@@ -857,6 +859,13 @@ func (x *EncryptionKey) GetTpmPubKeyPcRs() []int64 {
 		return x.TpmPubKeyPcRs
 	}
 	return nil
+}
+
+func (x *EncryptionKey) GetKeyVolumeDevice() string {
+	if x != nil {
+		return x.KeyVolumeDevice
+	}
+	return ""
 }
 
 // EncryptionSpec is the spec for volume encryption.
@@ -3380,7 +3389,7 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"\x10firmware_version\x18\x13 \x01(\tR\x0ffirmwareVersion\x12,\n" +
 	"\x12device_mapper_name\x18\x14 \x01(\tR\x10deviceMapperName\x12,\n" +
 	"\x12device_mapper_uuid\x18\x15 \x01(\tR\x10deviceMapperUuid\x12,\n" +
-	"\x12device_mapper_kind\x18\x16 \x01(\tR\x10deviceMapperKind\"\xfb\x02\n" +
+	"\x12device_mapper_kind\x18\x16 \x01(\tR\x10deviceMapperKind\"\xa7\x03\n" +
 	"\rEncryptionKey\x12\x12\n" +
 	"\x04slot\x18\x01 \x01(\x03R\x04slot\x12L\n" +
 	"\x04type\x18\x02 \x01(\x0e28.talos.resource.definitions.enums.BlockEncryptionKeyTypeR\x04type\x12+\n" +
@@ -3389,7 +3398,8 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"%tpm_check_secureboot_status_on_enroll\x18\x05 \x01(\bR tpmCheckSecurebootStatusOnEnroll\x12\"\n" +
 	"\rlock_to_state\x18\x06 \x01(\bR\vlockToState\x12\x19\n" +
 	"\btpmpc_rs\x18\a \x03(\x03R\atpmpcRs\x12(\n" +
-	"\x11tpm_pub_key_pc_rs\x18\b \x03(\x03R\rtpmPubKeyPcRs\"\xcc\x02\n" +
+	"\x11tpm_pub_key_pc_rs\x18\b \x03(\x03R\rtpmPubKeyPcRs\x12*\n" +
+	"\x11key_volume_device\x18\t \x01(\tR\x0fkeyVolumeDevice\"\xcc\x02\n" +
 	"\x0eEncryptionSpec\x12Y\n" +
 	"\bprovider\x18\x01 \x01(\x0e2=.talos.resource.definitions.enums.BlockEncryptionProviderTypeR\bprovider\x12C\n" +
 	"\x04keys\x18\x02 \x03(\v2/.talos.resource.definitions.block.EncryptionKeyR\x04keys\x12\x16\n" +

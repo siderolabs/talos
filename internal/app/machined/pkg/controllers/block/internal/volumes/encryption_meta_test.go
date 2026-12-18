@@ -69,6 +69,7 @@ func assertEqualEncryptionConfigs(t *testing.T, a, b config.EncryptionConfig) {
 		assert.Equal(t, a.Keys()[i].Static(), b.Keys()[i].Static())
 		assert.Equal(t, a.Keys()[i].NodeID(), b.Keys()[i].NodeID())
 		assert.Equal(t, a.Keys()[i].KMS(), b.Keys()[i].KMS())
+		assert.Equal(t, a.Keys()[i].KeyVolume(), b.Keys()[i].KeyVolume())
 		assert.Equal(t, a.Keys()[i].TPM(), b.Keys()[i].TPM())
 		assert.Equal(t, a.Keys()[i].LockToSTATE(), b.Keys()[i].LockToSTATE())
 	}
@@ -106,4 +107,28 @@ func TestUnmarshalEncryptionMeta(t *testing.T) {
 	require.NoError(t, err)
 
 	assertEqualEncryptionConfigs(t, cfg, modernEncryptionConfig())
+}
+
+func TestKeyVolumeEncryptionMetaRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	const device = "/dev/disk/by-id/scsi-key-disk"
+
+	config := blockcfg.EncryptionSpec{
+		EncryptionProvider: blockres.EncryptionProviderLUKS2,
+		EncryptionKeys: []blockcfg.EncryptionKey{{
+			KeySlot:       1,
+			KeyVolumeSpec: &blockcfg.EncryptionKeyVolume{DevicePath: device},
+		}},
+	}
+
+	data, err := volumes.MarshalEncryptionMeta(config)
+	require.NoError(t, err)
+	restored, err := volumes.UnmarshalEncryptionMeta(data)
+	require.NoError(t, err)
+	assertEqualEncryptionConfigs(t, config, restored)
+
+	var volumeConfig blockres.VolumeConfigSpec
+	require.NoError(t, volumes.ConvertEncryptionConfiguration(restored, &volumeConfig))
+	assert.Equal(t, []blockres.EncryptionKey{{Slot: 1, Type: blockres.EncryptionKeyVolume, KeyVolumeDevice: device}}, volumeConfig.Encryption.Keys)
 }

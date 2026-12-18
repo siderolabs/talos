@@ -257,9 +257,15 @@ type EncryptionKey interface {
 	Static() EncryptionKeyStatic
 	NodeID() EncryptionKeyNodeID
 	KMS() EncryptionKeyKMS
+	KeyVolume() EncryptionKeyVolume
 	Slot() int
 	TPM() EncryptionKeyTPM
 	LockToSTATE() bool
+}
+
+// EncryptionKeyVolume identifies a separate local block device holding key material.
+type EncryptionKeyVolume interface {
+	Device() string
 }
 
 // EncryptionKeyStatic ephemeral encryption key.
