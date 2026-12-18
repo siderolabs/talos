@@ -11,6 +11,10 @@ type Options struct {
 	Local bool
 	// Strict mode returns warnings as errors.
 	Strict bool
+	// TalosVersion is the Talos version the configuration is for, such as
+	// v1.14. When set, validation warns about each deprecated field that the
+	// configuration sets and this version has replaced.
+	TalosVersion string
 }
 
 // Option represents an additional validation parameter for the config Validate method.
@@ -37,5 +41,12 @@ func WithLocal() Option {
 func WithStrict() Option {
 	return func(opts *Options) {
 		opts.Strict = true
+	}
+}
+
+// WithTalosVersion sets the Talos version the configuration is for.
+func WithTalosVersion(version string) Option {
+	return func(opts *Options) {
+		opts.TalosVersion = version
 	}
 }

@@ -111,7 +111,10 @@ func (ContainerConfigV1Alpha1) Doc() *encoder.Doc {
 				Description: "Resource limits, applied as cgroup v2 settings.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Resource limits, applied as cgroup v2 settings." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
+			{
+				Deprecated:      "Use `lifecycle.dependsOn` instead.",
+				DeprecatedSince: "v1.15",
+			},
 			{
 				Name:        "lifecycle",
 				Type:        "ContainerLifecycle",
@@ -419,7 +422,10 @@ func (ContainerMount) Doc() *encoder.Doc {
 				Description: "Mount a user, existing, external or inline data volume by name.\n\nThe name is that of a `UserVolumeConfig`, `ExistingVolumeConfig`, `ExternalVolumeConfig`\nor `InlineDataVolumeConfig` document. Volume names are unique across those kinds, so the\nname resolves to one volume. The volume must be declared in the same configuration.\n\nThe volume is mounted from `/var/mnt/<name>` on the host; an inline data volume is a read-only bind\nunder `/run/inline-data-volumes`, which picks up file updates live. The container waits for the\nvolume to be ready before it starts.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Mount a user, existing, external or inline data volume by name." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
+			{
+				Deprecated:      "Use `volume` instead.",
+				DeprecatedSince: "v1.15",
+			},
 			{
 				Name:        "tmpfs",
 				Type:        "TmpfsMount",
@@ -931,7 +937,10 @@ func (ContainerDependsOn) Doc() *encoder.Doc {
 					"etcfiles",
 				},
 			},
-			{},
+			{
+				Deprecated:      "Use `network` instead.",
+				DeprecatedSince: "v1.15",
+			},
 			{
 				Name:        "time",
 				Type:        "bool",

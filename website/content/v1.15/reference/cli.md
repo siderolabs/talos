@@ -3946,10 +3946,11 @@ talosctl validate [flags]
 ### Options
 
 ```
-  -c, --config string         the path of the config file
-  -h, --help[=true|false]     help for validate
-  -m, --mode string           the mode to validate the config for (valid values are metal, cloud, and container)
-      --strict[=true|false]   treat validation warnings as errors
+  -c, --config string          the path of the config file
+  -h, --help[=true|false]      help for validate
+  -m, --mode string            the mode to validate the config for (valid values are metal, cloud, and container)
+      --strict[=true|false]    treat validation warnings as errors
+      --talos-version string   the Talos version the config is for (e.g. v1.14): warn about each deprecated field that version has replaced
 ```
 
 ### SEE ALSO

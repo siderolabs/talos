@@ -2474,3 +2474,102 @@ func TestValidateKubernetesVersions(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateDeprecations(t *testing.T) {
+	t.Parallel()
+
+	const networkWarning = ".machine.network is deprecated since Talos v1.13: " +
+		"All fields within NetworkConfig are deprecated. " +
+		"Use multi-document network config types instead: " +
+		"HostnameConfig, NetworkDeviceConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig."
+
+	endpointURL, err := url.Parse("https://localhost:6443/")
+	require.NoError(t, err)
+
+	config := &v1alpha1.Config{
+		ConfigVersion: "v1alpha1",
+		MachineConfig: &v1alpha1.MachineConfig{
+			MachineType: "worker",
+			MachineCA: &x509.PEMEncodedCertificateAndKey{
+				Crt: []byte("foo"),
+			},
+			MachineKubelet: &v1alpha1.KubeletConfig{ //nolint:staticcheck // test deprecation warning
+				KubeletImage: "ghcr.io/siderolabs/kubelet:v1.35.0",
+			},
+			MachineNetwork: &v1alpha1.NetworkConfig{ //nolint:staticcheck // test deprecation warning
+				NetworkHostname: "worker-1",
+			},
+			MachineFiles: []*v1alpha1.MachineFile{ //nolint:staticcheck // test deprecation warning
+				{FilePath: "/var/example", FileOp: "create"},
+			},
+		},
+		ClusterConfig: &v1alpha1.ClusterConfig{
+			ControlPlane: &v1alpha1.ControlPlaneConfig{ //nolint:staticcheck // test deprecation warning
+				Endpoint: &v1alpha1.Endpoint{endpointURL},
+			},
+		},
+	}
+
+	for _, test := range []struct {
+		name             string
+		talosVersion     string
+		expectedWarnings []string
+		expectedError    string
+	}{
+		{
+			name: "NoVersion",
+			expectedWarnings: []string{
+				`.machine.files is deprecated; use dedicated configuration documents instead`,
+			},
+		},
+		{
+			name:         "BeforeAnyReplacement",
+			talosVersion: "v1.12",
+		},
+		{
+			name:         "NetworkReplaced",
+			talosVersion: "1.13.4",
+			expectedWarnings: []string{
+				networkWarning,
+			},
+		},
+		{
+			name:         "AllReplaced",
+			talosVersion: "v1.15.0-rc.0",
+			expectedWarnings: []string{
+				".machine.kubelet is deprecated since Talos v1.14: " +
+					"Use `KubeletConfig` instead.",
+				networkWarning,
+				".machine.files is deprecated since Talos v1.14: " +
+					"Use dedicated configuration documents such as EtcFileConfig " +
+					"and CRICustomizationConfig instead.",
+				".cluster.controlPlane is deprecated since Talos v1.14: " +
+					"Use `KubeClusterConfig` instead.",
+			},
+		},
+		{
+			name:          "NotAVersion",
+			talosVersion:  "latest",
+			expectedError: "1 error occurred:\n\t* \"latest\" is not a Talos version, such as v1.14\n\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := []validation.Option{validation.WithLocal()}
+			if test.talosVersion != "" {
+				opts = append(opts, validation.WithTalosVersion(test.talosVersion))
+			}
+
+			warnings, errors := config.Validate(runtimeMode{}, opts...)
+
+			assert.Equal(t, test.expectedWarnings, warnings)
+
+			if test.expectedError == "" {
+				assert.NoError(t, errors)
+			} else {
+				assert.EqualError(t, errors, test.expectedError)
+			}
+		})
+	}
+}
