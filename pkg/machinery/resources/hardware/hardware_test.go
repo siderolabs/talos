@@ -63,6 +63,7 @@ func TestRegisterResource(t *testing.T) {
 		&hardware.PCIDevice{},
 		&hardware.PCIDriverRebindConfig{},
 		&hardware.PCIDriverRebindStatus{},
+		&hardware.PCRLockStatus{},
 		&hardware.PCRStatus{},
 		&hardware.Processor{},
 		&hardware.SystemInformation{},
