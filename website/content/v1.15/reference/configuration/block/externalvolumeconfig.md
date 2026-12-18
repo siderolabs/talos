@@ -98,11 +98,11 @@ NFSMountSpec describes NFS mount options.
 |-------|------|-------------|----------|
 |`server` |string |NFS server hostname or IP address.  | |
 |`path` |string |Absolute path of the NFS export.  | |
-|`version` |NFSVersion |NFS protocol version.  |`3`<br />`4`<br />`4.1`<br />`4.2`<br /> |
+|`version` |NFSVersion |NFS protocol version.<br><br>If unset, NFSv3 is used.  |`3`<br />`4`<br />`4.1`<br />`4.2`<br /> |
 |`port` |uint16 |NFS server port. If unset, the kernel default is used.  | |
-|`transport` |NFSTransport |NFS transport protocol. If unset, the kernel default is used.  |`tcp`<br />`tcp6`<br />`udp`<br />`udp6`<br /> |
+|`transport` |NFSTransport |NFS transport protocol.<br><br>If unset, `tcp` or `tcp6` is used, matching the address family of the resolved server address.  |`tcp`<br />`tcp6`<br />`udp`<br />`udp6`<br /> |
 |`mountPort` |uint16 |NFS mount protocol port. Only valid with NFSv3. If unset, rpcbind discovery is used.  | |
-|`mountTransport` |NFSTransport |NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as<br>`transport`. If unset, the kernel default is used.  |`tcp`<br />`tcp6`<br />`udp`<br />`udp6`<br /> |
+|`mountTransport` |NFSTransport |NFS mount transport protocol. Only valid with NFSv3.<br><br>Must use the same address family as `transport`. If unset, the kernel default is used.  |`tcp`<br />`tcp6`<br />`udp`<br />`udp6`<br /> |
 |`locking` |NFSLocking |NFSv3 locking mode. Defaults to local because Talos does not run rpc.statd by default.  |`local`<br />`remote`<br /> |
 |`recovery` |NFSRecovery |Recovery behavior after an NFS request times out. Soft modes can risk data corruption.  |`hard`<br />`soft`<br />`soft-error`<br /> |
 |`timeout` |uint32 |NFS request timeout in deciseconds.  | |

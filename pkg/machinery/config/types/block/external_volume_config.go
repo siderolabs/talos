@@ -138,6 +138,8 @@ type NFSMountSpec struct {
 	NFSPath string `yaml:"path"`
 	//   description: |
 	//     NFS protocol version.
+	//
+	//     If unset, NFSv3 is used.
 	//   values:
 	//     - "3"
 	//     - "4"
@@ -148,7 +150,9 @@ type NFSMountSpec struct {
 	//     NFS server port. If unset, the kernel default is used.
 	NFSPort uint16 `yaml:"port,omitempty"`
 	//   description: |
-	//     NFS transport protocol. If unset, the kernel default is used.
+	//     NFS transport protocol.
+	//
+	//     If unset, `tcp` or `tcp6` is used, matching the address family of the resolved server address.
 	//   values:
 	//     - tcp
 	//     - tcp6
@@ -159,8 +163,9 @@ type NFSMountSpec struct {
 	//     NFS mount protocol port. Only valid with NFSv3. If unset, rpcbind discovery is used.
 	NFSMountPort uint16 `yaml:"mountPort,omitempty"`
 	//   description: |
-	//     NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as
-	//     `transport`. If unset, the kernel default is used.
+	//     NFS mount transport protocol. Only valid with NFSv3.
+	//
+	//     Must use the same address family as `transport`. If unset, the kernel default is used.
 	//   values:
 	//     - tcp
 	//     - tcp6
