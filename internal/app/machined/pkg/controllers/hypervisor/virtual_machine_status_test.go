@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,7 +18,9 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/google/uuid"
 	"github.com/opencontainers/go-digest"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"libvirt.org/go/libvirtxml"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	hypervisorctrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/hypervisor"
@@ -122,6 +123,10 @@ func (c *boundedDomainClient) Active(libvirtdomain.Domain) (bool, error) {
 
 func (c *boundedDomainClient) Info(libvirtdomain.Domain) (libvirtdomain.Info, error) {
 	panic("bounded client used for info")
+}
+
+func (c *boundedDomainClient) Definition(libvirtdomain.Domain) (libvirtdomain.Definition, error) {
+	panic("bounded client used for definition")
 }
 
 func (c *boundedDomainClient) Start(libvirtdomain.Domain, string, ...libvirtdomain.StartOption) error {
@@ -421,6 +426,21 @@ func (s *VirtualMachineStatusSuite) TestUnmanagedDomainIsObservedWithoutSpec() {
 	}, 5*time.Second, 10*time.Millisecond)
 }
 
+// An unreadable definition does not affect the reported power state.
+func (s *VirtualMachineStatusSuite) TestUnreadableDefinitionKeepsThePowerState() {
+	domain := libvirtdomain.Domain{Name: "foreign", UUID: uuid.New()}
+	s.client.domains[domain.Name] = domain
+	s.client.definitionErr = errors.New("invalid domain metadata")
+	s.startObserver()
+
+	s.Require().Eventually(func() bool {
+		status, err := safe.StateGetByID[*hypervisor.VirtualMachineDomainStatus](s.Ctx(), s.State(), domain.Name)
+
+		return err == nil && status.TypedSpec().PowerState == hypervisorhelpers.VirtualMachinePowerStateRunning &&
+			status.TypedSpec().Error == "" && status.TypedSpec().DefinitionDigest == ""
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
 func (s *VirtualMachineStatusSuite) TestDisappearedDomainIsRemovedAfterSuccessfulScan() {
 	domain := libvirtdomain.Domain{Name: "foreign", UUID: uuid.New()}
 	s.client.domains[domain.Name] = domain
@@ -607,7 +627,7 @@ func (s *VirtualMachineStatusSuite) TestRunningStatusReportsRestartPending() {
 	// Still running an older definition, as after a deferred profile edit: pending, yet ready, so
 	// the forced reboot which applies it is not refused.
 	s.client.mu.Lock()
-	s.client.texts[name] = strings.Replace(live.TypedSpec().DomainXML, "</domain>", "<description>older</description></domain>", 1)
+	s.client.texts[name] = olderProfileXML(s.T(), live.TypedSpec().DomainXML)
 	s.client.mu.Unlock()
 
 	s.events <- struct{}{}
@@ -827,6 +847,43 @@ func (s *VirtualMachineStatusSuite) TestStoppedAndRunningAreObserved() {
 	s.Create(second)
 	s.assertStatus("vm2", "stopped", hypervisorhelpers.VirtualMachineStageReady, "")
 	s.assertStatus("vm1", "running", hypervisorhelpers.VirtualMachineStageReady, "")
+}
+
+// A domain still on its previous definition is not ready.
+func (s *VirtualMachineStatusSuite) TestRunningStatusWaitsForTheDomainToApplyItsDefinition() {
+	name := "vm1"
+	domain := libvirtdomain.Domain{Name: name, UUID: libvirtdomain.UUID(uuid.MustParse(machineUUID), name)}
+
+	s.client.mu.Lock()
+	s.client.domains[name] = domain
+	s.client.texts[name] = `<domain><name>vm1</name></domain>`
+	s.client.mu.Unlock()
+
+	s.Create(newRenderableSpec(name, "running"))
+	s.start()
+
+	s.assertStatus(name, "running", hypervisorhelpers.VirtualMachineStagePending, "domain has not applied its definition yet")
+
+	var current string
+
+	s.Require().Eventually(func() bool {
+		spec, err := safe.StateGetByID[*hypervisor.VirtualMachineDomainSpec](s.Ctx(), s.State(), name)
+		if err != nil {
+			return false
+		}
+
+		current = spec.TypedSpec().DomainXML
+
+		return current != ""
+	}, 5*time.Second, 10*time.Millisecond)
+
+	s.client.mu.Lock()
+	s.client.texts[name] = current
+	s.client.mu.Unlock()
+
+	s.events <- struct{}{}
+
+	s.assertStatus(name, "running", hypervisorhelpers.VirtualMachineStageReady, "")
 }
 
 // stateSince waits for the named status to reach powerState and stage, and returns when it entered them.
@@ -1588,4 +1645,22 @@ func (s *VirtualMachineStatusSuite) TestCPUPartitionStatus() {
 	ctest.SetCPUPartition(&s.DefaultSuite, runtimeres.CPUPartitionStatusSpec{Error: `root kubepods: CPUs "8-15" are offline`})
 	s.assertStatus("vm1", "unknown", hypervisorhelpers.VirtualMachineStageError,
 		`virtual machine "vm1": CPU placement unavailable: CPU partition policy of the boot failed: root kubepods: CPUs "8-15" are offline`)
+}
+
+// olderProfileXML changes only a hardware profile field, which a domain may keep running until a cold boot.
+func olderProfileXML(t *testing.T, domainXML string) string {
+	t.Helper()
+
+	var desc libvirtxml.Domain
+
+	require.NoError(t, desc.Unmarshal(domainXML))
+	require.NotNil(t, desc.OS)
+	require.NotNil(t, desc.OS.Type)
+
+	desc.OS.Type.Machine = "pc-q35-older"
+
+	text, err := desc.Marshal()
+	require.NoError(t, err)
+
+	return text
 }
