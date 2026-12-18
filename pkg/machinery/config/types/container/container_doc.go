@@ -872,7 +872,7 @@ func (ContainerResourceLimits) Doc() *encoder.Doc {
 				Name:        "cpu",
 				Type:        "string",
 				Note:        "",
-				Description: "CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`.\n\n`1000m` is one core.",
+				Description: "CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`.\n\n`1000m` is one core. The ceiling also sets the container's `cpu.weight`, as the kubelet\nweighs a pod by its CPU request: under contention the container gets a share\nproportional to its ceiling, and the containers root weighs as the sum of the ceilings of\nthe running containers, never less than one core. A container without a CPU ceiling gets the minimum weight: it\nonly gets CPU time the other workloads leave idle.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{

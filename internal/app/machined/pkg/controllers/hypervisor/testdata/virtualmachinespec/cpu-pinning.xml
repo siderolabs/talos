@@ -3,6 +3,7 @@
   <memory unit="bytes">4294967296</memory>
   <vcpu>3</vcpu>
   <cputune>
+    <shares>118</shares>
     <vcpupin vcpu="0" cpuset="8"></vcpupin>
     <vcpupin vcpu="1" cpuset="9-10"></vcpupin>
     <emulatorpin cpuset="0-1"></emulatorpin>

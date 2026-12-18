@@ -461,7 +461,7 @@ ContainerResourceLimits are hard ceilings.
 
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
-|`cpu` |string |CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`.<br><br>`1000m` is one core. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+|`cpu` |string |CPU ceiling in millicores, mapped onto cgroup v2 `cpu.max`.<br><br>`1000m` is one core. The ceiling also sets the container's `cpu.weight`, as the kubelet<br>weighs a pod by its CPU request: under contention the container gets a share<br>proportional to its ceiling, and the containers root weighs as the sum of the ceilings of<br>the running containers, never less than one core. A container without a CPU ceiling gets the minimum weight: it<br>only gets CPU time the other workloads leave idle. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 cpu: 1500m
 {{< /highlight >}}</details> | |
 |`memory` |string |Memory ceiling, mapped onto cgroup v2 `memory.max`.<br><br>Exceeding it OOM-kills the container. <details><summary>Show example(s)</summary>{{< highlight yaml >}}

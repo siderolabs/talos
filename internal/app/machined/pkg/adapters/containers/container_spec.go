@@ -10,6 +10,7 @@ import (
 	"github.com/containerd/cgroups/v3/cgroup2"
 	"github.com/containerd/containerd/v2/pkg/oci"
 
+	"github.com/siderolabs/talos/internal/pkg/cgroup"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
 
@@ -116,16 +117,20 @@ func (a containerResourcesSpec) CgroupResources() *cgroup2.Resources {
 		cgroupResources.Memory.Swap = new(int64(*spec.SwapLimit)) //nolint:gosec
 	}
 
+	// The weight follows the limit, as the kubelet weighs a Guaranteed pod by its CPU request, which
+	// equals its limit: a container without a limit gets the minimum weight, so under contention it only
+	// runs on CPU its limited siblings leave idle.
+	cgroupResources.CPU = &cgroup2.CPU{
+		Weight: new(cgroup.WorkloadCPUWeight(spec.CPULimit)),
+	}
+
 	if spec.CPULimit > 0 {
-		// cpu.max is a quota over a period, unlike the weight used elsewhere in Talos: this is a
-		// ceiling, not a share.
+		// cpu.max is a quota over a period: this is the ceiling, the weight above is the share.
 		const period = 100000
 
 		quota := int64(spec.CPULimit) * period / 1000 //nolint:gosec
 
-		cgroupResources.CPU = &cgroup2.CPU{
-			Max: cgroup2.NewCPUMax(&quota, new(uint64(period))),
-		}
+		cgroupResources.CPU.Max = cgroup2.NewCPUMax(&quota, new(uint64(period)))
 	}
 
 	return cgroupResources

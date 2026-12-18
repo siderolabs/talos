@@ -1187,7 +1187,11 @@ type VirtualMachineDomainStatusSpec struct {
 	VcpUs        uint32                                          `protobuf:"varint,7,opt,name=vcp_us,json=vcpUs,proto3" json:"vcp_us,omitempty"`
 	Interfaces   []*VirtualMachineGuestInterfaceSpec             `protobuf:"bytes,8,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	// Definition is the digest of the definition Talos started the domain from, empty when unowned.
-	Definition    string `protobuf:"bytes,9,opt,name=definition,proto3" json:"definition,omitempty"`
+	Definition string `protobuf:"bytes,9,opt,name=definition,proto3" json:"definition,omitempty"`
+	// CPULimit is the CPU limit in millicores of the running definition, zero without one.
+	CpuLimit uint64 `protobuf:"varint,10,opt,name=cpu_limit,json=cpuLimit,proto3" json:"cpu_limit,omitempty"`
+	// Partition is the resource partition of the running definition.
+	Partition     string `protobuf:"bytes,11,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1281,6 +1285,20 @@ func (x *VirtualMachineDomainStatusSpec) GetInterfaces() []*VirtualMachineGuestI
 func (x *VirtualMachineDomainStatusSpec) GetDefinition() string {
 	if x != nil {
 		return x.Definition
+	}
+	return ""
+}
+
+func (x *VirtualMachineDomainStatusSpec) GetCpuLimit() uint64 {
+	if x != nil {
+		return x.CpuLimit
+	}
+	return 0
+}
+
+func (x *VirtualMachineDomainStatusSpec) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -2498,7 +2516,7 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"cloud_init\x18\x04 \x01(\tR\tcloudInit\x12/\n" +
 	"\x13observed_generation\x18\x05 \x01(\tR\x12observedGeneration\x12\x1b\n" +
 	"\tstop_mode\x18\x06 \x01(\tR\bstopMode\x12!\n" +
-	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\xb5\x03\n" +
+	"\fstop_request\x18\a \x01(\tR\vstopRequest\"\xf0\x03\n" +
 	"\x1eVirtualMachineDomainStatusSpec\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12l\n" +
 	"\vpower_state\x18\x02 \x01(\x0e2K.talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerStateR\n" +
@@ -2513,7 +2531,10 @@ const file_resource_definitions_hypervisor_hypervisor_proto_rawDesc = "" +
 	"interfaces\x12\x1e\n" +
 	"\n" +
 	"definition\x18\t \x01(\tR\n" +
-	"definition\"Q\n" +
+	"definition\x12\x1b\n" +
+	"\tcpu_limit\x18\n" +
+	" \x01(\x04R\bcpuLimit\x12\x1c\n" +
+	"\tpartition\x18\v \x01(\tR\tpartition\"Q\n" +
 	"\x1aVirtualMachineFirmwareSpec\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1f\n" +
 	"\vsecure_boot\x18\x02 \x01(\bR\n" +
