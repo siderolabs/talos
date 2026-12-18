@@ -39,6 +39,7 @@ type PCRStatusController struct {
 
 	numberOfExtensions int
 	unlockedSince      time.Time
+	lockStatusCreated  bool
 }
 
 // Name implements controller.Controller interface.
@@ -72,6 +73,10 @@ func (ctrl *PCRStatusController) Outputs() []controller.Output {
 	return []controller.Output{
 		{
 			Type: hardware.PCRStatusType,
+			Kind: controller.OutputExclusive,
+		},
+		{
+			Type: hardware.PCRLockStatusType,
 			Kind: controller.OutputExclusive,
 		},
 	}
@@ -140,7 +145,7 @@ func (ctrl *PCRStatusController) Run(ctx context.Context, r controller.Runtime, 
 
 			if len(waitingFor) > 0 {
 				if warn {
-					logger.Warn("TPM is not locked yet, privileged processes can unseal TPM-sealed disk encryption keys",
+					logger.Warn("TPM is not locked yet, privileged processes can unseal TPM-sealed disk encryption keys, CRI won't start until the TPM is locked",
 						zap.Duration("unlocked_for", time.Since(ctrl.unlockedSince).Round(time.Second)),
 						zap.Strings("waiting_for", waitingFor),
 					)
@@ -155,7 +160,19 @@ func (ctrl *PCRStatusController) Run(ctx context.Context, r controller.Runtime, 
 
 			ctrl.numberOfExtensions++
 			warnCh = nil
-		case 2: // nothing to do, we are done
+
+			fallthrough
+		case 2:
+			// the PCR is locked, announce it (e.g. CRI waits for it to start)
+			if !ctrl.lockStatusCreated {
+				if err := safe.WriterModify(ctx, r, hardware.NewPCRLockStatus(constants.UKIPCR), func(*hardware.PCRLockStatus) error {
+					return nil
+				}); err != nil {
+					return fmt.Errorf("error creating PCRLockStatus resource: %w", err)
+				}
+
+				ctrl.lockStatusCreated = true
+			}
 		}
 
 		r.ResetRestartBackoff()
