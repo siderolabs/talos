@@ -150,34 +150,8 @@ func Upgrade(ctx context.Context, cluster UpgradeProvider, options UpgradeOption
 func prePullImages(ctx context.Context, talosClient *client.Client, options UpgradeOptions) error {
 	for _, service := range []string{kubeAPIServer, kubeControllerManager, kubeScheduler} {
 		for _, node := range options.controlPlaneNodes {
-			var current string
-
-			if options.images[service].repository != "" {
-				// Use the same effective config as the patcher, including on mixed Talos versions.
-				_, cfg, stop, err := watchControlPlaneConfig(client.WithNode(ctx, node), talosClient, service)
-				if err != nil {
-					return fmt.Errorf("error fetching %s config on node %s: %w", service, node, err)
-				}
-
-				stop()
-
-				current, err = staticPodImage(cfg)
-				if err != nil {
-					return err
-				}
-			}
-
-			imageRef := options.targetImage(service, current)
-			options.Log(" > %q: pre-pulling %s", node, imageRef)
-
-			//nolint:staticcheck // using legacy method, but should be refactored
-			err := talosClient.ImagePull(client.WithNode(ctx, node), common.ContainerdNamespace_NS_CRI, imageRef)
-			if err != nil {
-				if status.Code(err) == codes.Unimplemented {
-					options.Log(" < %q: not implemented, skipping", node)
-				} else {
-					return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
-				}
+			if err := prePullImage(ctx, talosClient, options, node, service); err != nil {
+				return err
 			}
 		}
 	}
@@ -187,24 +161,57 @@ func prePullImages(ctx context.Context, talosClient *client.Client, options Upgr
 	}
 
 	for node := range xiter.Concat(slices.Values(options.controlPlaneNodes), slices.Values(options.workerNodes)) {
-		kubeletSpec, err := safe.StateGet[*k8s.KubeletSpec](client.WithNode(ctx, node), talosClient.State(), resource.NewMetadata(k8s.NamespaceName, k8s.KubeletSpecType, kubelet, resource.VersionUndefined))
+		if err := prePullImage(ctx, talosClient, options, node, kubelet); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func prePullImage(ctx context.Context, talosClient *client.Client, options UpgradeOptions, node, service string) error {
+	ctx = client.WithNode(ctx, node)
+	ns := common.ContainerdNamespace_NS_CRI
+
+	var current string
+
+	if service == kubelet {
+		ns = common.ContainerdNamespace_NS_SYSTEM
+
+		spec, err := safe.StateGetByID[*k8s.KubeletSpec](ctx, talosClient.State(), kubelet)
 		if err != nil {
 			return fmt.Errorf("error fetching kubelet spec on node %s: %w", node, err)
 		}
 
-		imageRef := options.targetImage(kubelet, kubeletSpec.TypedSpec().Image)
-
-		options.Log(" > %q: pre-pulling %s", node, imageRef)
-
-		//nolint:staticcheck // using legacy method, but should be refactored
-		err = talosClient.ImagePull(client.WithNode(ctx, node), common.ContainerdNamespace_NS_SYSTEM, imageRef)
+		current = spec.TypedSpec().Image
+	} else if options.images[service].repository != "" {
+		// Use the same effective config as the patcher, including on mixed Talos versions.
+		_, cfg, stop, err := watchControlPlaneConfig(ctx, talosClient, service)
 		if err != nil {
-			if status.Code(err) == codes.Unimplemented {
-				options.Log(" < %q: not implemented, skipping", node)
-			} else {
-				return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
-			}
+			return fmt.Errorf("error fetching %s config on node %s: %w", service, node, err)
 		}
+
+		stop()
+
+		current, err = staticPodImage(cfg)
+		if err != nil {
+			return err
+		}
+	}
+
+	imageRef := options.targetImage(service, current)
+	options.Log(" > %q: pre-pulling %s", node, imageRef)
+
+	//nolint:staticcheck // using legacy method, but should be refactored
+	err := talosClient.ImagePull(ctx, ns, imageRef)
+	if status.Code(err) == codes.Unimplemented {
+		options.Log(" < %q: not implemented, skipping", node)
+
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
 	}
 
 	return nil

@@ -7,19 +7,28 @@
 package provision
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/blang/semver/v4"
+	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/siderolabs/gen/maps"
 	"github.com/siderolabs/gen/xslices"
 
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/mgmt/helpers"
+	"github.com/siderolabs/talos/pkg/cluster/kubernetes"
 	"github.com/siderolabs/talos/pkg/images"
+	"github.com/siderolabs/talos/pkg/machinery/api/common"
+	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
+	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility"
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/version"
 )
 
@@ -169,6 +178,64 @@ func (suite *K8sCompatibilitySuite) TestAllVersions() {
 		suite.waitForClusterHealth()
 
 		suite.runE2E(suite.versionsSequence[i])
+	}
+
+	suite.pinKubernetesImages(suite.versionsSequence[len(suite.versionsSequence)-1])
+}
+
+// Repeat the final upgrade with the digests already pulled on a control plane node.
+func (suite *K8sCompatibilitySuite) pinKubernetesImages(k8sVersion string) {
+	c, err := suite.clusterAccess.Client()
+	suite.Require().NoError(err)
+
+	node := suite.clusterAccess.NodesByType(machine.TypeControlPlane)[0]
+	ctx := client.WithNode(suite.ctx, node.InternalIP.String())
+	refs := make(map[string]string)
+
+	for _, ns := range []common.ContainerdNamespace{common.ContainerdNamespace_NS_CRI, common.ContainerdNamespace_NS_SYSTEM} {
+		stream, err := c.ImageService().List(ctx, &machineapi.ImageServiceListRequest{
+			Containerd: &common.ContainerdInstance{Driver: common.ContainerDriver_CRI, Namespace: ns},
+		})
+		suite.Require().NoError(err)
+
+		for {
+			image, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+
+			suite.Require().NoError(err)
+
+			refs[image.Name] = image.Name + "@" + image.Digest
+		}
+	}
+
+	tag := ":v" + k8sVersion
+	options := kubernetes.UpgradeOptions{
+		UpgradeKubelet:            true,
+		KubeletImageRef:           refs[constants.KubeletImage+tag],
+		APIServerImageRef:         refs[constants.KubernetesAPIServerImage+tag],
+		ControllerManagerImageRef: refs[constants.KubernetesControllerManagerImage+tag],
+		SchedulerImageRef:         refs[constants.KubernetesSchedulerImage+tag],
+		ProxyImageRef:             refs[constants.KubeProxyImage+tag],
+	}
+
+	suite.runKubernetesUpgrade(k8sVersion, k8sVersion, options)
+	suite.waitForClusterHealth()
+
+	for _, n := range suite.Cluster.Info().Nodes {
+		nodeCtx := client.WithNode(suite.ctx, n.IPs[0].String())
+		cfg, err := safe.StateGetByID[*config.MachineConfig](nodeCtx, c.State(), config.ActiveID)
+		suite.Require().NoError(err)
+
+		suite.Assert().Equal(options.KubeletImageRef, cfg.Config().K8sKubeletConfig().Image())
+
+		if n.Type.IsControlPlane() {
+			suite.Assert().Equal(options.APIServerImageRef, cfg.Config().K8sAPIServerConfig().Image())
+			suite.Assert().Equal(options.ControllerManagerImageRef, cfg.Config().K8sControllerManagerConfig().Image())
+			suite.Assert().Equal(options.SchedulerImageRef, cfg.Config().K8sSchedulerConfig().Image())
+			suite.Assert().Equal(options.ProxyImageRef, cfg.Config().K8sProxyConfig().Image())
+		}
 	}
 }
 
