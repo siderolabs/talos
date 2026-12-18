@@ -466,6 +466,16 @@ func (container *Container) StaticEndpointsConfig() config.StaticEndpointsConfig
 	return nil
 }
 
+// TopologyConfig implements config.Config interface.
+func (container *Container) TopologyConfig() config.TopologyConfig {
+	// take first, since this doc is not named
+	if docs := findMatchingDocs[config.TopologyConfig](container.documents); len(docs) > 0 {
+		return docs[0]
+	}
+
+	return nil
+}
+
 // PCIDriverRebindConfig implements config.Config interface.
 func (container *Container) PCIDriverRebindConfig() config.PCIDriverRebindConfig {
 	return config.WrapPCIDriverRebindConfig(findMatchingDocs[config.PCIDriverRebindConfig](container.documents)...)

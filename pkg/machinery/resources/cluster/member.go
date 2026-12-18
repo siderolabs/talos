@@ -34,6 +34,7 @@ type MemberSpec struct {
 	MachineType     machine.Type  `yaml:"machineType" protobuf:"4"`
 	OperatingSystem string        `yaml:"operatingSystem" protobuf:"5"`
 	ControlPlane    *ControlPlane `yaml:"controlPlane,omitempty" protobuf:"6"`
+	Topology        *TopologySpec `yaml:"topology,omitempty" protobuf:"7"`
 }
 
 // NewMember initializes a Member resource.
@@ -69,6 +70,10 @@ func (MemberExtension) ResourceDefinition() meta.ResourceDefinitionSpec {
 			{
 				Name:     "Addresses",
 				JSONPath: `{.addresses}`,
+			},
+			{
+				Name:     "Zone",
+				JSONPath: `{.topology.zone}`,
 			},
 		},
 	}

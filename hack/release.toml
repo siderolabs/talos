@@ -29,6 +29,24 @@ etcd: 3.7.5
 Talos is built with Go 1.27.5.
 """
 
+    [notes.10_node_topology]
+        title = "Node Topology"
+        description = """\
+The new `TopologyConfig` document sets the topology (provider, region and zone) of a node.
+The topology is resolved from an ordered list of sources, and the first source that resolves a topology is used:
+
+* `platform`: the platform metadata (e.g. the cloud instance region and zone);
+* `network`: a topology for each network prefix, picked by the node addresses (the most specific prefix wins);
+* `static`: a fixed topology.
+
+The resolved topology is published as the `NodeTopology` resource, and it is shared with the other cluster members
+via the discovery service, so each `Member` carries the topology of its node.
+
+With `labelKubernetesNode: true` (disabled by default), the Kubernetes node is labeled with the resolved region and zone
+(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`). Empty values are not applied, and labels set in the
+machine configuration take precedence. Do not enable it if a cloud controller manager also manages these labels.
+"""
+
     [notes.20_disk_image_guids]
         title = "Disk Image GUIDs"
         description = """\

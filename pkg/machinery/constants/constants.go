@@ -407,6 +407,12 @@ const (
 	// LabelExcludeFromExternalLB can be set on a node to exclude it from external load balancers.
 	LabelExcludeFromExternalLB = "node.kubernetes.io/exclude-from-external-load-balancers"
 
+	// LabelTopologyRegion is the well-known node label for the node's region.
+	LabelTopologyRegion = "topology.kubernetes.io/region"
+
+	// LabelTopologyZone is the well-known node label for the node's zone.
+	LabelTopologyZone = "topology.kubernetes.io/zone"
+
 	// ManifestsDirectory is the directory that contains all static manifests.
 	ManifestsDirectory = KubernetesConfigBaseDir + "/" + "manifests"
 

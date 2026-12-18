@@ -1421,6 +1421,12 @@
       ],
       "description": "DiscoveryServiceConfig is a config document to configure a discovery service."
     },
+    "cluster.PlatformTopologySourceConfig": {
+      "properties": {},
+      "additionalProperties": false,
+      "type": "object",
+      "description": "PlatformTopologySourceConfig defines a source of topology configuration using platform configuration.\\nMust remain empty - it's a marker, the actual configuration is provided by the platform.\\n"
+    },
     "cluster.StaticEndpointsConfigV1Alpha1": {
       "properties": {
         "apiVersion": {
@@ -1470,6 +1476,113 @@
         "kind"
       ],
       "description": "StaticEndpointsConfig is a config document to provide a static list of control plane endpoints.\\nTalos discovers control plane endpoints dynamically from the discovery service, the Kubernetes API server endpoints, and the cluster control plane endpoint.\\nThe control plane endpoints are used by worker nodes to reach trustd, and by control plane nodes to join etcd.\\nThis document provides a static list of control plane node addresses and hostnames which is merged with the dynamically discovered endpoints.\\nIt is useful when the discovery service is not available, or in clusters without Kubernetes.\\n\\nThe list is not trusted: every connection is authenticated with TLS, and unreachable endpoints are skipped.\\nEndpoints don't include a port, as the port is defined by the service being accessed.\\n"
+    },
+    "cluster.StaticTopologySourceConfig": {
+      "properties": {
+        "provider": {
+          "type": "string",
+          "title": "provider",
+          "description": "Provider defines the cloud provider for the cluster.\n",
+          "markdownDescription": "Provider defines the cloud provider for the cluster.",
+          "x-intellij-html-description": "\u003cp\u003eProvider defines the cloud provider for the cluster.\u003c/p\u003e\n"
+        },
+        "region": {
+          "type": "string",
+          "title": "region",
+          "description": "Region defines the cloud region for the cluster.\n",
+          "markdownDescription": "Region defines the cloud region for the cluster.",
+          "x-intellij-html-description": "\u003cp\u003eRegion defines the cloud region for the cluster.\u003c/p\u003e\n"
+        },
+        "zone": {
+          "type": "string",
+          "title": "zone",
+          "description": "Zone defines the cloud zone for the cluster.\n",
+          "markdownDescription": "Zone defines the cloud zone for the cluster.",
+          "x-intellij-html-description": "\u003cp\u003eZone defines the cloud zone for the cluster.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "StaticTopologySourceConfig defines a source of topology configuration using static configuration."
+    },
+    "cluster.TopologyConfigV1Alpha1": {
+      "properties": {
+        "apiVersion": {
+          "enum": [
+            "v1alpha1"
+          ],
+          "title": "apiVersion",
+          "description": "apiVersion is the API version of the resource.\n",
+          "markdownDescription": "apiVersion is the API version of the resource.",
+          "x-intellij-html-description": "\u003cp\u003eapiVersion is the API version of the resource.\u003c/p\u003e\n"
+        },
+        "kind": {
+          "enum": [
+            "TopologyConfig"
+          ],
+          "title": "kind",
+          "description": "kind is the kind of the resource.\n",
+          "markdownDescription": "kind is the kind of the resource.",
+          "x-intellij-html-description": "\u003cp\u003ekind is the kind of the resource.\u003c/p\u003e\n"
+        },
+        "labelKubernetesNode": {
+          "type": "boolean",
+          "title": "labelKubernetesNode",
+          "description": "Label the Kubernetes node with the resolved region and zone\n(topology.kubernetes.io/region and topology.kubernetes.io/zone).\n\nDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\n\nDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.\n",
+          "markdownDescription": "Label the Kubernetes node with the resolved region and zone\n(`topology.kubernetes.io/region` and `topology.kubernetes.io/zone`).\n\nDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\n\nDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.",
+          "x-intellij-html-description": "\u003cp\u003eLabel the Kubernetes node with the resolved region and zone\n(\u003ccode\u003etopology.kubernetes.io/region\u003c/code\u003e and \u003ccode\u003etopology.kubernetes.io/zone\u003c/code\u003e).\u003c/p\u003e\n\n\u003cp\u003eDisabled by default. Empty values are not applied, and labels set in the machine\nconfiguration take precedence.\u003c/p\u003e\n\n\u003cp\u003eDo not enable it if a cloud controller manager also manages these labels:\nboth would update the same labels and may keep overwriting each other.\u003c/p\u003e\n"
+        },
+        "source": {
+          "items": {
+            "$ref": "#/$defs/cluster.TopologySourceConfig"
+          },
+          "type": "array",
+          "title": "source",
+          "description": "Sources are used to configure the topology of the node.\n\nSources are evaluated in order, and the first source that resolves a topology is used.\nA config patch replaces the whole list, as appending would change the precedence.\n",
+          "markdownDescription": "Sources are used to configure the topology of the node.\n\nSources are evaluated in order, and the first source that resolves a topology is used.\nA config patch replaces the whole list, as appending would change the precedence.",
+          "x-intellij-html-description": "\u003cp\u003eSources are used to configure the topology of the node.\u003c/p\u003e\n\n\u003cp\u003eSources are evaluated in order, and the first source that resolves a topology is used.\nA config patch replaces the whole list, as appending would change the precedence.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "apiVersion",
+        "kind"
+      ],
+      "description": "TopologyConfig is a config document to configure node topology.\\nTopologyConfig is a config document to configure node topology.\\n"
+    },
+    "cluster.TopologySourceConfig": {
+      "properties": {
+        "network": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/cluster.StaticTopologySourceConfig"
+            }
+          },
+          "type": "object",
+          "title": "network",
+          "description": "Network topology source is used to configure the topology of the node based on network configuration.\n",
+          "markdownDescription": "Network topology source is used to configure the topology of the node based on network configuration.",
+          "x-intellij-html-description": "\u003cp\u003eNetwork topology source is used to configure the topology of the node based on network configuration.\u003c/p\u003e\n"
+        },
+        "platform": {
+          "$ref": "#/$defs/cluster.PlatformTopologySourceConfig",
+          "title": "platform",
+          "description": "Platform topology source is used to configure the topology of the node using platform configuration.\n",
+          "markdownDescription": "Platform topology source is used to configure the topology of the node using platform configuration.",
+          "x-intellij-html-description": "\u003cp\u003ePlatform topology source is used to configure the topology of the node using platform configuration.\u003c/p\u003e\n"
+        },
+        "static": {
+          "$ref": "#/$defs/cluster.StaticTopologySourceConfig",
+          "title": "static",
+          "description": "Static topology source is used to configure the topology of the node using static configuration.\n",
+          "markdownDescription": "Static topology source is used to configure the topology of the node using static configuration.",
+          "x-intellij-html-description": "\u003cp\u003eStatic topology source is used to configure the topology of the node using static configuration.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "TopologySourceConfig defines a source of topology configuration for a node."
     },
     "container.ContainerAddressing": {
       "properties": {
@@ -10515,6 +10628,9 @@
     },
     {
       "$ref": "#/$defs/cluster.StaticEndpointsConfigV1Alpha1"
+    },
+    {
+      "$ref": "#/$defs/cluster.TopologyConfigV1Alpha1"
     },
     {
       "$ref": "#/$defs/container.ContainerConfigV1Alpha1"
