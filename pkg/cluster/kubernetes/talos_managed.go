@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
@@ -32,7 +31,6 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/siderolabs/talos/pkg/cluster"
-	"github.com/siderolabs/talos/pkg/kubernetes"
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/config"
@@ -54,25 +52,6 @@ func ValidateImageReference(ref string) error {
 	_, err := name.ParseReference(ref)
 	if err != nil {
 		return fmt.Errorf("invalid image reference: %w", err)
-	}
-
-	return nil
-}
-
-// Validate checks all image references in the upgrade options.
-func (options *UpgradeOptions) Validate() error {
-	images := map[string]string{
-		"kubelet":            options.KubeletImage,
-		"apiserver":          options.APIServerImage,
-		"controller-manager": options.ControllerManagerImage,
-		"scheduler":          options.SchedulerImage,
-		"proxy":              options.ProxyImage,
-	}
-
-	for name, image := range images {
-		if err := ValidateImageReference(image); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
 	}
 
 	return nil
@@ -169,22 +148,10 @@ func Upgrade(ctx context.Context, cluster UpgradeProvider, options UpgradeOption
 }
 
 func prePullImages(ctx context.Context, talosClient *client.Client, options UpgradeOptions) error {
-	for _, imageRef := range []string{
-		fmt.Sprintf("%s:v%s", options.APIServerImage, options.Path.ToVersion()),
-		fmt.Sprintf("%s:v%s", options.ControllerManagerImage, options.Path.ToVersion()),
-		fmt.Sprintf("%s:v%s", options.SchedulerImage, options.Path.ToVersion()),
-	} {
+	for _, service := range []string{kubeAPIServer, kubeControllerManager, kubeScheduler} {
 		for _, node := range options.controlPlaneNodes {
-			options.Log(" > %q: pre-pulling %s", node, imageRef)
-
-			//nolint:staticcheck // using legacy method, but should be refactored
-			err := talosClient.ImagePull(client.WithNode(ctx, node), common.ContainerdNamespace_NS_CRI, imageRef)
-			if err != nil {
-				if status.Code(err) == codes.Unimplemented {
-					options.Log(" < %q: not implemented, skipping", node)
-				} else {
-					return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
-				}
+			if err := prePullImage(ctx, talosClient, options, node, service); err != nil {
+				return err
 			}
 		}
 	}
@@ -194,25 +161,57 @@ func prePullImages(ctx context.Context, talosClient *client.Client, options Upgr
 	}
 
 	for node := range xiter.Concat(slices.Values(options.controlPlaneNodes), slices.Values(options.workerNodes)) {
-		kubeletSpec, err := safe.StateGet[*k8s.KubeletSpec](client.WithNode(ctx, node), talosClient.State(), resource.NewMetadata(k8s.NamespaceName, k8s.KubeletSpecType, kubelet, resource.VersionUndefined))
+		if err := prePullImage(ctx, talosClient, options, node, kubelet); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func prePullImage(ctx context.Context, talosClient *client.Client, options UpgradeOptions, node, service string) error {
+	ctx = client.WithNode(ctx, node)
+	ns := common.ContainerdNamespace_NS_CRI
+
+	var current string
+
+	if service == kubelet {
+		ns = common.ContainerdNamespace_NS_SYSTEM
+
+		spec, err := safe.StateGetByID[*k8s.KubeletSpec](ctx, talosClient.State(), kubelet)
 		if err != nil {
 			return fmt.Errorf("error fetching kubelet spec on node %s: %w", node, err)
 		}
 
-		imageSuffix := extractKubeletVersionSuffix(kubeletSpec.TypedSpec().Image)
-		imageRef := fmt.Sprintf("%s:v%s%s", options.KubeletImage, options.Path.ToVersion(), imageSuffix)
-
-		options.Log(" > %q: pre-pulling %s", node, imageRef)
-
-		//nolint:staticcheck // using legacy method, but should be refactored
-		err = talosClient.ImagePull(client.WithNode(ctx, node), common.ContainerdNamespace_NS_SYSTEM, imageRef)
+		current = spec.TypedSpec().Image
+	} else if options.images[service].repository != "" {
+		// Use the same effective config as the patcher, including on mixed Talos versions.
+		_, cfg, stop, err := watchControlPlaneConfig(ctx, talosClient, service)
 		if err != nil {
-			if status.Code(err) == codes.Unimplemented {
-				options.Log(" < %q: not implemented, skipping", node)
-			} else {
-				return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
-			}
+			return fmt.Errorf("error fetching %s config on node %s: %w", service, node, err)
 		}
+
+		stop()
+
+		current, err = staticPodImage(cfg)
+		if err != nil {
+			return err
+		}
+	}
+
+	imageRef := options.targetImage(service, current)
+	options.Log(" > %q: pre-pulling %s", node, imageRef)
+
+	//nolint:staticcheck // using legacy method, but should be refactored
+	err := talosClient.ImagePull(ctx, ns, imageRef)
+	if status.Code(err) == codes.Unimplemented {
+		options.Log(" < %q: not implemented, skipping", node)
+
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("error pre-pulling %s on %s: %w", imageRef, node, err)
 	}
 
 	return nil
@@ -233,10 +232,22 @@ func upgradeStaticPod(ctx context.Context, cluster UpgradeProvider, options Upgr
 func upgradeKubeProxy(ctx context.Context, cluster UpgradeProvider, options UpgradeOptions) error {
 	options.Log("updating kube-proxy to version %q", options.Path.ToVersion())
 
+	c, err := cluster.Client()
+	if err != nil {
+		return err
+	}
+
 	for _, node := range options.controlPlaneNodes {
 		options.Log(" > %q: starting update", node)
 
-		if err := patchNodeConfig(ctx, cluster, node, options.EncoderOpt, patchKubeProxy(options)); err != nil {
+		// If the image is omitted, the default comes from the node's Talos version.
+		cfg, err := safe.StateGetByID[*k8s.BootstrapManifestsConfig](client.WithNode(ctx, node), c.State(), k8s.BootstrapManifestsConfigID)
+		if err != nil {
+			return fmt.Errorf("error fetching bootstrap manifests config on node %s: %w", node, err)
+		}
+
+		patch := patchKubeProxy(options, cfg.TypedSpec().ProxyImage)
+		if err := patchNodeConfig(ctx, cluster, node, options.EncoderOpt, patch); err != nil && !errors.Is(err, errUpdateSkipped) {
 			return fmt.Errorf("error updating node %q: %w", node, err)
 		}
 	}
@@ -244,17 +255,14 @@ func upgradeKubeProxy(ctx context.Context, cluster UpgradeProvider, options Upgr
 	return nil
 }
 
-func patchKubeProxy(
-	options UpgradeOptions,
-) func(config.Container) (configpatcher.Patch, error) {
+func patchKubeProxy(options UpgradeOptions, current string) func(config.Container) (configpatcher.Patch, error) {
 	return func(cfg config.Container) (configpatcher.Patch, error) {
-		if options.DryRun {
-			options.Log(" > skipped in dry-run")
-
-			return nil, nil
+		image, err := options.imageForPatch(kubeProxy, current)
+		if err != nil {
+			return nil, err
 		}
 
-		return stdpatches.PreparePatch(stdpatches.WithKubeProxyImage(stdpatches.GuessVersionContractKubeProxy(cfg), fmt.Sprintf("%s:v%s", options.ProxyImage, options.Path.ToVersion())))
+		return stdpatches.PreparePatch(stdpatches.WithKubeProxyImage(stdpatches.GuessVersionContractKubeProxy(cfg), image))
 	}
 }
 
@@ -384,10 +392,10 @@ func upgradeStaticPodOnNode(ctx context.Context, cluster UpgradeProvider, option
 		return nil
 	}
 
-	options.Log(" > %q: machine configuration patched", node)
-	options.Log(" > %q: waiting for %s pod update", node, service)
-
 	if !skipConfigWait {
+		options.Log(" > %q: machine configuration patched", node)
+		options.Log(" > %q: waiting for %s pod update", node, service)
+
 		select {
 		case ev := <-watchCh:
 			switch ev.Type {
@@ -414,86 +422,39 @@ func upgradeStaticPodOnNode(ctx context.Context, cluster UpgradeProvider, option
 
 var errUpdateSkipped = errors.New("update skipped")
 
-func staticPodImage(logUpdate func(oldImage string), imageName, containerImage string, options UpgradeOptions) (string, error) {
-	image := fmt.Sprintf("%s:v%s", imageName, options.Path.ToVersion())
-
-	if containerImage == image {
-		return "", errUpdateSkipped
+func staticPodImage(cfg resource.Resource) (string, error) {
+	switch r := cfg.(type) {
+	case *k8s.APIServerConfig:
+		return r.TypedSpec().Image, nil
+	case *k8s.ControllerManagerConfig:
+		return r.TypedSpec().Image, nil
+	case *k8s.SchedulerConfig:
+		return r.TypedSpec().Image, nil
+	default:
+		return "", fmt.Errorf("unsupported service config %T", cfg)
 	}
-
-	logUpdate(containerImage)
-
-	if options.DryRun {
-		return "", errUpdateSkipped
-	}
-
-	return image, nil
 }
 
-//nolint:gocyclo
 func upgradeStaticPodPatcher(
 	options UpgradeOptions, service string, configResource resource.Resource,
 ) func(config.Container) (configpatcher.Patch, error) {
 	return func(cfg config.Container) (configpatcher.Patch, error) {
-		var configImage string
-
-		switch r := configResource.(type) {
-		case *k8s.APIServerConfig:
-			configImage = r.TypedSpec().Image
-		case *k8s.ControllerManagerConfig:
-			configImage = r.TypedSpec().Image
-		case *k8s.SchedulerConfig:
-			configImage = r.TypedSpec().Image
-		default:
-			return nil, fmt.Errorf("unsupported service config %T", configResource)
+		current, err := staticPodImage(configResource)
+		if err != nil {
+			return nil, err
 		}
 
-		logUpdate := func(oldImage string) {
-			oldVersion, _ := kubernetes.VersionFromImageRef(oldImage)
-
-			if oldVersion == "" {
-				oldVersion = options.Path.FromVersion()
-			}
-
-			oldVersion = strings.TrimLeft(oldVersion, "v")
-
-			options.Log(" > update %s: %s -> %s", service, oldVersion, options.Path.ToVersion())
-
-			if options.DryRun {
-				options.Log(" > skipped in dry-run")
-			}
+		image, err := options.imageForPatch(service, current)
+		if err != nil {
+			return nil, err
 		}
 
 		switch service {
 		case kubeAPIServer:
-			image, err := staticPodImage(logUpdate,
-				options.APIServerImage,
-				configImage,
-				options)
-			if err != nil {
-				return nil, err
-			}
-
 			return stdpatches.PreparePatch(stdpatches.WithKubeAPIServerImage(stdpatches.GuessVersionContractKubeAPIServer(cfg), image))
 		case kubeControllerManager:
-			image, err := staticPodImage(logUpdate,
-				options.ControllerManagerImage,
-				configImage,
-				options)
-			if err != nil {
-				return nil, err
-			}
-
 			return stdpatches.PreparePatch(stdpatches.WithKubeControllerManagerImage(stdpatches.GuessVersionContractKubeControllerManager(cfg), image))
 		case kubeScheduler:
-			image, err := staticPodImage(logUpdate,
-				options.SchedulerImage,
-				configImage,
-				options)
-			if err != nil {
-				return nil, err
-			}
-
 			return stdpatches.PreparePatch(stdpatches.WithKubeSchedulerImage(stdpatches.GuessVersionContractKubeScheduler(cfg), image))
 		default:
 			return nil, fmt.Errorf("unsupported service %q", service)

@@ -25,10 +25,27 @@ import (
 var upgradeK8sCmd = &cobra.Command{
 	Use:   "upgrade-k8s",
 	Short: "Upgrade Kubernetes control plane in the Talos cluster.",
-	Long:  `Command runs upgrade of Kubernetes control plane components between specified versions.`,
-	Args:  cobra.NoArgs,
+	Long: `Upgrade Kubernetes control plane components between specified versions.
+
+For repository flags such as --apiserver-image, Talos adds the
+target version tag and keeps an existing digest if the repository and
+tag match.
+
+Use an image reference flag to specify an exact image with a tag matching --to,
+for example --apiserver-image-ref registry.example.com/kube-apiserver:v1.35.0@sha256:<digest>.
+Omit the digest from the reference to remove an existing pin.`,
+	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
+
+		// An explicit reference replaces the default repository for this component.
+		opts := upgradeOptions
+
+		for _, image := range upgradeImageFlags(&opts) {
+			if cmd.Flags().Changed(image.name + "-ref") {
+				*image.repository = ""
+			}
+		}
 
 		clientFactory, err := NewClientFactory(ctx, &upgradeK8sCmdFlags)
 		if err != nil {
@@ -46,11 +63,27 @@ var upgradeK8sCmd = &cobra.Command{
 			return err
 		}
 
-		return upgradeKubernetes(ctx, c)
+		return upgradeKubernetes(ctx, c, opts)
 	},
 }
 
 var upgradeOptions k8s.UpgradeOptions
+
+type upgradeImageFlag struct {
+	name            string
+	repository, ref *string
+	defaultRepo     string
+}
+
+func upgradeImageFlags(opts *k8s.UpgradeOptions) []upgradeImageFlag {
+	return []upgradeImageFlag{
+		{"kubelet-image", &opts.KubeletImage, &opts.KubeletImageRef, constants.KubeletImage},
+		{"apiserver-image", &opts.APIServerImage, &opts.APIServerImageRef, constants.KubernetesAPIServerImage},
+		{"controller-manager-image", &opts.ControllerManagerImage, &opts.ControllerManagerImageRef, constants.KubernetesControllerManagerImage},
+		{"scheduler-image", &opts.SchedulerImage, &opts.SchedulerImageRef, constants.KubernetesSchedulerImage},
+		{"proxy-image", &opts.ProxyImage, &opts.ProxyImageRef, constants.KubeProxyImage},
+	}
+}
 
 var upgradeK8sCmdFlags struct {
 	FromVersion string
@@ -71,11 +104,16 @@ func init() {
 	upgradeK8sCmd.Flags().BoolVar(&upgradeOptions.UpgradeKubelet, "upgrade-kubelet", true, "upgrade kubelet service")
 	upgradeK8sCmd.Flags().BoolVar(&upgradeOptions.DryRun, "dry-run", false, "skip the actual upgrade and show the upgrade plan instead")
 
-	upgradeK8sCmd.Flags().StringVar(&upgradeOptions.KubeletImage, "kubelet-image", constants.KubeletImage, "kubelet image to use")
-	upgradeK8sCmd.Flags().StringVar(&upgradeOptions.APIServerImage, "apiserver-image", constants.KubernetesAPIServerImage, "kube-apiserver image to use")
-	upgradeK8sCmd.Flags().StringVar(&upgradeOptions.ControllerManagerImage, "controller-manager-image", constants.KubernetesControllerManagerImage, "kube-controller-manager image to use")
-	upgradeK8sCmd.Flags().StringVar(&upgradeOptions.SchedulerImage, "scheduler-image", constants.KubernetesSchedulerImage, "kube-scheduler image to use")
-	upgradeK8sCmd.Flags().StringVar(&upgradeOptions.ProxyImage, "proxy-image", constants.KubeProxyImage, "kube-proxy image to use")
+	for _, image := range upgradeImageFlags(&upgradeOptions) {
+		help := "exact image reference tagged with the target version, optionally with a digest"
+		if image.name == "kubelet-image" {
+			help += " (applies to all nodes, overriding per-node -fat and -slim variants)"
+		}
+
+		upgradeK8sCmd.Flags().StringVar(image.repository, image.name, image.defaultRepo, "image repository without a tag or digest")
+		upgradeK8sCmd.Flags().StringVar(image.ref, image.name+"-ref", "", help)
+		upgradeK8sCmd.MarkFlagsMutuallyExclusive(image.name, image.name+"-ref")
+	}
 
 	// manifest sync related options
 	upgradeK8sCmd.Flags().BoolVar(&upgradeOptions.ForceManifests, "manifests-force", false, "whether to recreate objects that contain immutable field changes")
@@ -88,7 +126,7 @@ func init() {
 	addCommand(upgradeK8sCmd)
 }
 
-func upgradeKubernetes(ctx context.Context, c *client.Client) error {
+func upgradeKubernetes(ctx context.Context, c *client.Client, upgradeOptions k8s.UpgradeOptions) error {
 	clientProvider := &cluster.ConfigClientProvider{
 		DefaultClient: c,
 	}
