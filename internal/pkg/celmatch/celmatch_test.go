@@ -5,11 +5,15 @@
 package celmatch_test
 
 import (
+	"maps"
 	"reflect"
 	"sync"
 	"testing"
 
 	celgo "cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
+	"github.com/siderolabs/gen/optional"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,8 +32,9 @@ func TestExpressions(t *testing.T) {
 	t.Parallel()
 
 	volumes := []*blockpb.DiscoveredVolumeSpec{
-		{PartitionLabel: "META", Name: "", Size: 1048576},
-		{PartitionLabel: "META", Name: "talosmeta", Size: 1048576},
+		{PartitionLabel: "META", Name: "", Size: 1048576, Parent: "sda"},
+		{PartitionLabel: "META", Name: "talosmeta", Size: 1048576, Parent: "sda"},
+		{PartitionLabel: "META", Name: "talosmeta", Size: 1048576, Parent: "loop0"},
 		{PartitionLabel: "META", Name: "talosmeta", Size: 2097152},
 		{PartitionLabel: "META", Name: "xfs", Size: 1048576},
 		{PartitionLabel: "STATE", Name: "xfs"},
@@ -41,6 +46,13 @@ func TestExpressions(t *testing.T) {
 		{ParentDevPath: "/dev/sda", PartitionIndex: 1},
 		{ParentDevPath: "/dev/sda", PartitionIndex: 2},
 		{ParentDevPath: "/dev/sdb", PartitionIndex: 1},
+	}
+
+	// the volume locators are evaluated with all combinations of the system disk and boot disk variables
+	volumeVariables := []map[string]any{
+		{"system_disk": true, "boot_disk": types.OptionalOf(types.True)},
+		{"system_disk": false, "boot_disk": types.OptionalOf(types.False)},
+		{"system_disk": false, "boot_disk": types.OptionalNone},
 	}
 
 	disks := []map[string]any{
@@ -69,10 +81,11 @@ func TestExpressions(t *testing.T) {
 			expected: `system_disk`,
 		},
 		{
-			name:     "meta",
-			expr:     celmatch.Meta(),
-			env:      celenv.VolumeLocator(),
-			expected: `volume.partition_label == "META" && volume.name in ["", "talosmeta"] && volume.size == 1048576u`,
+			name: "meta",
+			expr: celmatch.Meta(),
+			env:  celenv.VolumeLocator(),
+			expected: "volume.partition_label == \"META\" && volume.name in [\"\", \"talosmeta\"] && volume.size == 1048576u &&\n" +
+				`!volume.parent.startsWith("loop") && boot_disk.orValue(true)`,
 		},
 		{
 			name:     "image cache ISO",
@@ -91,6 +104,18 @@ func TestExpressions(t *testing.T) {
 			expr:     celmatch.VolumePartitionLabelNonEmpty("STATE"),
 			env:      celenv.VolumeLocator(),
 			expected: `volume.partition_label == "STATE" && volume.name != ""`,
+		},
+		{
+			name:     "partition label on system disk",
+			expr:     celmatch.VolumePartitionLabelOnSystemDisk("STATE"),
+			env:      celenv.VolumeLocator(),
+			expected: `volume.partition_label == "STATE" && (system_disk || !boot_disk.hasValue())`,
+		},
+		{
+			name:     "partition label non-empty on system disk",
+			expr:     celmatch.VolumePartitionLabelNonEmptyOnSystemDisk("STATE"),
+			env:      celenv.VolumeLocator(),
+			expected: `volume.partition_label == "STATE" && volume.name != "" && (system_disk || !boot_disk.hasValue())`,
 		},
 		{
 			name:     "partition index",
@@ -119,7 +144,12 @@ func TestExpressions(t *testing.T) {
 			switch test.env {
 			case celenv.VolumeLocator():
 				for _, volume := range volumes {
-					contexts = append(contexts, map[string]any{"volume": volume})
+					for _, variables := range volumeVariables {
+						ctx := maps.Clone(variables)
+						ctx["volume"] = volume
+
+						contexts = append(contexts, ctx)
+					}
 				}
 			case celenv.DiskLocator():
 				contexts = disks
@@ -161,6 +191,8 @@ func TestShared(t *testing.T) {
 		celmatch.ImageCacheISO,
 		func() cel.Expression { return celmatch.VolumePartitionLabel("ETCD") },
 		func() cel.Expression { return celmatch.VolumePartitionLabelNonEmpty("ETCD") },
+		func() cel.Expression { return celmatch.VolumePartitionLabelOnSystemDisk("ETCD") },
+		func() cel.Expression { return celmatch.VolumePartitionLabelNonEmptyOnSystemDisk("ETCD") },
 		func() cel.Expression { return celmatch.VolumePartitionIndex("/dev/vda", 3) },
 		func() cel.Expression { return celmatch.DiskDevPath("/dev/vda") },
 	} {
@@ -170,6 +202,8 @@ func TestShared(t *testing.T) {
 	// different parameters build different expressions
 	assert.NotEqual(t, astPointer(celmatch.VolumePartitionLabel("A")), astPointer(celmatch.VolumePartitionLabel("B")))
 	assert.NotEqual(t, astPointer(celmatch.VolumePartitionLabel("A")), astPointer(celmatch.VolumePartitionLabelNonEmpty("A")))
+	assert.NotEqual(t, astPointer(celmatch.VolumePartitionLabel("A")), astPointer(celmatch.VolumePartitionLabelOnSystemDisk("A")))
+	assert.NotEqual(t, astPointer(celmatch.VolumePartitionLabelOnSystemDisk("A")), astPointer(celmatch.VolumePartitionLabelNonEmptyOnSystemDisk("A")))
 	assert.NotEqual(t, astPointer(celmatch.VolumePartitionIndex("/dev/vda", 1)), astPointer(celmatch.VolumePartitionIndex("/dev/vda", 2)))
 
 	// concurrent callers get the same expression
@@ -224,4 +258,57 @@ func TestAllocs(t *testing.T) {
 	})
 
 	assert.Zero(t, allocs, "cached expressions should not allocate")
+}
+
+func TestMetaBootDisk(t *testing.T) {
+	t.Parallel()
+
+	meta := &blockpb.DiscoveredVolumeSpec{PartitionLabel: "META", Size: 1048576, Parent: "sda"}
+	metaOnLoop := &blockpb.DiscoveredVolumeSpec{PartitionLabel: "META", Size: 1048576, Parent: "loop0"}
+
+	for _, test := range []struct {
+		name     string
+		volume   *blockpb.DiscoveredVolumeSpec
+		bootDisk ref.Val
+		expected bool
+	}{
+		{name: "on the boot disk", volume: meta, bootDisk: types.OptionalOf(types.True), expected: true},
+		{name: "not on the boot disk", volume: meta, bootDisk: types.OptionalOf(types.False), expected: false},
+		{name: "boot disk unknown", volume: meta, bootDisk: types.OptionalNone, expected: true},
+		{name: "loop device", volume: metaOnLoop, bootDisk: types.OptionalNone, expected: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			matches, err := celmatch.Meta().EvalBool(celenv.VolumeLocator(), map[string]any{
+				"volume":      test.volume,
+				"system_disk": false,
+				"boot_disk":   test.bootDisk,
+			})
+			require.NoError(t, err)
+
+			assert.Equal(t, test.expected, matches)
+		})
+	}
+
+	// while the boot disk is still being detected, the META volume can't be matched, but other volumes can be ruled out
+	for _, test := range []struct {
+		name     string
+		volume   *blockpb.DiscoveredVolumeSpec
+		expected optional.Optional[bool]
+	}{
+		{name: "META", volume: meta, expected: optional.None[bool]()},
+		{name: "STATE", volume: &blockpb.DiscoveredVolumeSpec{PartitionLabel: "STATE", Parent: "sda"}, expected: optional.Some(false)},
+	} {
+		t.Run("pending "+test.name, func(t *testing.T) {
+			t.Parallel()
+
+			matches, err := celmatch.Meta().EvalBoolPartial(celenv.VolumeLocator(), map[string]any{
+				"volume": test.volume,
+			}, "system_disk", "boot_disk")
+			require.NoError(t, err)
+
+			assert.Equal(t, test.expected, matches)
+		})
+	}
 }

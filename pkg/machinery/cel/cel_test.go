@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 
+	"cel.dev/cel-go/common/types"
+	"github.com/siderolabs/gen/optional"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -176,6 +178,71 @@ func TestCELEvalFromYAML(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, test.expected, val)
+		})
+	}
+}
+
+func TestCELEvalBoolPartial(t *testing.T) {
+	t.Parallel()
+
+	env := celenv.VolumeLocator()
+
+	expr := cel.MustExpression(cel.ParseBooleanExpression(`volume.partition_label == "META" && boot_disk.orValue(true)`, env))
+
+	for _, test := range []struct {
+		name string
+
+		values   map[string]any
+		unknowns []string
+
+		expected optional.Optional[bool]
+	}{
+		{
+			name:     "known",
+			values:   map[string]any{"volume": &block.DiscoveredVolumeSpec{PartitionLabel: "META"}, "boot_disk": types.OptionalOf(types.False)},
+			expected: optional.Some(false),
+		},
+		{
+			name:     "none",
+			values:   map[string]any{"volume": &block.DiscoveredVolumeSpec{PartitionLabel: "META"}, "boot_disk": types.OptionalNone},
+			expected: optional.Some(true),
+		},
+		{
+			name:     "unknown",
+			values:   map[string]any{"volume": &block.DiscoveredVolumeSpec{PartitionLabel: "META"}},
+			unknowns: []string{"boot_disk", "system_disk"},
+			expected: optional.None[bool](),
+		},
+		{
+			name:     "unknown, but doesn't matter",
+			values:   map[string]any{"volume": &block.DiscoveredVolumeSpec{PartitionLabel: "STATE"}},
+			unknowns: []string{"boot_disk", "system_disk"},
+			expected: optional.Some(false),
+		},
+		{
+			name:     "unknown is ignored even if bound",
+			values:   map[string]any{"volume": &block.DiscoveredVolumeSpec{PartitionLabel: "META"}, "boot_disk": types.OptionalOf(types.True)},
+			unknowns: []string{"boot_disk"},
+			expected: optional.None[bool](),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			// partial and full evaluation of the same expression share no state
+			for range 2 {
+				val, err := expr.EvalBoolPartial(env, test.values, test.unknowns...)
+				require.NoError(t, err)
+
+				assert.Equal(t, test.expected, val)
+
+				if v, ok := test.expected.Get(); ok {
+					full, err := expr.EvalBool(env, test.values)
+					require.NoError(t, err)
+
+					assert.Equal(t, v, full)
+				}
+			}
 		})
 	}
 }

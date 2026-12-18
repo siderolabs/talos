@@ -39,6 +39,20 @@ The images are still reproducible: the same inputs produce the same image.
 This lets Talos tell apart the disks created from different images, e.g. the disk of a host and the disks of its Talos guests.
 """
 
+    [notes.02_boot_disk]
+        title = "System Disk Detection"
+        description = """\
+Talos now detects the disk it was booted from (`talosctl get bootdisk`): the disk holding the boot partition and a META partition.
+The META partition is located on the boot disk, and STATE is located on the system disk (the disk of META), so another disk with a Talos layout
+(e.g. the disk of a Talos guest which shows up on the host) never takes over the system volumes.
+If the boot disk can't be determined (e.g. PXE boot, or several disks created from the same Talos disk image), META and STATE are located on any disk, as before
+(if several disks have STATE, the one on the system disk is preferred).
+
+The system disk (`talosctl get systemdisk`) is now the disk of the META volume Talos uses, and it doesn't change while the machine is running.
+
+Volume selectors (e.g. `volumeSelector` of `ExistingVolumeConfig`) can use the `system_disk` and `boot_disk` variables.
+"""
+
     [notes.20_trustd_listen_addresses]
         title = "trustd Listen Addresses"
         description = """\

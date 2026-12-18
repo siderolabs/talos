@@ -24,24 +24,41 @@ import (
 // the driver is loaded, with no way to detect that the scan is still in progress.
 const DefaultWaitTimeout = 30 * time.Second
 
+// DefaultSettleTimeout is the default bound on waiting for the discovery of the disk holding the boot partition
+// to complete.
+//
+// A disk is probed as a whole, so its partitions normally show up together, but the partitions the kernel has
+// no device for yet are published a bit later, and so is the layout of the stacked devices (MD arrays, multipath).
+const DefaultSettleTimeout = 2 * time.Second
+
 // Waiter tracks the bounded wait for the boot partition to be discovered.
 //
 // The wait starts on the first call to Discovered with the boot partition not discovered, and ends when the
 // boot partition is discovered, or the timeout expires: either way, the wait is done once, and never restarts.
+//
+// Once the boot partition is discovered, the disk holding it might still be discovered partially: Settled
+// tracks the (short) wait for that, which is also done once.
 type Waiter struct {
 	timeout  time.Duration
 	deadline time.Time
 	timer    *time.Timer
 	done     bool
+
+	settleTimeout  time.Duration
+	settleDeadline time.Time
 }
 
-// NewWaiter creates a Waiter with the given timeout (DefaultWaitTimeout if zero).
-func NewWaiter(timeout time.Duration) *Waiter {
+// NewWaiter creates a Waiter with the given timeouts (DefaultWaitTimeout and DefaultSettleTimeout if zero).
+func NewWaiter(timeout, settleTimeout time.Duration) *Waiter {
 	if timeout <= 0 {
 		timeout = DefaultWaitTimeout
 	}
 
-	return &Waiter{timeout: timeout}
+	if settleTimeout <= 0 {
+		settleTimeout = DefaultSettleTimeout
+	}
+
+	return &Waiter{timeout: timeout, settleTimeout: settleTimeout}
 }
 
 // TimerC returns the channel to wake up the caller when the wait times out (nil if not waiting).
@@ -87,7 +104,7 @@ func (w *Waiter) Discovered(logger *zap.Logger, partitionUUID string, discovered
 		logger.Info("waiting for the boot partition to be discovered", zap.String("partition_uuid", partitionUUID), zap.Duration("timeout", w.timeout))
 
 		w.deadline = time.Now().Add(w.timeout)
-		w.timer = time.NewTimer(w.timeout)
+		w.resetTimer(w.timeout)
 
 		return false
 	}
@@ -101,4 +118,30 @@ func (w *Waiter) Discovered(logger *zap.Logger, partitionUUID string, discovered
 	w.done = true
 
 	return true
+}
+
+// Settled reports whether a boot disk resolution which might still change should be accepted as final.
+//
+// The wait starts on the first call, and ends when the settle timeout expires.
+func (w *Waiter) Settled(logger *zap.Logger, reason string) bool {
+	if w.settleDeadline.IsZero() {
+		logger.Info("waiting for the boot disk discovery to settle", zap.String("reason", reason), zap.Duration("timeout", w.settleTimeout))
+
+		w.settleDeadline = time.Now().Add(w.settleTimeout)
+		w.resetTimer(w.settleTimeout)
+
+		return false
+	}
+
+	return !time.Now().Before(w.settleDeadline)
+}
+
+func (w *Waiter) resetTimer(d time.Duration) {
+	if w.timer == nil {
+		w.timer = time.NewTimer(d)
+
+		return
+	}
+
+	w.timer.Reset(d)
 }

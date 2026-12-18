@@ -23,7 +23,6 @@ import (
 	"github.com/siderolabs/gen/xslices"
 	"go.uber.org/zap"
 
-	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/bootpartition"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/volumes"
 	"github.com/siderolabs/talos/internal/pkg/encryption"
 	"github.com/siderolabs/talos/internal/pkg/encryption/helpers"
@@ -32,16 +31,11 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/proto"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
-	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 )
 
 // VolumeManagerController manages volumes in the system, converting VolumeConfig resources to VolumeStatuses.
 type VolumeManagerController struct {
-	// BootPartitionWaitTimeout bounds the wait for the boot partition to be discovered before the volumes
-	// might be declared missing, defaults to bootpartition.DefaultWaitTimeout.
-	BootPartitionWaitTimeout time.Duration
-
 	// observedDiskSizes tracks the size of the parent disk (by volume ID) the partition volume was last grown for.
 	observedDiskSizes map[string]uint64
 }
@@ -76,20 +70,14 @@ func (ctrl *VolumeManagerController) Inputs() []controller.Input {
 		},
 		{
 			Namespace: block.NamespaceName,
-			Type:      block.SystemDiskType,
-			ID:        optional.Some(block.SystemDiskID),
+			Type:      block.BootDiskType,
+			ID:        optional.Some(block.BootDiskID),
 			Kind:      controller.InputWeak,
 		},
 		{
 			Namespace: block.NamespaceName,
 			Type:      block.DiscoveredVolumesStatusType,
 			ID:        optional.Some(block.DiscoveredVolumesStatusID),
-			Kind:      controller.InputWeak,
-		},
-		{
-			Namespace: runtime.NamespaceName,
-			Type:      runtime.BootPartitionStatusType,
-			ID:        optional.Some(runtime.BootPartitionStatusID),
 			Kind:      controller.InputWeak,
 		},
 		{
@@ -141,15 +129,11 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 
 	shouldRetry := false
 
-	bootPartition := bootpartition.NewWaiter(ctrl.BootPartitionWaitTimeout)
-	defer bootPartition.Stop()
-
 	for {
 		select {
 		case <-r.EventCh():
 		case <-ctx.Done():
 			return nil
-		case <-bootPartition.TimerC():
 		case <-retryTicker.C:
 			if !shouldRetry {
 				continue
@@ -170,22 +154,20 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 			return fmt.Errorf("error fetching discovered volumes: %w", err)
 		}
 
-		// the devices are ready, but the disk the machine was booted from might still be enumerating:
-		// don't declare the volumes missing before the boot partition is discovered
-		if devicesReady {
-			bootPartitionUUID, err := ctrl.bootPartitionUUID(ctx, r)
-			if err != nil {
-				return err
-			}
-
-			devicesReady = bootPartition.Discovered(logger, bootPartitionUUID, func(yield func(string) bool) {
-				for dv := range discoveredVolumes.All() {
-					if !yield(dv.TypedSpec().PartitionUUID) {
-						return
-					}
-				}
-			})
+		bootDisk, err := safe.ReaderGetByID[*block.BootDisk](ctx, r, block.BootDiskID)
+		if err != nil && !state.IsNotFoundError(err) {
+			return fmt.Errorf("error fetching boot disk: %w", err)
 		}
+
+		bootDiskState := volumes.PendingDisk()
+
+		if bootDisk != nil {
+			bootDiskState = volumes.KnownDisk(bootDisk.TypedSpec().DevPath)
+		}
+
+		// the devices are ready, but the disk the machine was booted from might still be enumerating:
+		// don't declare the volumes missing before the boot disk is detected
+		devicesReady = devicesReady && bootDisk != nil
 
 		discoveredVolumesSpecs, err := safe.Map(discoveredVolumes, func(dv *block.DiscoveredVolume) (*blockpb.DiscoveredVolumeSpec, error) {
 			spec := &blockpb.DiscoveredVolumeSpec{}
@@ -199,11 +181,6 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 		disks, err := safe.ReaderListAll[*block.Disk](ctx, r)
 		if err != nil {
 			return fmt.Errorf("error fetching disks: %w", err)
-		}
-
-		systemDisk, err := safe.ReaderGetByID[*block.SystemDisk](ctx, r, block.SystemDiskID)
-		if err != nil && !state.IsNotFoundError(err) {
-			return fmt.Errorf("error fetching system disk: %w", err)
 		}
 
 		volumeLifecycle, err := safe.ReaderGetByID[*block.VolumeLifecycle](ctx, r, block.VolumeLifecycleID)
@@ -229,15 +206,8 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 				return volumes.DiskContext{}, err
 			}
 
-			var optionalSystemDisk optional.Optional[bool]
-
-			if systemDisk != nil {
-				optionalSystemDisk = optional.Some(d.Metadata().ID() == systemDisk.TypedSpec().DiskID)
-			}
-
 			return volumes.DiskContext{
-				Disk:       spec,
-				SystemDisk: optionalSystemDisk,
+				Disk: spec,
 			}, nil
 		})
 		if err != nil {
@@ -406,6 +376,8 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 					ParentFinalizer:         parentFinalizer,
 					DiscoveredVolumes:       discoveredVolumesSpecs,
 					Disks:                   diskSpecs,
+					BootDisk:                bootDiskState,
+					SystemDisk:              systemDiskState(volumeStatuses[constants.MetaPartitionLabel]),
 					DevicesReady:            devicesReady,
 					PreviousWaveProvisioned: vc.TypedSpec().Provisioning.Wave <= fullyProvisionedWave,
 					EncryptionHelpers: encryption.Helpers{
@@ -722,18 +694,23 @@ func (ctrl *VolumeManagerController) getSaltGetter(r controller.Reader) helpers.
 	}
 }
 
-// bootPartitionUUID returns the partition UUID of the boot partition, or an empty string if it's not known.
-func (ctrl *VolumeManagerController) bootPartitionUUID(ctx context.Context, r controller.Reader) (string, error) {
-	bootPartition, err := safe.ReaderGetByID[*runtime.BootPartitionStatus](ctx, r, runtime.BootPartitionStatusID)
-	if err != nil {
-		if state.IsNotFoundError(err) {
-			return "", nil
-		}
-
-		return "", fmt.Errorf("error fetching boot partition status: %w", err)
+// systemDiskState returns the state of the system disk: the disk of the META volume.
+//
+// It is derived from the META volume status the volume manager maintains itself, not from the SystemDisk resource
+// (which follows it): a volume on the system disk is not declared missing in the window between META being located
+// and SystemDisk being updated. META has no provisioning, so it's processed before the volumes provisioned on
+// the system disk, and the system disk is known for them in the same pass META is located.
+func systemDiskState(metaStatus *block.VolumeStatus) volumes.DiskState {
+	switch {
+	case metaStatus == nil:
+		return volumes.PendingDisk()
+	case metaStatus.TypedSpec().ParentLocation != "":
+		return volumes.KnownDisk(metaStatus.TypedSpec().ParentLocation)
+	case metaStatus.TypedSpec().Phase == block.VolumePhaseMissing:
+		return volumes.NoDisk()
+	default:
+		return volumes.PendingDisk()
 	}
-
-	return bootPartition.TypedSpec().PartitionUUID, nil
 }
 
 // ownershipAppliedInPlace reports whether the mount controller applies a change of the mode or owner of a mounted
