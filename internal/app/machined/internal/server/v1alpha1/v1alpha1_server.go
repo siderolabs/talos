@@ -2707,17 +2707,12 @@ func (s *Server) PacketCapture(in *machine.PacketCaptureRequest, srv machine.Mac
 		// the kernel strips the VLAN header off the ingress frames and reports the tag out-of-band,
 		// so ask afpacket to re-insert it into the packet data, the same way libpcap/tcpdump do
 		afpacket.OptAddVLANHeader(true),
+		// attach the filter before the socket is bound to the interface, so that packets
+		// which don't match the filter never reach the ring
+		afpacket.OptBPFFilter(filter),
 	)
 	if err != nil {
 		return fmt.Errorf("error creating afpacket handle: %w", err)
-	}
-
-	if len(filter) > 0 {
-		if err = handle.SetBPF(filter); err != nil {
-			handle.Close()
-
-			return fmt.Errorf("error setting BPF filter: %w", err)
-		}
 	}
 
 	if err = handle.SetPromiscuous(in.Promiscuous); err != nil {
