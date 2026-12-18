@@ -46,7 +46,11 @@ func init() {
 	createDockerCmd := &cobra.Command{
 		Use:   "docker",
 		Short: "Create a local Docker based kubernetes cluster",
-		Args:  cobra.NoArgs,
+		Long: `Create a local Docker based kubernetes cluster.
+
+This command respects DOCKER_* environment variables.
+If you are using a non-standard Docker socket location, please ensure that DOCKER_HOST is set correctly.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			provisioner, err := providers.Factory(cmd.Context(), providers.DockerProviderName)
 			if err != nil {
