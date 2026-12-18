@@ -25,6 +25,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
 
@@ -368,6 +369,43 @@ type RuntimeSuite struct {
 
 	runner      *fakeTaskRunner
 	pidRecorder *fakePIDRecorder
+
+	attachMu    sync.Mutex
+	attachCalls []string
+	attachErr   error
+}
+
+// recordAttach stands in for re-attaching an instance's interfaces to their bridges.
+func (suite *RuntimeSuite) recordAttach(id string, _ []containers.ContainerNetworkInterfaceSpec) error {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	suite.attachCalls = append(suite.attachCalls, id)
+
+	return suite.attachErr
+}
+
+// failAttach makes every attach fail with err.
+func (suite *RuntimeSuite) failAttach(err error) {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	suite.attachErr = err
+}
+
+// attachCountOf returns how many times the interfaces of id were attached.
+func (suite *RuntimeSuite) attachCountOf(id string) int {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	return len(xslices.Filter(suite.attachCalls, func(call string) bool { return call == id }))
+}
+
+func (suite *RuntimeSuite) attachCount() int {
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	return len(suite.attachCalls)
 }
 
 func TestRuntimeSuite(t *testing.T) {
@@ -381,12 +419,15 @@ func TestRuntimeSuite(t *testing.T) {
 func (suite *RuntimeSuite) SetupTest() {
 	suite.runner = newFakeTaskRunner()
 	suite.pidRecorder = newFakePIDRecorder()
+	suite.attachCalls = nil
+	suite.attachErr = nil
 
 	suite.AfterSetup = func(s *ctest.DefaultSuite) {
 		ctest.CPUPartitionReady(s)
 		s.Require().NoError(s.Runtime().RegisterController(&containersctrl.RuntimeController{
-			RunnerProvider: func() (containersctrl.TaskRunner, error) { return suite.runner, nil },
-			PIDRecorder:    suite.pidRecorder.record,
+			RunnerProvider:     func() (containersctrl.TaskRunner, error) { return suite.runner, nil },
+			PIDRecorder:        suite.pidRecorder.record,
+			BridgePortAttacher: suite.recordAttach,
 		}))
 	}
 
@@ -468,6 +509,35 @@ func (suite *RuntimeSuite) teardownLifecycleAndWait() {
 	suite.Require().NoError(err)
 }
 
+// createBridgedInstanceSpec creates an instance spec with eth0 on bridge br0.
+func (suite *RuntimeSuite) createBridgedInstanceSpec(id string) {
+	spec := containers.NewContainerInstanceSpec(containers.NamespaceName, id)
+	spec.TypedSpec().ContainerID = id
+	spec.TypedSpec().Image = "sha256:abc123"
+	spec.TypedSpec().Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), spec))
+}
+
+// changeLink creates or updates the link status of name, which brings the controller back.
+func (suite *RuntimeSuite) changeLink(name string) {
+	link := network.NewLinkStatus(network.NamespaceName, name)
+
+	_, err := safe.StateGetByID[*network.LinkStatus](suite.Ctx(), suite.State(), name)
+	if err != nil {
+		suite.Require().NoError(suite.State().Create(suite.Ctx(), link))
+
+		return
+	}
+
+	_, err = safe.StateUpdateWithConflicts(suite.Ctx(), suite.State(), link.Metadata(), func(link *network.LinkStatus) error {
+		link.TypedSpec().Index++
+
+		return nil
+	})
+	suite.Require().NoError(err)
+}
+
 func (suite *RuntimeSuite) createInstanceSpecAllowingMachined(id string) {
 	spec := containers.NewContainerInstanceSpec(containers.NamespaceName, id)
 	spec.TypedSpec().ContainerID = id
@@ -496,6 +566,143 @@ func (suite *RuntimeSuite) TestStartsInstanceAndReportsRunning() {
 		containers.NewContainerInstanceSpec(containers.NamespaceName, id).Metadata())
 	suite.Require().NoError(err)
 	suite.Assert().True(instance.Metadata().Finalizers().Has((&containersctrl.RuntimeController{}).Name()))
+}
+
+// TestReattachesBridgePortsOnLinkChange covers a bridge recreated under a running container: the
+// link change brings the controller back to put the container's port on the new bridge.
+func (suite *RuntimeSuite) TestReattachesBridgePortsOnLinkChange() {
+	markCRIUp(suite)
+	suite.createLifecycle()
+
+	const (
+		bridged = "bridged-0"
+		plain   = "plain-0"
+	)
+
+	spec := containers.NewContainerInstanceSpec(containers.NamespaceName, bridged)
+	spec.TypedSpec().ContainerID = bridged
+	spec.TypedSpec().Image = "sha256:abc123"
+	spec.TypedSpec().Network.Interfaces = []containers.ContainerNetworkInterfaceSpec{{Name: "eth0", Link: "br0"}}
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), spec))
+	suite.createInstanceSpec(plain)
+
+	suite.assertRunning(bridged, plain)
+
+	before := suite.attachCount()
+
+	suite.Require().NoError(suite.State().Create(suite.Ctx(), network.NewLinkStatus(network.NamespaceName, "br0")))
+
+	suite.AssertWithin(3*time.Second, 50*time.Millisecond, func() error {
+		if suite.attachCount() <= before {
+			return retry.ExpectedErrorf("no re-attach after the link change")
+		}
+
+		return nil
+	})
+
+	suite.attachMu.Lock()
+	defer suite.attachMu.Unlock()
+
+	// An instance without interfaces has nothing to attach.
+	suite.Assert().NotContains(suite.attachCalls, plain)
+}
+
+// TestAttachFailureDoesNotFailPass covers a bridge port which can't be re-attached: the other
+// instances are still handled, down to cleaning up the status of one which is gone.
+func (suite *RuntimeSuite) TestAttachFailureDoesNotFailPass() {
+	markCRIUp(suite)
+	suite.createLifecycle()
+
+	const (
+		bridged = "bridged-0"
+		plain   = "plain-0"
+	)
+
+	suite.failAttach(errors.New("attach refused"))
+
+	suite.createBridgedInstanceSpec(bridged)
+	suite.createInstanceSpec(plain)
+
+	suite.assertRunning(bridged, plain)
+
+	md := containers.NewContainerInstanceSpec(containers.NamespaceName, plain).Metadata()
+
+	_, err := suite.State().Teardown(suite.Ctx(), md)
+	suite.Require().NoError(err)
+
+	_, err = suite.State().WatchFor(suite.Ctx(), md, state.WithFinalizerEmpty())
+	suite.Require().NoError(err)
+
+	suite.Require().NoError(suite.State().Destroy(suite.Ctx(), md))
+
+	ctest.AssertNoResource[*containers.ContainerInstanceStatus](suite, plain)
+	suite.assertRunning(bridged)
+	suite.Assert().Positive(suite.attachCountOf(bridged))
+}
+
+// TestDoesNotAttachFinishedInstance covers an instance which has exited: its interfaces are gone
+// with its namespace, so there is nothing left to attach.
+func (suite *RuntimeSuite) TestDoesNotAttachFinishedInstance() {
+	markCRIUp(suite)
+	suite.createLifecycle()
+
+	const id = "bridged-1"
+
+	suite.createBridgedInstanceSpec(id)
+	suite.assertRunning(id)
+
+	suite.runner.exitNow(id, 0)
+
+	ctest.AssertResource(suite, id, func(status *containers.ContainerInstanceStatus, asrt *assert.Assertions) {
+		asrt.Equal(containers.ContainerInstancePhaseTerminated, status.TypedSpec().Phase)
+	})
+
+	before := suite.attachCountOf(id)
+
+	suite.changeLink("br0")
+
+	// plain-1 running proves a pass after the link change has run
+	suite.createInstanceSpec("plain-1")
+	suite.assertRunning("plain-1")
+
+	suite.Assert().Equal(before, suite.attachCountOf(id))
+}
+
+// TestDoesNotAttachStoppingInstance covers an instance being torn down: its run is on the way to
+// deleting the host ends, which attaching must not race with.
+func (suite *RuntimeSuite) TestDoesNotAttachStoppingInstance() {
+	markCRIUp(suite)
+	suite.createLifecycle()
+
+	const id = "bridged-2"
+
+	release := suite.runner.holdStop(id)
+	defer release()
+
+	suite.createBridgedInstanceSpec(id)
+	suite.assertRunning(id)
+
+	md := containers.NewContainerInstanceSpec(containers.NamespaceName, id).Metadata()
+
+	_, err := suite.State().Teardown(suite.Ctx(), md)
+	suite.Require().NoError(err)
+
+	suite.assertStopping(id)
+
+	before := suite.attachCountOf(id)
+
+	suite.changeLink("br0")
+
+	suite.createInstanceSpec("plain-2")
+	suite.assertRunning("plain-2")
+
+	suite.Assert().Equal(before, suite.attachCountOf(id))
+
+	release()
+
+	_, err = suite.State().WatchFor(suite.Ctx(), md, state.WithFinalizerEmpty())
+	suite.Require().NoError(err)
 }
 
 func (suite *RuntimeSuite) TestReportsTerminatedOnSelfExit() {
