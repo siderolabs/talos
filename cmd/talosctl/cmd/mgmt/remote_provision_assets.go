@@ -18,6 +18,7 @@ import (
 
 	"github.com/hashicorp/go-getter/v2"
 
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/provision"
 )
 
@@ -66,7 +67,10 @@ func downloadRequestAssets(ctx context.Context, req *provision.ClusterRequest, c
 			continue
 		}
 
-		fmt.Fprintf(logw, "remote-provision: downloading asset %s\n", u.String())
+		// the URL might carry credentials, so only the redacted one is logged
+		redactedURL, _ := redactable.RedactURL(u.String())
+
+		fmt.Fprintf(logw, "remote-provision: downloading asset %s\n", redactedURL)
 
 		if asset.disableArchive {
 			q := u.Query()
@@ -90,7 +94,7 @@ func downloadRequestAssets(ctx context.Context, req *provision.ClusterRequest, c
 		}); err != nil {
 			os.Remove(destPath) //nolint:errcheck
 
-			return fmt.Errorf("download %s: %w", u.String(), err)
+			return fmt.Errorf("download %s: %w", redactedURL, redactable.RedactURLError(err))
 		}
 
 		*asset.path = destPath

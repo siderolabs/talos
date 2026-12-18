@@ -354,6 +354,13 @@ func (suite *ResolverSuite) TestPrepareAuth() {
 	suite.Assert().Equal("user1", user)
 	suite.Assert().Equal("secret1", pass)
 
+	// base64("supersecrettoken"), no ':' separator
+	_, _, err = image.PrepareAuth(&cri.RegistryAuthConfig{
+		RegistryAuth: "c3VwZXJzZWNyZXR0b2tlbg==",
+	}, "docker.io", "docker.io")
+	suite.Assert().EqualError(err, "invalid decoded auth for \"docker.io\": expected \"username:password\" format")
+	suite.Assert().NotContains(err.Error(), "supersecrettoken")
+
 	_, _, err = image.PrepareAuth(&cri.RegistryAuthConfig{}, "docker.io", "docker.io")
 	suite.Assert().EqualError(err, "invalid auth config for \"docker.io\"")
 }

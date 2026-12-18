@@ -24,6 +24,7 @@ import (
 	"github.com/siderolabs/go-retry/retry"
 
 	"github.com/siderolabs/talos/pkg/httpdefaults"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 const b64 = "base64"
@@ -146,6 +147,9 @@ func Download(ctx context.Context, endpoint string, opts ...Option) (b []byte, e
 		opt(options)
 	}
 
+	// the endpoint might carry credentials (userinfo, query string tokens), and the errors are logged on each retry
+	redactedEndpoint, _ := redactable.RedactURL(endpoint)
+
 	err = retry.Exponential(
 		options.Timeout,
 		append(
@@ -169,7 +173,7 @@ func Download(ctx context.Context, endpoint string, opts ...Option) (b []byte, e
 
 			u, err = url.Parse(attemptEndpoint)
 			if err != nil {
-				return err
+				return redactable.RedactURLError(err)
 			}
 
 			if u.Scheme == "file" {
@@ -199,7 +203,7 @@ func Download(ctx context.Context, endpoint string, opts ...Option) (b []byte, e
 
 			return err
 		}(); err != nil {
-			return fmt.Errorf("failed to download config from %q: %w", endpoint, err)
+			return fmt.Errorf("failed to download config from %q: %w", redactedEndpoint, err)
 		}
 
 		return nil
