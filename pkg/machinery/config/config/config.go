@@ -32,6 +32,7 @@ type Config interface { //nolint:interfacebloat
 	NetworkDHCPv4Configs() []NetworkDHCPv4Config
 	NetworkDHCPv6Configs() []NetworkDHCPv6Config
 	NetworkVirtualIPConfigs() []NetworkVirtualIPConfig
+	NetworkAnycastVIPConfigs() []NetworkAnycastVIPConfig
 	NetworkProbeConfigs() []NetworkCommonProbeConfig
 	NetworkBlackholeRouteConfigs() []NetworkBlackholeRouteConfig
 	NetworkRoutingRuleConfigs() []NetworkRoutingRuleConfig

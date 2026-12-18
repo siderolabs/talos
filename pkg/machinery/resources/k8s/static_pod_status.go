@@ -5,6 +5,8 @@
 package k8s
 
 import (
+	"strings"
+
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/resource/meta"
 	"github.com/cosi-project/runtime/pkg/resource/protobuf"
@@ -15,6 +17,11 @@ import (
 
 // StaticPodStatusType is type of StaticPodStatus resource.
 const StaticPodStatusType = resource.Type("StaticPodStatuses.kubernetes.talos.dev")
+
+// IsAPIServerStaticPodStatusID returns true if the StaticPodStatus ID belongs to the kube-apiserver static pod.
+func IsAPIServerStaticPodStatusID(id resource.ID) bool {
+	return strings.HasPrefix(id, "kube-system/kube-apiserver-")
+}
 
 // StaticPodStatus resource holds definition of kubelet static pod.
 type StaticPodStatus = typed.Resource[StaticPodStatusSpec, StaticPodStatusExtension]

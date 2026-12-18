@@ -148,7 +148,7 @@ func (ctrl *OperatorConfigController) Run(ctx context.Context, r controller.Runt
 			return item.(*network.DeviceConfigSpec).TypedSpec().Device
 		})
 
-		// operators from the config
+		// operators from the legacy device config
 		if len(devices) > 0 {
 			for _, device := range devices {
 				if device.Ignore() {
@@ -281,6 +281,18 @@ func (ctrl *OperatorConfigController) Run(ctx context.Context, r controller.Runt
 							ClientIdentifier: dhcp6.ClientIdentifier(),
 							DUIDRawHex:       hex.EncodeToString(dhcp6.DUIDRaw().ValueOrZero()),
 						},
+					},
+					ConfigLayer: network.ConfigMachineConfiguration,
+				})
+			}
+
+			for _, anycastVIPCfg := range cfg.Config().NetworkAnycastVIPConfigs() {
+				specs = append(specs, network.OperatorSpecSpec{
+					Operator:  network.OperatorAnycastVIP,
+					LinkName:  linkNameResolver.Resolve(anycastVIPCfg.Link()),
+					RequireUp: true,
+					AnycastVIP: network.AnycastVIPOperatorSpec{
+						IP: anycastVIPCfg.Address(),
 					},
 					ConfigLayer: network.ConfigMachineConfiguration,
 				})
