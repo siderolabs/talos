@@ -29,6 +29,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/files"
+	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
@@ -109,6 +110,12 @@ func (c *CRI) Condition(r runtime.Runtime) conditions.Condition {
 	cond := []conditions.Condition{
 		network.NewReadyCondition(r.State().V1Alpha2().Resources(), network.AddressReady, network.HostnameReady, network.EtcFilesReady),
 		files.NewEtcFileCondition(r.State().V1Alpha2().Resources(), "machine-id", constants.CRIConfig, constants.CRIBaseRuntimeSpec),
+	}
+
+	if !r.State().Platform().Mode().InContainer() {
+		// no workloads should run while the TPM-sealed disk encryption keys can be unsealed,
+		// so wait for all volumes which need the TPM to be unlocked, and the PCR to be locked
+		cond = append(cond, hardware.NewPCRLockedCondition(r.State().V1Alpha2().Resources(), constants.UKIPCR))
 	}
 
 	cfg := r.Config()

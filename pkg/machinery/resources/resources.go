@@ -147,6 +147,7 @@ func All() []meta.ResourceWithRD {
 		&hardware.PCIDevice{},
 		&hardware.PCIDriverRebindConfig{},
 		&hardware.PCIDriverRebindStatus{},
+		&hardware.PCRLockStatus{},
 		&hardware.PCRStatus{},
 		&hardware.Processor{},
 		&hardware.SystemInformation{},
