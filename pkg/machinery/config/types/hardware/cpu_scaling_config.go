@@ -61,7 +61,7 @@ type CPUScalingConfigV1Alpha1 struct {
 	//   description: |
 	//     Selector to match the cpufreq policies to configure.
 	//
-	//     If several documents match the same policy, the first one (in document order) wins.
+	//     If several documents match the same policy, the one whose name sorts first wins.
 	//   schemaRequired: true
 	Selector CPUScalingSelector `yaml:"selector,omitempty"`
 	//   description: |

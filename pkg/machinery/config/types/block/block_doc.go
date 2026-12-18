@@ -612,7 +612,7 @@ func (NFSMountSpec) Doc() *encoder.Doc {
 				Name:        "version",
 				Type:        "NFSVersion",
 				Note:        "",
-				Description: "NFS protocol version.",
+				Description: "NFS protocol version.\n\nIf unset, NFSv3 is used.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "NFS protocol version." /* encoder.LineComment */, "" /* encoder.FootComment */},
 				Values: []string{
 					"3",
@@ -632,8 +632,8 @@ func (NFSMountSpec) Doc() *encoder.Doc {
 				Name:        "transport",
 				Type:        "NFSTransport",
 				Note:        "",
-				Description: "NFS transport protocol. If unset, the kernel default is used.",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "NFS transport protocol. If unset, the kernel default is used." /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "NFS transport protocol.\n\nIf unset, `tcp` or `tcp6` is used, matching the address family of the resolved server address.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "NFS transport protocol." /* encoder.LineComment */, "" /* encoder.FootComment */},
 				Values: []string{
 					"tcp",
 					"tcp6",
@@ -652,8 +652,8 @@ func (NFSMountSpec) Doc() *encoder.Doc {
 				Name:        "mountTransport",
 				Type:        "NFSTransport",
 				Note:        "",
-				Description: "NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as\n`transport`. If unset, the kernel default is used.",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as" /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "NFS mount transport protocol. Only valid with NFSv3.\n\nMust use the same address family as `transport`. If unset, the kernel default is used.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "NFS mount transport protocol. Only valid with NFSv3." /* encoder.LineComment */, "" /* encoder.FootComment */},
 				Values: []string{
 					"tcp",
 					"tcp6",

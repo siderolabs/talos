@@ -31,7 +31,7 @@ func (CPUScalingConfigV1Alpha1) Doc() *encoder.Doc {
 				Name:        "selector",
 				Type:        "CPUScalingSelector",
 				Note:        "",
-				Description: "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the first one (in document order) wins.",
+				Description: "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the one whose name sorts first wins.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Selector to match the cpufreq policies to configure." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{

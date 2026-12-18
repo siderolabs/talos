@@ -160,7 +160,9 @@ type BGPNeighborConfig struct {
 	//     Link name or alias for an unnumbered (IPv6 link-local) session. Mutually exclusive with `address`.
 	NeighborLinkConfig string `yaml:"link,omitempty"`
 	//   description: |
-	//     Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP "external").
+	//     Expected peer ASN. Zero accepts any ASN advertised by the peer.
+	//
+	//     With zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.
 	NeighborPeerASN uint32 `yaml:"peerASN,omitempty"`
 	//   description: |
 	//     Local ASN override for this neighbor. Zero uses the instance local ASN.
@@ -188,8 +190,12 @@ type BGPNeighborConfig struct {
 	//     sharing the same link-local address on different links must all use the same password (or none).
 	NeighborAuthPassword string `yaml:"authPassword,omitempty"`
 	//   description: |
-	//     TTL To be set on BGP packet for eBGPMultiHop feature.
-	//     Value must be between 2 and 255.
+	//     TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).
+	//     Value must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.
+	//
+	//     Only applies to eBGP sessions with an explicit `peerASN` different from the local ASN:
+	//     it has no effect on iBGP sessions, or when `peerASN` is zero.
+	//     Setting it also switches BFD for the neighbor to multihop mode.
 	NeighborEBGPMultiHop uint32 `yaml:"ebgpMultiHop,omitempty"`
 	//   description: |
 	//     BGP graceful restart (RFC 4724) settings for this neighbor.

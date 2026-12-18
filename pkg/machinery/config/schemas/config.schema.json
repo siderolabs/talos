@@ -680,9 +680,9 @@
             "4.2"
           ],
           "title": "version",
-          "description": "NFS protocol version.\n",
-          "markdownDescription": "NFS protocol version.",
-          "x-intellij-html-description": "\u003cp\u003eNFS protocol version.\u003c/p\u003e\n"
+          "description": "NFS protocol version.\n\nIf unset, NFSv3 is used.\n",
+          "markdownDescription": "NFS protocol version.\n\nIf unset, NFSv3 is used.",
+          "x-intellij-html-description": "\u003cp\u003eNFS protocol version.\u003c/p\u003e\n\n\u003cp\u003eIf unset, NFSv3 is used.\u003c/p\u003e\n"
         },
         "port": {
           "type": "integer",
@@ -699,9 +699,9 @@
             "udp6"
           ],
           "title": "transport",
-          "description": "NFS transport protocol. If unset, the kernel default is used.\n",
-          "markdownDescription": "NFS transport protocol. If unset, the kernel default is used.",
-          "x-intellij-html-description": "\u003cp\u003eNFS transport protocol. If unset, the kernel default is used.\u003c/p\u003e\n"
+          "description": "NFS transport protocol.\n\nIf unset, tcp or tcp6 is used, matching the address family of the resolved server address.\n",
+          "markdownDescription": "NFS transport protocol.\n\nIf unset, `tcp` or `tcp6` is used, matching the address family of the resolved server address.",
+          "x-intellij-html-description": "\u003cp\u003eNFS transport protocol.\u003c/p\u003e\n\n\u003cp\u003eIf unset, \u003ccode\u003etcp\u003c/code\u003e or \u003ccode\u003etcp6\u003c/code\u003e is used, matching the address family of the resolved server address.\u003c/p\u003e\n"
         },
         "mountPort": {
           "type": "integer",
@@ -718,9 +718,9 @@
             "udp6"
           ],
           "title": "mountTransport",
-          "description": "NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as\ntransport. If unset, the kernel default is used.\n",
-          "markdownDescription": "NFS mount transport protocol. Only valid with NFSv3. Must use the same address family as\n`transport`. If unset, the kernel default is used.",
-          "x-intellij-html-description": "\u003cp\u003eNFS mount transport protocol. Only valid with NFSv3. Must use the same address family as\n\u003ccode\u003etransport\u003c/code\u003e. If unset, the kernel default is used.\u003c/p\u003e\n"
+          "description": "NFS mount transport protocol. Only valid with NFSv3.\n\nMust use the same address family as transport. If unset, the kernel default is used.\n",
+          "markdownDescription": "NFS mount transport protocol. Only valid with NFSv3.\n\nMust use the same address family as `transport`. If unset, the kernel default is used.",
+          "x-intellij-html-description": "\u003cp\u003eNFS mount transport protocol. Only valid with NFSv3.\u003c/p\u003e\n\n\u003cp\u003eMust use the same address family as \u003ccode\u003etransport\u003c/code\u003e. If unset, the kernel default is used.\u003c/p\u003e\n"
         },
         "locking": {
           "enum": [
@@ -2941,9 +2941,9 @@
         "selector": {
           "$ref": "#/$defs/hardware.CPUScalingSelector",
           "title": "selector",
-          "description": "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the first one (in document order) wins.\n",
-          "markdownDescription": "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the first one (in document order) wins.",
-          "x-intellij-html-description": "\u003cp\u003eSelector to match the cpufreq policies to configure.\u003c/p\u003e\n\n\u003cp\u003eIf several documents match the same policy, the first one (in document order) wins.\u003c/p\u003e\n"
+          "description": "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the one whose name sorts first wins.\n",
+          "markdownDescription": "Selector to match the cpufreq policies to configure.\n\nIf several documents match the same policy, the one whose name sorts first wins.",
+          "x-intellij-html-description": "\u003cp\u003eSelector to match the cpufreq policies to configure.\u003c/p\u003e\n\n\u003cp\u003eIf several documents match the same policy, the one whose name sorts first wins.\u003c/p\u003e\n"
         },
         "governor": {
           "type": "string",
@@ -5878,9 +5878,9 @@
         "peerASN": {
           "type": "integer",
           "title": "peerASN",
-          "description": "Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP “external”).\n",
-          "markdownDescription": "Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP \"external\").",
-          "x-intellij-html-description": "\u003cp\u003eExpected peer ASN. Zero accepts any ASN advertised by the peer (eBGP \u0026ldquo;external\u0026rdquo;).\u003c/p\u003e\n"
+          "description": "Expected peer ASN. Zero accepts any ASN advertised by the peer.\n\nWith zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.\n",
+          "markdownDescription": "Expected peer ASN. Zero accepts any ASN advertised by the peer.\n\nWith zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.",
+          "x-intellij-html-description": "\u003cp\u003eExpected peer ASN. Zero accepts any ASN advertised by the peer.\u003c/p\u003e\n\n\u003cp\u003eWith zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.\u003c/p\u003e\n"
         },
         "localASN": {
           "type": "integer",
@@ -5921,9 +5921,9 @@
         "ebgpMultiHop": {
           "type": "integer",
           "title": "ebgpMultiHop",
-          "description": "TTL To be set on BGP packet for eBGPMultiHop feature.\nValue must be between 2 and 255.\n",
-          "markdownDescription": "TTL To be set on BGP packet for eBGPMultiHop feature.\nValue must be between 2 and 255.",
-          "x-intellij-html-description": "\u003cp\u003eTTL To be set on BGP packet for eBGPMultiHop feature.\nValue must be between 2 and 255.\u003c/p\u003e\n"
+          "description": "TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).\nValue must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.\n\nOnly applies to eBGP sessions with an explicit peerASN different from the local ASN:\nit has no effect on iBGP sessions, or when peerASN is zero.\nSetting it also switches BFD for the neighbor to multihop mode.\n",
+          "markdownDescription": "TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).\nValue must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.\n\nOnly applies to eBGP sessions with an explicit `peerASN` different from the local ASN:\nit has no effect on iBGP sessions, or when `peerASN` is zero.\nSetting it also switches BFD for the neighbor to multihop mode.",
+          "x-intellij-html-description": "\u003cp\u003eTTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).\nValue must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.\u003c/p\u003e\n\n\u003cp\u003eOnly applies to eBGP sessions with an explicit \u003ccode\u003epeerASN\u003c/code\u003e different from the local ASN:\nit has no effect on iBGP sessions, or when \u003ccode\u003epeerASN\u003c/code\u003e is zero.\nSetting it also switches BFD for the neighbor to multihop mode.\u003c/p\u003e\n"
         },
         "gracefulRestart": {
           "$ref": "#/$defs/network.BGPGracefulRestartConfig",

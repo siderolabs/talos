@@ -178,8 +178,8 @@ func (BGPNeighborConfig) Doc() *encoder.Doc {
 				Name:        "peerASN",
 				Type:        "uint32",
 				Note:        "",
-				Description: "Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP \"external\").",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP \"external\")." /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "Expected peer ASN. Zero accepts any ASN advertised by the peer.\n\nWith zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Expected peer ASN. Zero accepts any ASN advertised by the peer." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
 				Name:        "localASN",
@@ -220,8 +220,8 @@ func (BGPNeighborConfig) Doc() *encoder.Doc {
 				Name:        "ebgpMultiHop",
 				Type:        "uint32",
 				Note:        "",
-				Description: "TTL To be set on BGP packet for eBGPMultiHop feature.\nValue must be between 2 and 255.",
-				Comments:    [3]string{"" /* encoder.HeadComment */, "TTL To be set on BGP packet for eBGPMultiHop feature." /* encoder.LineComment */, "" /* encoder.FootComment */},
+				Description: "TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).\nValue must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.\n\nOnly applies to eBGP sessions with an explicit `peerASN` different from the local ASN:\nit has no effect on iBGP sessions, or when `peerASN` is zero.\nSetting it also switches BFD for the neighbor to multihop mode.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop)." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
 			{
 				Name:        "gracefulRestart",

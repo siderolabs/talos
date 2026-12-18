@@ -55,7 +55,7 @@ governor: powersave # Scaling governor to set, e.g. `performance`, `powersave` o
 | Field | Type | Description | Value(s) |
 |-------|------|-------------|----------|
 |`name` |string |Name of the config document.<br><br>It is used to tell apart several scaling policies, and is reported on the<br>`CPUScalingSpec` resources the document produces.  | |
-|`selector` |<a href="#CPUScalingConfig.selector">CPUScalingSelector</a> |Selector to match the cpufreq policies to configure.<br><br>If several documents match the same policy, the first one (in document order) wins.  | |
+|`selector` |<a href="#CPUScalingConfig.selector">CPUScalingSelector</a> |Selector to match the cpufreq policies to configure.<br><br>If several documents match the same policy, the one whose name sorts first wins.  | |
 |`governor` |string |Scaling governor to set, e.g. `performance`, `powersave` or `schedutil`.<br><br>The governors a machine offers depend on its cpufreq driver, and are reported per policy<br>in `availableGovernors` of the `CPUScalingStatus` resource. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
 governor: performance
 {{< /highlight >}}</details> | |
