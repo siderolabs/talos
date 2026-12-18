@@ -14,6 +14,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/siderolabs/talos/internal/integration/base"
 	"github.com/siderolabs/talos/pkg/machinery/client"
@@ -90,12 +91,20 @@ func (suite *HardwareSuite) TestHardwareInfo() {
 //
 // The PCRStatus resource is destroyed right before the PCR is locked, so it should be gone on a booted node,
 // both when the TPM is not available, and when the TPM was locked.
+//
+// The PCRLockStatus resource is created once the PCR is locked (CRI waits for it), so it should be present.
 func (suite *HardwareSuite) TestPCRStatus() {
 	for _, node := range suite.DiscoverNodeInternalIPs(suite.ctx) {
 		suite.Run(node, func() {
 			ctx := client.WithNode(suite.ctx, node)
 
-			rtestutils.AssertNoResource[*hardware.PCRStatus](ctx, suite.T(), suite.Client.COSI, hardware.NewPCCRStatus(constants.UKIPCR).Metadata().ID())
+			pcrID := hardware.NewPCCRStatus(constants.UKIPCR).Metadata().ID()
+
+			rtestutils.AssertNoResource[*hardware.PCRStatus](ctx, suite.T(), suite.Client.COSI, pcrID)
+
+			if suite.Capabilities().RunsTalosKernel {
+				rtestutils.AssertResource(ctx, suite.T(), suite.Client.COSI, pcrID, func(*hardware.PCRLockStatus, *assert.Assertions) {})
+			}
 		})
 	}
 }

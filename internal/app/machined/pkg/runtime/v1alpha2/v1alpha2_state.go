@@ -148,6 +148,7 @@ func NewState() (*State, error) {
 		&hardware.PCIDevice{},
 		&hardware.PCIDriverRebindConfig{},
 		&hardware.PCIDriverRebindStatus{},
+		&hardware.PCRLockStatus{},
 		&hardware.PCRStatus{},
 		&hardware.Processor{},
 		&hardware.SystemInformation{},
