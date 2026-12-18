@@ -797,7 +797,8 @@ func (o *OpenNebula) ParseMetadata(st state.State, oneContextPlain []byte) (*run
 
 	oneContext, err := envparse.Parse(bytes.NewReader(oneContextPlain))
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse context file %q: %w", oneContextPlain, err)
+		// don't include the file: it holds the user data (machine config) and the passwords
+		return nil, fmt.Errorf("failed to parse context file: %w", err)
 	}
 
 	hostnameValue := resolveHostname(oneContext)
@@ -874,7 +875,8 @@ func (o *OpenNebula) Configuration(ctx context.Context, r state.State) (machineC
 
 	oneContext, err := envparse.Parse(bytes.NewReader(oneContextPlain))
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse environment file %q: %w", oneContextPlain, err)
+		// don't include the file: it holds the user data (machine config) and the passwords
+		return nil, fmt.Errorf("failed to parse environment file: %w", err)
 	}
 
 	userData, ok := oneContext["USER_DATA"]

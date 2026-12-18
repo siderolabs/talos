@@ -14,6 +14,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/types/cri"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 //nolint:gocyclo,cyclop
@@ -79,7 +80,8 @@ func (in *Input) generateRegistryConfigs(machine *v1alpha1.MachineConfig) ([]con
 		for _, ep := range endpoints {
 			u, err := url.Parse(ep)
 			if err != nil {
-				return nil, fmt.Errorf("failed to parse registry mirror endpoint %q: %w", ep, err)
+				// don't include the endpoint: it might carry credentials
+				return nil, fmt.Errorf("failed to parse registry mirror endpoint for %q: %w", host, redactable.RedactURLError(err))
 			}
 
 			registryMirrorConfig.RegistryEndpoints = append(registryMirrorConfig.RegistryEndpoints, cri.RegistryEndpoint{

@@ -23,6 +23,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/containers/image/stallguard"
 	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
 )
 
@@ -48,7 +49,7 @@ func RegistryHosts(reg cri.Registries) docker.RegistryHosts {
 		for _, endpoint := range endpoints {
 			u, err := url.Parse(endpoint.Endpoint)
 			if err != nil {
-				return nil, fmt.Errorf("error parsing endpoint %q for host %q: %w", endpoint.Endpoint, host, err)
+				return nil, fmt.Errorf("error parsing endpoint for host %q: %w", host, redactable.RedactURLError(err))
 			}
 
 			transport := newTransport()
@@ -192,7 +193,8 @@ func PrepareAuth(auth config.RegistryAuthConfig, host, expectedHost string) (str
 
 		fields := strings.SplitN(string(decoded), ":", 2)
 		if len(fields) != 2 {
-			return "", "", fmt.Errorf("invalid decoded auth for %q: %q", host, decoded)
+			// don't include the decoded value: it holds the credentials
+			return "", "", fmt.Errorf("invalid decoded auth for %q: expected \"username:password\" format", host)
 		}
 
 		user, password := fields[0], fields[1]

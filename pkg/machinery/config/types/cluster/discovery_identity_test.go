@@ -257,7 +257,7 @@ func TestValidateBase64WithLen(t *testing.T) {
 			encoding:     base64.StdEncoding,
 			wantLenBytes: 32,
 			shouldError:  true,
-			errorPrefix:  "expected 32 bytes, got 16:",
+			errorPrefix:  "expected 32 bytes, got 16",
 		},
 		{
 			name:         "too long (66 bytes decoded)",
@@ -265,7 +265,7 @@ func TestValidateBase64WithLen(t *testing.T) {
 			encoding:     base64.StdEncoding,
 			wantLenBytes: 32,
 			shouldError:  true,
-			errorPrefix:  "expected 32 bytes, got 66:",
+			errorPrefix:  "expected 32 bytes, got 66",
 		},
 		{
 			name:         "empty string",
@@ -273,7 +273,7 @@ func TestValidateBase64WithLen(t *testing.T) {
 			encoding:     base64.StdEncoding,
 			wantLenBytes: 32,
 			shouldError:  true,
-			errorPrefix:  "expected 32 bytes, got 0:",
+			errorPrefix:  "expected 32 bytes, got 0",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -284,6 +284,10 @@ func TestValidateBase64WithLen(t *testing.T) {
 			if test.shouldError {
 				assert.Error(t, err)
 				assert.ErrorContains(t, err, test.errorPrefix)
+
+				if test.input != "" {
+					assert.NotContains(t, err.Error(), test.input)
+				}
 			} else {
 				assert.NoError(t, err)
 			}

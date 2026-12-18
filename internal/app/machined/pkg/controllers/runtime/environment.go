@@ -72,7 +72,8 @@ func (ctrl *EnvironmentController) Run(ctx context.Context, r controller.Runtime
 		if cfg != nil && cfg.Config().Environment() != nil {
 			for key, value := range cfg.Config().Environment().Variables() {
 				if err := os.Setenv(key, value); err != nil {
-					return fmt.Errorf("error setting env var: \"%s=%s\": %w", key, value, err)
+					// don't include the value: it might carry credentials (e.g. a proxy URL)
+					return fmt.Errorf("error setting env var %q: %w", key, err)
 				}
 			}
 		}

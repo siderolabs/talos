@@ -5,9 +5,13 @@
 package redactable_test
 
 import (
+	"errors"
+	"fmt"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/redactable"
@@ -125,4 +129,48 @@ func TestRedactURL(t *testing.T) {
 			assert.Equal(t, test.redacted, redacted)
 		})
 	}
+}
+
+func TestRedactURLError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("parse error", func(t *testing.T) {
+		t.Parallel()
+
+		// what url.Parse returns for this URL (built by hand, as staticcheck rejects parsing an invalid URL literal)
+		err := redactable.RedactURLError(&url.Error{
+			Op:  "parse",
+			URL: "https://user:s3cret@example.com:port/?token=s3cret",
+			Err: errors.New(`invalid port ":port" after host`),
+		})
+
+		assert.EqualError(t, err, `parse "REDACTED": invalid port ":port" after host`)
+	})
+
+	t.Run("client error", func(t *testing.T) {
+		t.Parallel()
+
+		// the net/http client hides the password, but not the user name or the query
+		err := redactable.RedactURLError(&url.Error{
+			Op:  "Get",
+			URL: "https://s3cret:***@example.com/config?token=s3cret",
+			Err: errors.New("connection refused"),
+		})
+
+		err = fmt.Errorf("download failed: %w", err)
+
+		assert.EqualError(t, err, `download failed: Get "https://REDACTED@example.com/config?token=REDACTED": connection refused`)
+
+		urlErr, isURLErr := errors.AsType[*url.Error](err)
+		require.True(t, isURLErr, "the error type is kept")
+		assert.Equal(t, "https://REDACTED@example.com/config?token=REDACTED", urlErr.URL)
+	})
+
+	t.Run("other error", func(t *testing.T) {
+		t.Parallel()
+
+		other := errors.New("not a URL error")
+
+		assert.Same(t, other, redactable.RedactURLError(other))
+	})
 }

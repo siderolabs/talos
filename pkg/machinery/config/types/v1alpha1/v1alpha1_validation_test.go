@@ -446,7 +446,7 @@ func TestValidate(t *testing.T) {
 					},
 				},
 			},
-			expectedError: "1 error occurred:\n\t* invalid external cloud provider manifest url \"/manifest.yaml\": hostname must not be blank\n\n",
+			expectedError: "1 error occurred:\n\t* invalid external cloud provider manifest url at index 0: hostname must not be blank\n\n",
 		},
 		{
 			name: "InlineManifests",
@@ -1142,7 +1142,7 @@ func TestValidate(t *testing.T) {
 					},
 				},
 			},
-			expectedError: "4 errors occurred:\n\t* public key invalid: wrong key \"\" length: 0\n\t* public key invalid: wrong key \"4A3rogGVHuVjeZz5cbqryWXGkGBdIGC0E6+5mX2Iz1==\" length: 31\n" +
+			expectedError: "4 errors occurred:\n\t* public key invalid: wrong key length: 0\n\t* public key invalid: wrong key length: 31\n" +
 				"\t* peer endpoint \"12.3.4.5\" is invalid\n\t* peer allowed IP \"10.2.0\" is invalid: invalid CIDR address: 10.2.0\n\n",
 		},
 		{

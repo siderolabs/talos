@@ -5,6 +5,7 @@
 package redactable
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 
@@ -62,6 +63,25 @@ func redactURL(rawURL string) (string, bool) {
 	}
 
 	return parsed.String(), true
+}
+
+// RedactURLError redacts the URL a [*url.Error] carries with [RedactURL], as the URL might carry credentials.
+//
+// url.Parse and the net/http client return a [*url.Error], which repeats the whole URL in its message: the client
+// only hides the userinfo password, not a token passed as the user name or in the query string. A URL which
+// doesn't parse (as in a url.Parse error) is replaced whole.
+//
+// The [*url.Error] is updated in place, so the error keeps its type, and the same error is returned for convenience.
+// Other errors are returned as they are.
+//
+// It has to be called before the error is wrapped with fmt.Errorf: the wrapping formats the message right away, so
+// it would keep the URL from before the redaction.
+func RedactURLError(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		urlErr.URL, _ = RedactURL(urlErr.URL)
+	}
+
+	return err
 }
 
 // redactQuery replaces the value of every query parameter, keeping the names and their order.

@@ -20,6 +20,8 @@ import (
 	"golang.org/x/net/http/httpproxy"
 	"golang.org/x/net/proxy"
 	"google.golang.org/grpc"
+
+	"github.com/siderolabs/talos/pkg/machinery/redactable"
 )
 
 /*
@@ -143,7 +145,7 @@ func ForProxyURL(rawURL string) func(ctx context.Context, addr string) (net.Conn
 	return func(ctx context.Context, addr string) (net.Conn, error) {
 		proxyURL, err := url.Parse(rawURL)
 		if err != nil {
-			return nil, fmt.Errorf("invalid proxy URL: %w", err)
+			return nil, fmt.Errorf("invalid proxy URL: %w", redactable.RedactURLError(err))
 		}
 
 		switch proxyURL.Scheme {
