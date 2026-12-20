@@ -97,7 +97,7 @@ func CreatePartition(ctx context.Context, logger *zap.Logger, diskPath string, v
 	}
 
 	// wipe the newly created partition, as it might contain old data
-	partitionDevName := partitioning.DevName(diskPath, uint(partitionIdx))
+	partitionDevName := partitioning.DevName(diskPath, uint(partitionIdx)) //nolint:staticcheck // solved in 1.15
 
 	partitionDev, err := blockdev.NewFromPath(partitionDevName, blockdev.OpenForWrite())
 	if err != nil {

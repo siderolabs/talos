@@ -440,7 +440,7 @@ func (i *Installer) handleMeta(ctx context.Context, mode Mode, previousLabel str
 
 		for _, partition := range info.Parts {
 			if pointer.SafeDeref(partition.PartitionLabel) == constants.MetaPartitionLabel {
-				metaPartitionName = partitioning.DevName(i.options.DiskPath, partition.PartitionIndex)
+				metaPartitionName = partitioning.DevName(i.options.DiskPath, partition.PartitionIndex) //nolint:staticcheck // solved in 1.15
 
 				break
 			}
@@ -719,7 +719,7 @@ func (i *Installer) formatPartitions(ctx context.Context, mode Mode, parts []par
 	case ModeInstall:
 		// format also populates partitions, so we need to make sure source directories are set
 		for idx, p := range parts {
-			devName := partitioning.DevName(i.options.DiskPath, uint(idx+1))
+			devName := partitioning.DevName(i.options.DiskPath, uint(idx+1)) //nolint:staticcheck // solved in 1.15
 
 			if err := partition.Format(ctx, devName, &p.FormatOptions, i.options.Version, i.options.Printf); err != nil {
 				return fmt.Errorf("failed to format partition %s: %w", devName, err)

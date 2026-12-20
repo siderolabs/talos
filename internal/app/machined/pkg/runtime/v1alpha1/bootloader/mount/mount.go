@@ -65,7 +65,7 @@ func PartitionOp(
 							spec.FilesystemType,
 							slices.Concat(
 								[]fsopen.Option{
-									fsopen.WithSource(partitioning.DevName(disk, partition.PartitionIndex)),
+									fsopen.WithSource(partitioning.DevName(disk, partition.PartitionIndex)), //nolint:staticcheck // solved in 1.15
 								},
 								filesystemOptions,
 							)...,

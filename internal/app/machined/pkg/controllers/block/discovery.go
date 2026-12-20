@@ -231,7 +231,7 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 		touchedIDs[id] = struct{}{}
 
 		for _, nested := range info.Parts {
-			partID := partitioning.DevName(id, nested.PartitionIndex)
+			partID := partitioning.DevName(id, nested.PartitionIndex) //nolint:staticcheck // solved in 1.15
 
 			if err = safe.WriterModify(ctx, r, block.NewDiscoveredVolume(block.NamespaceName, partID), func(dv *block.DiscoveredVolume) error {
 				dv.TypedSpec().Type = "partition"

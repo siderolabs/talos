@@ -326,7 +326,7 @@ func applyProvisioning(ctx context.Context, logger *zap.Logger, vc ManagerContex
 		}
 
 		vc.Status.Phase = block.VolumePhaseProvisioned
-		vc.Status.Location = partitioning.DevName(disk, uint(partRes.PartitionIdx))
+		vc.Status.Location = partitioning.DevName(disk, uint(partRes.PartitionIdx)) //nolint:staticcheck // solved in 1.15
 		vc.Status.PartitionIndex = partRes.PartitionIdx
 		vc.Status.ParentLocation = disk
 		vc.Status.PartitionUUID = partRes.Partition.PartGUID.String()
