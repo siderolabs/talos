@@ -124,7 +124,10 @@ func (h *Handler) Name() string {
 // If the device is already open (e.g. an earlier attempt was interrupted after cryptsetup created the mapping),
 // the mapping is reused, but one of the keys is still verified against the device, so that the slot used is known,
 // and other key slots can be synced with it. If none of the keys match, the mapping is closed.
-func (h *Handler) Open(ctx context.Context, logger *zap.Logger, devicePath, mappedName string) (string, int, []string, error) {
+//
+// If syncKeys is false, the keys are only used to open the device, and the key slots are left as they are
+// (see SyncKeys).
+func (h *Handler) Open(ctx context.Context, logger *zap.Logger, devicePath, mappedName string, syncKeys bool) (string, int, []string, error) {
 	isOpen, path, err := h.encryptionProvider.IsOpen(ctx, devicePath, mappedName)
 	if err != nil {
 		return "", -1, nil, err
@@ -165,12 +168,47 @@ func (h *Handler) Open(ctx context.Context, logger *zap.Logger, devicePath, mapp
 		logger.Info("opened encrypted device", zap.Int("slot", handler.Slot()), zap.String("type", fmt.Sprintf("%T", handler)))
 	}
 
+	if !syncKeys {
+		return path, usedKey.Slot, nil, nil
+	}
+
 	failedSyncs, err := h.syncKeys(ctx, logger, devicePath, usedKey)
 	if err != nil {
 		return "", -1, nil, err
 	}
 
 	return path, usedKey.Slot, failedSyncs, nil
+}
+
+// SyncKeys syncs the key slots of the device with the configured keys.
+//
+// One of the configured keys should match the device: it is used to add, update and remove other key slots.
+// The device might be open, the mapping is not touched.
+func (h *Handler) SyncKeys(ctx context.Context, logger *zap.Logger, devicePath string) (int, []string, error) {
+	handler, usedKey, _, err := h.tryHandlers(ctx, logger, func(ctx context.Context, handler keys.Handler) (*encryption.Key, token.Token, error) {
+		slotKey, err := h.getKey(ctx, devicePath, handler)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		if err = h.verifyKey(ctx, devicePath, slotKey); err != nil {
+			return nil, nil, err
+		}
+
+		return slotKey, nil, nil
+	})
+	if err != nil {
+		return -1, nil, err
+	}
+
+	logger.Info("verified key of the encrypted device", zap.Int("slot", handler.Slot()), zap.String("type", fmt.Sprintf("%T", handler)))
+
+	failedSyncs, err := h.syncKeys(ctx, logger, devicePath, usedKey)
+	if err != nil {
+		return -1, nil, err
+	}
+
+	return usedKey.Slot, failedSyncs, nil
 }
 
 // verifyKey checks that the key opens the device.

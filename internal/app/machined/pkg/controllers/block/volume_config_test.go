@@ -36,6 +36,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
+	v1alpha1res "github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 	"github.com/siderolabs/talos/pkg/machinery/yamlutils"
 )
 
@@ -236,6 +237,9 @@ func (suite *VolumeConfigSuite) TestReconcileEncryptedSTATE() {
 
 		asrt.Equal(2, r.TypedSpec().Encryption.Keys[1].Slot)
 		asrt.Equal(block.EncryptionKeyTPM, r.TypedSpec().Encryption.Keys[1].Type)
+
+		// the keys from META are only used to open the volume
+		asrt.True(r.TypedSpec().Encryption.KeySyncDeferred)
 	})
 	ctest.AssertNoResource[*block.VolumeConfig](suite, constants.EphemeralPartitionLabel)
 
@@ -271,10 +275,20 @@ func (suite *VolumeConfigSuite) TestReconcileEncryptedSTATE() {
 	ctest.AssertResource(suite, constants.StatePartitionLabel, func(r *block.VolumeConfig, asrt *assert.Assertions) {
 		asrt.NotEmpty(r.TypedSpec().Provisioning)
 		asrt.NotEmpty(r.TypedSpec().Encryption)
+
+		// the machine config is not fully acquired yet
+		asrt.True(r.TypedSpec().Encryption.KeySyncDeferred)
 	})
 	ctest.AssertResource(suite, constants.EphemeralPartitionLabel, func(r *block.VolumeConfig, asrt *assert.Assertions) {
 		asrt.NotEmpty(r.TypedSpec().Provisioning)
 		asrt.Empty(r.TypedSpec().Encryption)
+	})
+
+	// the machine config is fully acquired: the keys can be synced
+	suite.Create(v1alpha1res.NewAcquireConfigStatus())
+
+	ctest.AssertResource(suite, constants.StatePartitionLabel, func(r *block.VolumeConfig, asrt *assert.Assertions) {
+		asrt.False(r.TypedSpec().Encryption.KeySyncDeferred)
 	})
 }
 

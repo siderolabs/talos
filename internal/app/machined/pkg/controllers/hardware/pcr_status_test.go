@@ -241,6 +241,44 @@ func (suite *PCRStatusSuite) TestWaitForRequiredVolumes() {
 	suite.assertLocked()
 }
 
+// TestWaitForKeySync verifies that a required volume blocks the PCR extension until its key slots are synced.
+func (suite *PCRStatusSuite) TestWaitForKeySync() {
+	suite.startControllerWithWarningInterval(runtimetalos.ModeMetal, 100*time.Millisecond)
+
+	suite.assertExtended(enterMachined)
+
+	volumeStatus := block.NewVolumeStatus(block.NamespaceName, constants.StatePartitionLabel)
+	volumeStatus.TypedSpec().Type = block.VolumeTypePartition
+	volumeStatus.TypedSpec().Phase = block.VolumePhaseReady
+	volumeStatus.TypedSpec().EncryptionKeySyncPending = true
+	suite.Create(volumeStatus)
+
+	suite.createVolumeStatus(constants.EphemeralPartitionLabel, block.VolumeTypePartition, block.VolumePhaseReady)
+
+	warnings := suite.warnings
+
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		entries := warnings.FilterMessageSnippet("TPM is not locked yet").AllUntimed()
+
+		if !assert.NotEmpty(collect, entries) {
+			return
+		}
+
+		assert.Equal(collect,
+			[]any{`volume "STATE" (ready, key slots not synced yet)`},
+			entries[len(entries)-1].ContextMap()["waiting_for"],
+		)
+	}, 10*time.Second, 10*time.Millisecond)
+
+	suite.assertNotExtended(enterMachined)
+	suite.assertPCRStatusExists()
+
+	volumeStatus.TypedSpec().EncryptionKeySyncPending = false
+	suite.Update(volumeStatus)
+
+	suite.assertLocked()
+}
+
 // TestWaitForPendingVolumeStatus verifies that any pending TPM-encrypted volume blocks the PCR extension.
 func (suite *PCRStatusSuite) TestWaitForPendingVolumeStatus() {
 	suite.startController(runtimetalos.ModeMetal)

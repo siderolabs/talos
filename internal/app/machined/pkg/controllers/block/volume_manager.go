@@ -38,6 +38,8 @@ import (
 type VolumeManagerController struct {
 	// observedDiskSizes tracks the size of the parent disk (by volume ID) the partition volume was last grown for.
 	observedDiskSizes map[string]uint64
+	// keySyncFailedSince tracks the time (by volume ID) the sync of the encryption key slots started to fail.
+	keySyncFailedSince map[string]time.Time
 }
 
 // Name implements controller.Controller interface.
@@ -122,6 +124,10 @@ func (ctrl *VolumeManagerController) Outputs() []controller.Output {
 func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
 	if ctrl.observedDiskSizes == nil {
 		ctrl.observedDiskSizes = map[string]uint64{}
+	}
+
+	if ctrl.keySyncFailedSince == nil {
+		ctrl.keySyncFailedSince = map[string]time.Time{}
 	}
 
 	retryTicker := time.NewTicker(30 * time.Second)
@@ -385,8 +391,9 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 						TPMLocker:            hardware.LockPCRStatus(r, constants.UKIPCR, vc.Metadata().ID()),
 						SaltGetter:           ctrl.getSaltGetter(r),
 					},
-					ShouldCloseVolume: shouldCloseVolume,
-					ObservedDiskSizes: ctrl.observedDiskSizes,
+					ShouldCloseVolume:  shouldCloseVolume,
+					ObservedDiskSizes:  ctrl.observedDiskSizes,
+					KeySyncFailedSince: ctrl.keySyncFailedSince,
 				},
 			); err != nil {
 				volumeStatus.TypedSpec().PreFailPhase = volumeStatus.TypedSpec().Phase
@@ -399,6 +406,11 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 			} else {
 				volumeStatus.TypedSpec().ErrorMessage = ""
 				volumeStatus.TypedSpec().PreFailPhase = block.VolumePhase(0)
+			}
+
+			// the sync of the key slots is allowed, but it is still pending: it has failed, and it should be retried
+			if volumeStatus.TypedSpec().Phase == block.VolumePhaseReady && volumeStatus.TypedSpec().EncryptionKeySyncPending && !vc.TypedSpec().Encryption.KeySyncDeferred {
+				shouldRetry = true
 			}
 
 			// if the volume is not ready yet, we can consider the wave not fully provisioned, so the next wave can't start provisioning either
@@ -466,6 +478,7 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 
 				delete(volumeStatuses, volumeStatus.Metadata().ID())
 				delete(ctrl.observedDiskSizes, volumeStatus.Metadata().ID())
+				delete(ctrl.keySyncFailedSince, volumeStatus.Metadata().ID())
 
 				continue
 			}
@@ -596,6 +609,9 @@ func (ctrl *VolumeManagerController) processVolumeConfig(ctx context.Context, lo
 			// normal state machine
 			switch volumeContext.Status.Phase {
 			case block.VolumePhaseReady:
+				// the key slots might have been left as they are when the volume was opened
+				volumes.SyncEncryptionKeys(ctx, logger, volumeContext)
+
 				// the volume is ready, but the underlying disk might have grown
 				//
 				// the volume is in use, so the failure to grow it live shouldn't affect the volume phase
