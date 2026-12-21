@@ -31,6 +31,7 @@ kubeNetworkPoliciesArgs:
     - --hostname-override=$(MY_NODE_NAME)
     - --v=2
     - --metrics-bind-address=127.0.0.1:9080
+healthzPort: 8081 # Port of the flanneld health check server.
 {{< /highlight >}}
 
 
@@ -51,6 +52,9 @@ kubeNetworkPoliciesArgs:
     - --hostname-override=$(MY_NODE_NAME)
     - --v=2
     - --metrics-bind-address=127.0.0.1:9080
+{{< /highlight >}}</details> | |
+|`healthzPort` |uint16 |Port of the flanneld health check server.<br><br>When set, flanneld serves `/healthz` and `/readyz` on this port on the host loopback interface (127.0.0.1),<br>and the Flannel pods get liveness and readiness probes, so that a rolling update of the<br>Flannel DaemonSet waits for Flannel to be ready on each node before proceeding to the next one.<br>The port must not be used by any other process on the host network: flanneld fails to start otherwise.<br><br>If not set, the health check server and the probes are disabled.<br>The default value in generated machine configuration is 8081. <details><summary>Show example(s)</summary>{{< highlight yaml >}}
+healthzPort: 8081
 {{< /highlight >}}</details> | |
 
 

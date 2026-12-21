@@ -66,11 +66,10 @@ spec:
       hostNetwork: true
       initContainers:
       - args:
-        - -f
         - /etc/kube-flannel/cni-conf.json
         - /etc/cni/net.d/10-flannel.conflist
         command:
-        - cp
+        - /opt/bin/install-conf
         image: quay.io/coreos/flannel:v0.14.0
         name: install-config
         resources: {}

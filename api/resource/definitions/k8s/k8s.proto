@@ -110,6 +110,7 @@ message BootstrapManifestsConfigSpec {
   Resources proxy_resources = 28;
   string proxy_config_checksum = 29;
   repeated string flannel_kube_network_policies_args = 30;
+  uint32 flannel_healthz_port = 31;
 }
 
 // ConfigStatusSpec describes status of rendered secrets.

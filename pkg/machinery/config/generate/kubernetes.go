@@ -35,6 +35,10 @@ func (in *Input) generateKubernetesControlplaneConfigs(controlplaneURL *url.URL,
 		flannelConfig = k8s.NewKubeFlannelCNIConfigV1Alpha1()
 		flannelConfig.FlannelBackendType = constants.FlannelDefaultBackend
 		flannelConfig.FlannelBackendPort = constants.FlannelDefaultBackendPort
+
+		if in.Options.VersionContract.FlannelHealthzEnabledByDefault() {
+			flannelConfig.FlannelHealthzPort = constants.FlannelDefaultHealthzPort
+		}
 	}
 
 	// The list and order of the providers is important, it should be in sync

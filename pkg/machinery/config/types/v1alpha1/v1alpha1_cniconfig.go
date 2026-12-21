@@ -70,3 +70,8 @@ func (c *FlannelCNIConfig) KubeNetworkPoliciesEnabled() bool {
 func (c *FlannelCNIConfig) KubeNetworkPoliciesArgs() []string {
 	return nil
 }
+
+// HealthzPort implements the config.K8sFlannelCNIConfig interface.
+func (c *FlannelCNIConfig) HealthzPort() optional.Optional[uint16] {
+	return optional.None[uint16]()
+}

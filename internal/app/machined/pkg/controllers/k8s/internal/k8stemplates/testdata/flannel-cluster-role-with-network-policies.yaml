@@ -10,7 +10,6 @@ rules:
   resources:
   - pods
   - nodes
-  - namespaces
   verbs:
   - get
   - list
@@ -21,6 +20,14 @@ rules:
   - nodes/status
   verbs:
   - patch
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
 - apiGroups:
   - networking.k8s.io
   resources:

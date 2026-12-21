@@ -33,6 +33,7 @@ func TestKubeFlannelCNIConfigMarshalStability(t *testing.T) {
 	cfg.FlannelExtraArgs = []string{"--iface-can-reach=10.0.0.1"}
 	cfg.FlannelKubeNetworkPoliciesEnabled = new(true)
 	cfg.FlannelKubeNetworkPoliciesArgs = []string{"--hostname-override=$(MY_NODE_NAME)", "--metrics-bind-address=127.0.0.1:9080"}
+	cfg.FlannelHealthzPort = constants.FlannelDefaultHealthzPort
 
 	marshaled, err := encoder.NewEncoder(cfg, encoder.WithComments(encoder.CommentsDisabled)).Encode()
 	require.NoError(t, err)
@@ -60,6 +61,7 @@ func TestKubeFlannelCNIConfigUnmarshal(t *testing.T) {
 		FlannelExtraArgs:                  []string{"--iface-can-reach=10.0.0.1"},
 		FlannelKubeNetworkPoliciesEnabled: new(true),
 		FlannelKubeNetworkPoliciesArgs:    []string{"--hostname-override=$(MY_NODE_NAME)", "--metrics-bind-address=127.0.0.1:9080"},
+		FlannelHealthzPort:                constants.FlannelDefaultHealthzPort,
 	}, docs[0])
 }
 
@@ -104,6 +106,41 @@ func TestKubeFlannelCNIConfigValidate(t *testing.T) {
 				cfg := k8s.NewKubeFlannelCNIConfigV1Alpha1()
 				cfg.FlannelBackendType = constants.FlannelDefaultBackend
 				cfg.FlannelBackendPort = constants.FlannelDefaultBackendPort
+
+				return cfg
+			},
+		},
+		{
+			name: "healthz port with healthz extra args",
+			cfg: func() *k8s.KubeFlannelCNIConfigV1Alpha1 {
+				cfg := k8s.NewKubeFlannelCNIConfigV1Alpha1()
+				cfg.FlannelBackendType = constants.FlannelDefaultBackend
+				cfg.FlannelHealthzPort = constants.FlannelDefaultHealthzPort
+				cfg.FlannelExtraArgs = []string{"--iface-can-reach=10.0.0.1", "--healthz-port=9090", "-healthz-ip", "0.0.0.0"}
+
+				return cfg
+			},
+
+			expectedError: "flannel extra argument \"--healthz-port=9090\" can't be used together with healthzPort\n" +
+				"flannel extra argument \"-healthz-ip\" can't be used together with healthzPort",
+		},
+		{
+			name: "healthz extra args without healthz port",
+			cfg: func() *k8s.KubeFlannelCNIConfigV1Alpha1 {
+				cfg := k8s.NewKubeFlannelCNIConfigV1Alpha1()
+				cfg.FlannelBackendType = constants.FlannelDefaultBackend
+				cfg.FlannelExtraArgs = []string{"--healthz-port=9090"}
+
+				return cfg
+			},
+		},
+		{
+			name: "valid config with healthz port",
+			cfg: func() *k8s.KubeFlannelCNIConfigV1Alpha1 {
+				cfg := k8s.NewKubeFlannelCNIConfigV1Alpha1()
+				cfg.FlannelBackendType = constants.FlannelDefaultBackend
+				cfg.FlannelHealthzPort = constants.FlannelDefaultHealthzPort
+				cfg.FlannelExtraArgs = []string{"--iface-can-reach=10.0.0.1"}
 
 				return cfg
 			},

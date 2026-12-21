@@ -117,6 +117,7 @@ type K8sFlannelCNIConfig interface {
 	ExtraArgs() []string
 	KubeNetworkPoliciesEnabled() bool
 	KubeNetworkPoliciesArgs() []string
+	HealthzPort() optional.Optional[uint16]
 }
 
 // K8sAdmissionControlPluginConfig defines the configuration options for kube-apiserver admission control plugins.

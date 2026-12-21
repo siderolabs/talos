@@ -10745,6 +10745,7 @@ BootstrapManifestsConfigSpec is configuration for bootstrap manifests.
 | proxy_resources | [Resources](#talos.resource.definitions.k8s.Resources) |  |  |
 | proxy_config_checksum | [string](#string) |  |  |
 | flannel_kube_network_policies_args | [string](#string) | repeated |  |
+| flannel_healthz_port | [uint32](#uint32) |  |  |
 
 
 

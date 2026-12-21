@@ -642,6 +642,7 @@ type BootstrapManifestsConfigSpec struct {
 	ProxyResources                    *Resources             `protobuf:"bytes,28,opt,name=proxy_resources,json=proxyResources,proto3" json:"proxy_resources,omitempty"`
 	ProxyConfigChecksum               string                 `protobuf:"bytes,29,opt,name=proxy_config_checksum,json=proxyConfigChecksum,proto3" json:"proxy_config_checksum,omitempty"`
 	FlannelKubeNetworkPoliciesArgs    []string               `protobuf:"bytes,30,rep,name=flannel_kube_network_policies_args,json=flannelKubeNetworkPoliciesArgs,proto3" json:"flannel_kube_network_policies_args,omitempty"`
+	FlannelHealthzPort                uint32                 `protobuf:"varint,31,opt,name=flannel_healthz_port,json=flannelHealthzPort,proto3" json:"flannel_healthz_port,omitempty"`
 	unknownFields                     protoimpl.UnknownFields
 	sizeCache                         protoimpl.SizeCache
 }
@@ -877,6 +878,13 @@ func (x *BootstrapManifestsConfigSpec) GetFlannelKubeNetworkPoliciesArgs() []str
 		return x.FlannelKubeNetworkPoliciesArgs
 	}
 	return nil
+}
+
+func (x *BootstrapManifestsConfigSpec) GetFlannelHealthzPort() uint32 {
+	if x != nil {
+		return x.FlannelHealthzPort
+	}
+	return 0
 }
 
 // ConfigStatusSpec describes status of rendered secrets.
@@ -2929,7 +2937,7 @@ const file_resource_definitions_k8s_k8s_proto_rawDesc = "" +
 	"kubeconfig\"\x85\x01\n" +
 	"\x17AuthorizationConfigSpec\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x12T\n" +
-	"\x06config\x18\x02 \x03(\v2<.talos.resource.definitions.k8s.AuthorizationAuthorizersSpecR\x06config\"\xfe\v\n" +
+	"\x06config\x18\x02 \x03(\v2<.talos.resource.definitions.k8s.AuthorizationAuthorizersSpecR\x06config\"\xb0\f\n" +
 	"\x1cBootstrapManifestsConfigSpec\x12\x16\n" +
 	"\x06server\x18\x01 \x01(\tR\x06server\x12%\n" +
 	"\x0ecluster_domain\x18\x02 \x01(\tR\rclusterDomain\x12\x1c\n" +
@@ -2963,7 +2971,8 @@ const file_resource_definitions_k8s_k8s_proto_rawDesc = "" +
 	"\fproxy_config\x18\x1b \x01(\v2\x17.google.protobuf.StructR\vproxyConfig\x12R\n" +
 	"\x0fproxy_resources\x18\x1c \x01(\v2).talos.resource.definitions.k8s.ResourcesR\x0eproxyResources\x122\n" +
 	"\x15proxy_config_checksum\x18\x1d \x01(\tR\x13proxyConfigChecksum\x12J\n" +
-	"\"flannel_kube_network_policies_args\x18\x1e \x03(\tR\x1eflannelKubeNetworkPoliciesArgs\"B\n" +
+	"\"flannel_kube_network_policies_args\x18\x1e \x03(\tR\x1eflannelKubeNetworkPoliciesArgs\x120\n" +
+	"\x14flannel_healthz_port\x18\x1f \x01(\rR\x12flannelHealthzPort\"B\n" +
 	"\x10ConfigStatusSpec\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"\x83\a\n" +

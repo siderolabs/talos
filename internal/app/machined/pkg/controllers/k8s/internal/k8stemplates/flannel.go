@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
@@ -27,7 +28,7 @@ func FlannelClusterRoleTemplate(spec *k8s.BootstrapManifestsConfigSpec) runtime.
 	rules := []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{""},
-			Resources: []string{"pods", "nodes", "namespaces"},
+			Resources: []string{"pods", "nodes"},
 			Verbs:     []string{"get", "list", "watch"},
 		},
 		{
@@ -39,6 +40,12 @@ func FlannelClusterRoleTemplate(spec *k8s.BootstrapManifestsConfigSpec) runtime.
 
 	if spec.FlannelKubeNetworkPoliciesEnabled {
 		rules = append(rules, []rbacv1.PolicyRule{
+			{
+				// flanneld itself doesn't need namespaces, only kube-network-policies does
+				APIGroups: []string{""},
+				Resources: []string{"namespaces"},
+				Verbs:     []string{"get", "list", "watch"},
+			},
 			{
 				APIGroups: []string{"networking.k8s.io"},
 				Resources: []string{"networkpolicies"},
@@ -295,6 +302,32 @@ func FlannelDaemonSetTemplate(spec *k8s.BootstrapManifestsConfigSpec) (runtime.O
 		},
 	}
 
+	if spec.FlannelHealthzPort != 0 {
+		// listen on the loopback only: the pod uses the host network, so the
+		// probes (run by the kubelet in the host network namespace) can reach it there
+		flanneldContainer.Args = append(flanneldContainer.Args,
+			"--healthz-ip=127.0.0.1",
+			fmt.Sprintf("--healthz-port=%d", spec.FlannelHealthzPort),
+		)
+
+		healthzProbe := func(path string, initialDelaySeconds, periodSeconds int32) *corev1.Probe {
+			return &corev1.Probe{
+				HTTPGet: &corev1.HTTPGetAction{
+					Host: "127.0.0.1",
+					Path: path,
+					Port: intstr.FromInt32(int32(spec.FlannelHealthzPort)),
+				},
+				InitialDelaySeconds: initialDelaySeconds,
+				PeriodSeconds:       periodSeconds,
+			}
+		}
+
+		// /healthz reports that flanneld is running
+		flanneldContainer.LivenessProbe = healthzProbe("/healthz", 10, 30)
+		// /readyz reports that flanneld has set up the node subnet and the traffic rules
+		flanneldContainer.ReadinessProbe = healthzProbe("/readyz", 5, 10)
+	}
+
 	var err error
 
 	flanneldContainer.Resources, err = Resources(spec.FlannelResources, "100m", "50Mi")
@@ -390,11 +423,12 @@ func FlannelDaemonSetTemplate(spec *k8s.BootstrapManifestsConfigSpec) (runtime.O
 					},
 					Containers: containers,
 					InitContainers: []corev1.Container{
+						// install-conf writes the file atomically, so the CRI never sees a partially written config
 						{
 							Name:    "install-config",
 							Image:   spec.FlannelImage,
-							Command: []string{"cp"},
-							Args:    []string{"-f", "/etc/kube-flannel/cni-conf.json", "/etc/cni/net.d/10-flannel.conflist"},
+							Command: []string{"/opt/bin/install-conf"},
+							Args:    []string{"/etc/kube-flannel/cni-conf.json", "/etc/cni/net.d/10-flannel.conflist"},
 							VolumeMounts: []corev1.VolumeMount{
 								{Name: "cni", MountPath: "/etc/cni/net.d"},
 								{Name: "flannel-cfg", MountPath: "/etc/kube-flannel/"},
