@@ -1,3 +1,85 @@
+## [Talos 1.14.9](https://github.com/siderolabs/talos/releases/tag/v1.14.9) (2026-12-21)
+
+Welcome to the v1.14.9 release of Talos!
+
+
+
+Please try out the release binaries and report any issues at
+https://github.com/siderolabs/talos/issues.
+
+### CRI Waits for the TPM Lock
+
+The container runtime (CRI), and with it the kubelet and all pods, now starts only after the TPM is locked (PCR 11 is extended with the `start-the-world` phase).
+The TPM is locked once `STATE`, `EPHEMERAL` and every volume encrypted with a TPM key are ready; this also applies to nodes without a TPM.
+For `STATE`, Talos also waits until its key slots are synced with the machine configuration.
+If such a volume never becomes ready (e.g. its disk selector matches no disk), the kubelet doesn't start: Talos logs a warning every 5 minutes listing the volumes it is waiting for,
+and `talosctl service cri` shows that it is waiting for the TPM to be locked.
+Fix or remove the volume configuration to let the node proceed.
+The new `PCRLockStatus` resource (`talosctl get pcrlockstatus`) is present once the TPM is locked.
+
+
+### Component Updates
+
+Linux: 6.18.70
+runc: 1.5.4
+etcd: 3.7.5
+
+Talos is built with Go 1.26.12.
+
+
+### Contributors
+
+* Andrey Smirnov
+* Kendall Tauser
+* imusmanmalik
+
+### Changes
+<details><summary>10 commits</summary>
+<p>
+
+* [`0c6e5cd5c`](https://github.com/siderolabs/talos/commit/0c6e5cd5c488cb1bc31a337d3cb9521c8f2a9e9b) fix: use META hint about STATE encryption in read-only mode only
+* [`1cf02df47`](https://github.com/siderolabs/talos/commit/1cf02df47476c14954b08a0f610cc1782b58f43e) fix: harden the LUKS header validation
+* [`688eb6a34`](https://github.com/siderolabs/talos/commit/688eb6a34aaf5f92fc78ea064dc02203b51985d7) fix: don't include secrets in error messages
+* [`320c6459c`](https://github.com/siderolabs/talos/commit/320c6459c7cad65eafca7da69ae0a48b6b15ff34) fix: start CRI only after the TPM is locked
+* [`65dcd9e28`](https://github.com/siderolabs/talos/commit/65dcd9e28cc4f1a196577b2b4c1ec7844fdf8b18) fix: don't wait for node addresses to issue maintenance API cert
+* [`0860bc6fd`](https://github.com/siderolabs/talos/commit/0860bc6fd5afc8faa19987416d4628868eef8205) feat: update etcd to 3.7.5
+* [`0eff641a9`](https://github.com/siderolabs/talos/commit/0eff641a93ed6090fad893a8fc1d3cda0895ef99) fix: verify the key of an already open encrypted volume
+* [`6bc6c3ee1`](https://github.com/siderolabs/talos/commit/6bc6c3ee1fe1d3110f3a36b2d5f67f195858d76d) test: fail OpenEBS test early on missing hugepages, keep node labels
+* [`798e8071e`](https://github.com/siderolabs/talos/commit/798e8071e06223d2f71150c17522968716abf97e) fix: retry interrupted hugepages pool allocations
+* [`d049b5ecb`](https://github.com/siderolabs/talos/commit/d049b5ecbea44787ee6f585e9b4832cf4c26b6bb) feat: update Linux to 6.18.70
+</p>
+</details>
+
+### Changes from siderolabs/pkgs
+<details><summary>4 commits</summary>
+<p>
+
+* [`0d77e64`](https://github.com/siderolabs/pkgs/commit/0d77e6485fe37c621b9e4e227678239f5968bcdd) feat: update Linux to 6.18.70
+* [`a360efd`](https://github.com/siderolabs/pkgs/commit/a360efde6df48eac29312b7090ebae417cd6bcc5) feat: update Linux to 6.18.69
+* [`4ea4ce9`](https://github.com/siderolabs/pkgs/commit/4ea4ce9b69607a7dcc154270193b7429db84f757) feat: update Linux to 6.18.68
+* [`96130a9`](https://github.com/siderolabs/pkgs/commit/96130a915848159c5709323483bf6dd8736e2848) feat: update runc to 1.5.4
+</p>
+</details>
+
+### Dependency Changes
+
+* **github.com/klauspost/compress**            v1.20.2 -> v1.21.0
+* **github.com/klauspost/cpuid/v2**            v2.4.0 -> v2.4.2
+* **github.com/siderolabs/go-blockdevice/v2**  v2.0.32 -> v2.0.38
+* **github.com/siderolabs/pkgs**               v1.14.0-70-g192ef25 -> v1.14.0-74-g0d77e64
+* **go.etcd.io/etcd/api/v3**                   v3.7.4 -> v3.7.5
+* **go.etcd.io/etcd/client/pkg/v3**            v3.7.4 -> v3.7.5
+* **go.etcd.io/etcd/client/v3**                v3.7.4 -> v3.7.5
+* **go.etcd.io/etcd/etcdutl/v3**               v3.7.4 -> v3.7.5
+* **golang.org/x/net**                         v0.62.0 -> v0.64.0
+* **golang.org/x/sync**                        v0.24.0 -> v0.25.0
+* **golang.org/x/sys**                         v0.49.0 -> v0.51.0
+* **golang.org/x/term**                        v0.47.0 -> v0.48.0
+* **golang.org/x/text**                        v0.43.0 -> v0.45.0
+* **golang.org/x/time**                        v0.15.0 -> v0.16.0
+
+Previous release can be found at [v1.14.8](https://github.com/siderolabs/talos/releases/tag/v1.14.8)
+
 ## [Talos 1.14.8](https://github.com/siderolabs/talos/releases/tag/v1.14.8) (2026-12-09)
 
 Welcome to the v1.14.8 release of Talos!
