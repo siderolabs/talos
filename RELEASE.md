@@ -44,15 +44,16 @@ Users running an end-of-life release should upgrade to a supported minor release
 
 For released versions, the GA date is the actual date and the support dates follow from it (4 and 8 months after GA).
 Dates for future releases are planned and may shift.
+The status changes when a new minor release ships, which may be a few days off the calculated dates.
 
 | Release | GA date            | Active support until | End of support (security fixes) | Status      |
 | ------- | ------------------ | -------------------- | ------------------------------- | ----------- |
 | v1.10   | 2025-04-30         | 2025-08-30           | 2025-12-30                      | End of life |
 | v1.11   | 2025-09-01         | 2026-01-01           | 2026-05-01                      | End of life |
 | v1.12   | 2025-12-22         | 2026-04-22           | 2026-08-22                      | End of life |
-| v1.13   | 2026-04-27         | 2026-08-27           | 2026-12-27                      | Maintenance |
-| v1.14   | 2026-09-03         | 2027-01-03           | 2027-05-03                      | Active      |
-| v1.15   | late December 2026 | late April 2027      | late August 2027                | Planned     |
+| v1.13   | 2026-04-27         | 2026-08-27           | 2026-12-27                      | End of life |
+| v1.14   | 2026-09-03         | 2027-01-03           | 2027-05-03                      | Maintenance |
+| v1.15   | 2026-12-23         | 2027-04-23           | 2027-08-23                      | Active      |
 | v1.16   | late April 2027    | late August 2027     | late December 2027              | Planned     |
 | v1.17   | late August 2027   | late December 2027   | late April 2028                 | Planned     |
 | v1.18   | late December 2027 | late April 2028      | late August 2028                | Planned     |
@@ -72,15 +73,15 @@ gantt
 
     section v1.13
     Active (patches every 2 weeks)      :done,   2026-04-27, 2026-08-27
-    Maintenance (patches every 4 weeks) :        2026-08-27, 2026-12-27
+    Maintenance (patches every 4 weeks) :done,   2026-08-27, 2026-12-27
 
     section v1.14
-    Active (patches every 2 weeks)      :active, 2026-09-03, 2027-01-03
+    Active (patches every 2 weeks)      :done,   2026-09-03, 2027-01-03
     Maintenance (patches every 4 weeks) :        2027-01-03, 2027-05-03
 
     section v1.15
-    Active (patches every 2 weeks)      :active, 2026-12-22, 2027-04-22
-    Maintenance (patches every 4 weeks) :        2027-04-22, 2027-08-22
+    Active (patches every 2 weeks)      :active, 2026-12-23, 2027-04-23
+    Maintenance (patches every 4 weeks) :        2027-04-23, 2027-08-23
 
     section v1.16
     Active (patches every 2 weeks)      :active, 2027-04-27, 2027-08-27
