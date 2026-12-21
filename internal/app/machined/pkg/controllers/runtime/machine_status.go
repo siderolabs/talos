@@ -362,15 +362,9 @@ func (ctrl *MachineStatusController) staticPodsCheck(ctx context.Context, r cont
 		case corev1.PodSucceeded:
 			// do nothing, terminal phase
 		case corev1.PodRunning:
-			// check readiness
-			ready := false
-
-			for _, condition := range status.Conditions {
-				if condition.Type == corev1.PodReady {
-					ready = condition.Status == corev1.ConditionTrue
-
-					break
-				}
+			ready, err := k8sadapter.StaticPodStatus(staticPod).Ready()
+			if err != nil {
+				return err
 			}
 
 			if !ready {

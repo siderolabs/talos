@@ -32,10 +32,11 @@ type OperatorSpecSpec struct {
 	LinkName  string   `yaml:"linkName" protobuf:"2"`
 	RequireUp bool     `yaml:"requireUp" protobuf:"3"`
 
-	DHCP4 DHCP4OperatorSpec `yaml:"dhcp4,omitempty" protobuf:"4"`
-	DHCP6 DHCP6OperatorSpec `yaml:"dhcp6,omitempty" protobuf:"5"`
-	VIP   VIPOperatorSpec   `yaml:"vip,omitempty" protobuf:"6"`
-	LLDP  LLDPOperatorSpec  `yaml:"lldp,omitempty" protobuf:"8"`
+	DHCP4      DHCP4OperatorSpec      `yaml:"dhcp4,omitempty" protobuf:"4"`
+	DHCP6      DHCP6OperatorSpec      `yaml:"dhcp6,omitempty" protobuf:"5"`
+	VIP        VIPOperatorSpec        `yaml:"vip,omitempty" protobuf:"6"`
+	AnycastVIP AnycastVIPOperatorSpec `yaml:"anycastVIP,omitempty" protobuf:"9"`
+	LLDP       LLDPOperatorSpec       `yaml:"lldp,omitempty" protobuf:"8"`
 
 	ConfigLayer ConfigLayer `yaml:"layer" protobuf:"7"`
 }
@@ -95,6 +96,13 @@ type VIPOperatorSpec struct {
 
 	EquinixMetal VIPEquinixMetalSpec `yaml:"equinixMetal,omitempty" protobuf:"3"`
 	HCloud       VIPHCloudSpec       `yaml:"hcloud,omitempty" protobuf:"4"`
+}
+
+// AnycastVIPOperatorSpec describes anycast virtual IP operator options.
+//
+//gotagsrewrite:gen
+type AnycastVIPOperatorSpec struct {
+	IP netip.Addr `yaml:"ip" protobuf:"1"`
 }
 
 // VIPEquinixMetalSpec describes virtual (elastic) IP settings for Equinix Metal.

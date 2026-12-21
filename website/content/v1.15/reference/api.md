@@ -715,6 +715,7 @@ description: Talos gRPC API reference.
 - [resource/definitions/network/network.proto](#resource/definitions/network/network.proto)
     - [AddressSpecSpec](#talos.resource.definitions.network.AddressSpecSpec)
     - [AddressStatusSpec](#talos.resource.definitions.network.AddressStatusSpec)
+    - [AnycastVIPOperatorSpec](#talos.resource.definitions.network.AnycastVIPOperatorSpec)
     - [BGPBFDConfigSpec](#talos.resource.definitions.network.BGPBFDConfigSpec)
     - [BGPGracefulRestartConfigSpec](#talos.resource.definitions.network.BGPGracefulRestartConfigSpec)
     - [BGPImportRouteSpec](#talos.resource.definitions.network.BGPImportRouteSpec)
@@ -7283,6 +7284,7 @@ NetworkOperator enumerates Talos network operators.
 | OPERATOR_DHCP6 | 1 |  |
 | OPERATOR_VIP | 2 |  |
 | OPERATOR_LLDP | 3 |  |
+| OPERATOR_ANYCAST_VIP | 4 |  |
 
 
 
@@ -12485,6 +12487,21 @@ AddressStatusSpec describes status of rendered secrets.
 
 
 
+<a name="talos.resource.definitions.network.AnycastVIPOperatorSpec"></a>
+
+### AnycastVIPOperatorSpec
+AnycastVIPOperatorSpec describes anycast virtual IP operator options.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| ip | [common.NetIP](#common.NetIP) |  |  |
+
+
+
+
+
+
 <a name="talos.resource.definitions.network.BGPBFDConfigSpec"></a>
 
 ### BGPBFDConfigSpec
@@ -13561,6 +13578,7 @@ OperatorSpecSpec describes operator specification.
 | vip | [VIPOperatorSpec](#talos.resource.definitions.network.VIPOperatorSpec) |  |  |
 | config_layer | [talos.resource.definitions.enums.NetworkConfigLayer](#talos.resource.definitions.enums.NetworkConfigLayer) |  |  |
 | lldp | [LLDPOperatorSpec](#talos.resource.definitions.network.LLDPOperatorSpec) |  |  |
+| anycast_vip | [AnycastVIPOperatorSpec](#talos.resource.definitions.network.AnycastVIPOperatorSpec) |  |  |
 
 
 

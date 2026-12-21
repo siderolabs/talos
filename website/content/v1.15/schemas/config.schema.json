@@ -5661,6 +5661,51 @@
       ],
       "description": "AddressConfig represents a network address configuration."
     },
+    "network.AnycastVIPConfigV1Alpha1": {
+      "properties": {
+        "apiVersion": {
+          "enum": [
+            "v1alpha1"
+          ],
+          "title": "apiVersion",
+          "description": "apiVersion is the API version of the resource.\n",
+          "markdownDescription": "apiVersion is the API version of the resource.",
+          "x-intellij-html-description": "\u003cp\u003eapiVersion is the API version of the resource.\u003c/p\u003e\n"
+        },
+        "kind": {
+          "enum": [
+            "AnycastVIPConfig"
+          ],
+          "title": "kind",
+          "description": "kind is the kind of the resource.\n",
+          "markdownDescription": "kind is the kind of the resource.",
+          "x-intellij-html-description": "\u003cp\u003ekind is the kind of the resource.\u003c/p\u003e\n"
+        },
+        "name": {
+          "type": "string",
+          "title": "name",
+          "description": "IP address to be assigned as an anycast VIP.\n",
+          "markdownDescription": "IP address to be assigned as an anycast VIP.",
+          "x-intellij-html-description": "\u003cp\u003eIP address to be assigned as an anycast VIP.\u003c/p\u003e\n"
+        },
+        "link": {
+          "type": "string",
+          "title": "link",
+          "description": "Name of the link to assign the VIP to.\n\nUsually this is a loopback (lo) or a dummy link which is advertised by the routing protocol.\n",
+          "markdownDescription": "Name of the link to assign the VIP to.\n\nUsually this is a loopback (`lo`) or a dummy link which is advertised by the routing protocol.",
+          "x-intellij-html-description": "\u003cp\u003eName of the link to assign the VIP to.\u003c/p\u003e\n\n\u003cp\u003eUsually this is a loopback (\u003ccode\u003elo\u003c/code\u003e) or a dummy link which is advertised by the routing protocol.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "apiVersion",
+        "kind",
+        "link",
+        "name"
+      ],
+      "description": "AnycastVIPConfig is a config document to configure an anycast virtual IP for the Kubernetes API server.\\nAnycast virtual IP configuration should be used only on controlplane nodes to provide a virtual IP for the Kubernetes API server.\\nIt requires the network to accept route announcements from the nodes (e.g. BGP peering with the upstream routers),\\nand works on Layer 3 (routed) networks without a shared Layer 2 segment.\\nAny other use cases are not supported and may lead to unexpected behavior.\\nThe virtual IP is assigned on every controlplane node at the same time (no leader election),\\nbut only while the local Kubernetes API server is healthy; it is removed when the API server becomes unhealthy.\\nThe address is assigned as a host address (/32 for IPv4, /128 for IPv6) to the specified link.\\nTo announce the virtual IP to the network, the link should be advertised with a routing protocol, e.g. via `BGPInstanceConfig` `advertise` field.\\nThe virtual IP is never used as the node address (e.g. for etcd, kubelet, or discovery).\\n"
+    },
     "network.BGPBFDConfig": {
       "properties": {
         "transmitInterval": {
@@ -10638,6 +10683,9 @@
     },
     {
       "$ref": "#/$defs/k8s.KubeTalosAPIAccessConfigV1Alpha1"
+    },
+    {
+      "$ref": "#/$defs/network.AnycastVIPConfigV1Alpha1"
     },
     {
       "$ref": "#/$defs/network.BGPInstanceConfigV1Alpha1"

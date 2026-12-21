@@ -38,6 +38,11 @@ message AddressStatusSpec {
   uint32 priority = 11;
 }
 
+// AnycastVIPOperatorSpec describes anycast virtual IP operator options.
+message AnycastVIPOperatorSpec {
+  common.NetIP ip = 1;
+}
+
 // BGPBFDConfigSpec contains BFD parameters for a BGP neighbor.
 message BGPBFDConfigSpec {
   google.protobuf.Duration transmit_interval = 1;
@@ -631,6 +636,7 @@ message OperatorSpecSpec {
   VIPOperatorSpec vip = 6;
   talos.resource.definitions.enums.NetworkConfigLayer config_layer = 7;
   LLDPOperatorSpec lldp = 8;
+  AnycastVIPOperatorSpec anycast_vip = 9;
 }
 
 // PlatformConfigSpec describes platform network configuration.

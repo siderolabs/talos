@@ -50,3 +50,19 @@ func (a staticPodStatus) Status() (*corev1.PodStatus, error) {
 
 	return &spec, err
 }
+
+// Ready returns true if the pod has the Ready condition set to true.
+func (a staticPodStatus) Ready() (bool, error) {
+	status, err := a.Status()
+	if err != nil {
+		return false, err
+	}
+
+	for _, condition := range status.Conditions {
+		if condition.Type == corev1.PodReady {
+			return condition.Status == corev1.ConditionTrue, nil
+		}
+	}
+
+	return false, nil
+}
