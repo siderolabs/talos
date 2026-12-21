@@ -252,7 +252,7 @@ type (
 	errDeviceGone struct{}
 )
 
-//nolint:gocyclo
+//nolint:gocyclo,cyclop
 func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.Runtime, logger *zap.Logger, id string, device *block.Device, touchedIDs map[string]struct{}) error {
 	logger = logger.With(zap.String("device", id))
 	devPath := filepath.Join("/dev", id)
@@ -266,6 +266,13 @@ func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.R
 			logger.Debug("device is gone, skipping probe", zap.Error(err))
 
 			return xerrors.NewTaggedf[errDeviceGone]("blockdevice %s is gone: %w", devPath, err)
+		}
+
+		// A secondary DRBD device may refuse a read-only open while its peer is primary.
+		if errors.Is(err, unix.EMEDIUMTYPE) {
+			logger.Debug("device cannot be probed", zap.Error(err))
+
+			return xerrors.NewTaggedf[errProbeFailure]("failed to open blockdevice %s: %w", devPath, err)
 		}
 
 		return fmt.Errorf("failed to open blockdevice %s: %w", devPath, err)
