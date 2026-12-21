@@ -29,7 +29,7 @@ runc: 1.6.1
 CoreDNS: 1.15.0
 systemd-udevd: 262
 etcd: 3.7.5
-Flannel CNI: 0.28.11
+Flannel: 0.29.0
 Kube-network-policies: 1.1.3
 CNI plugins: 1.10.0
 
@@ -1467,6 +1467,14 @@ the command line of every process can be read with the `os:reader` role (`talosc
 #### Open File Limit
 
 Containers declared via `ContainerConfig` now get an open file limit (`RLIMIT_NOFILE`) of 1048576 instead of containerd's default of 1024.
+"""
+
+    [notes.20_flannel]
+        title = "Flannel"
+        description = """\
+Flannel now supports pod liveness and readiness probes, activated using new `healthzPort` configuration field.
+Starting with Talos 1.16, the setting is enabled by default with `healthzPort` set to 8081.
+Please note that the port might conflict with other services running on the node, as Flannel pod is running with host networking.
 """
 
 [make_deps]

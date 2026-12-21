@@ -58,6 +58,7 @@ type BootstrapManifestsConfigSpec struct {
 	FlannelBackendMTU                 uint32         `yaml:"flannelBackendMTU" protobuf:"22"`
 	FlannelBackendExtraConfig         map[string]any `yaml:"flannelBackendExtraConfig" protobuf:"26"`
 	FlannelResources                  Resources      `yaml:"flannelResources" protobuf:"25"`
+	FlannelHealthzPort                uint16         `yaml:"flannelHealthzPort" protobuf:"31"`
 
 	PodSecurityPolicyEnabled bool `yaml:"podSecurityPolicyEnabled" protobuf:"14"`
 

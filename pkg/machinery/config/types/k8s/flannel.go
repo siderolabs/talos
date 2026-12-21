@@ -6,6 +6,8 @@ package k8s
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/siderolabs/gen/optional"
 	"github.com/siderolabs/go-pointer"
@@ -117,6 +119,20 @@ type KubeFlannelCNIConfigV1Alpha1 struct {
 	//     - value: >
 	//         []string{"--hostname-override=$(MY_NODE_NAME)", "--v=2", "--metrics-bind-address=127.0.0.1:9080"}
 	FlannelKubeNetworkPoliciesArgs []string `yaml:"kubeNetworkPoliciesArgs,omitempty"`
+	//   description: |
+	//     Port of the flanneld health check server.
+	//
+	//     When set, flanneld serves `/healthz` and `/readyz` on this port on the host loopback interface (127.0.0.1),
+	//     and the Flannel pods get liveness and readiness probes, so that a rolling update of the
+	//     Flannel DaemonSet waits for Flannel to be ready on each node before proceeding to the next one.
+	//     The port must not be used by any other process on the host network: flanneld fails to start otherwise.
+	//
+	//     If not set, the health check server and the probes are disabled.
+	//     The default value in generated machine configuration is 8081.
+	//   examples:
+	//     - value: >
+	//         8081
+	FlannelHealthzPort uint16 `yaml:"healthzPort,omitempty"`
 }
 
 // NewKubeFlannelCNIConfigV1Alpha1 creates a new KubeFlannelCNIConfig config document.
@@ -135,6 +151,7 @@ func exampleKubeFlannelCNIConfigV1Alpha1() *KubeFlannelCNIConfigV1Alpha1 {
 	cfg.FlannelExtraArgs = []string{"--iface-can-reach=192.168.1.1"}
 	cfg.FlannelKubeNetworkPoliciesEnabled = new(true)
 	cfg.FlannelKubeNetworkPoliciesArgs = []string{"--hostname-override=$(MY_NODE_NAME)", "--v=2", "--metrics-bind-address=127.0.0.1:9080"}
+	cfg.FlannelHealthzPort = constants.FlannelDefaultHealthzPort
 
 	return cfg
 }
@@ -158,6 +175,16 @@ func (s *KubeFlannelCNIConfigV1Alpha1) Validate(_ validation.RuntimeMode, _ ...v
 	extraErrs := s.FlannelResources.Validate()
 
 	errs = errors.Join(errs, extraErrs)
+
+	if s.FlannelHealthzPort != 0 {
+		for _, arg := range s.FlannelExtraArgs {
+			flagName, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+
+			if flagName == "healthz-port" || flagName == "healthz-ip" {
+				errs = errors.Join(errs, fmt.Errorf("flannel extra argument %q can't be used together with healthzPort", arg))
+			}
+		}
+	}
 
 	return warnings, errs
 }
@@ -217,6 +244,15 @@ func (s *KubeFlannelCNIConfigV1Alpha1) KubeNetworkPoliciesEnabled() bool {
 // KubeNetworkPoliciesArgs implements config.K8sFlannelCNIConfig interface.
 func (s *KubeFlannelCNIConfigV1Alpha1) KubeNetworkPoliciesArgs() []string {
 	return s.FlannelKubeNetworkPoliciesArgs
+}
+
+// HealthzPort implements config.K8sFlannelCNIConfig interface.
+func (s *KubeFlannelCNIConfigV1Alpha1) HealthzPort() optional.Optional[uint16] {
+	if s.FlannelHealthzPort == 0 {
+		return optional.None[uint16]()
+	}
+
+	return optional.Some(s.FlannelHealthzPort)
 }
 
 // ControlplaneOnlyDocument implements container.ControlplaneOnlyConfig interface.

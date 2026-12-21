@@ -501,6 +501,7 @@ func NewControlPlaneBootstrapManifestsController() *ControlPlaneBootstrapManifes
 					res.TypedSpec().FlannelKubeNetworkPoliciesEnabled = k8sFlannelCNIConfig.KubeNetworkPoliciesEnabled()
 					res.TypedSpec().FlannelKubeNetworkPoliciesImage = images.KubeNetworkPolicies().String()
 					res.TypedSpec().FlannelKubeNetworkPoliciesArgs = k8sFlannelCNIConfig.KubeNetworkPoliciesArgs()
+					res.TypedSpec().FlannelHealthzPort = k8sFlannelCNIConfig.HealthzPort().ValueOrZero()
 					res.TypedSpec().CNIName = constants.FlannelCNI
 				} else {
 					res.TypedSpec().FlannelEnabled = false
@@ -516,6 +517,7 @@ func NewControlPlaneBootstrapManifestsController() *ControlPlaneBootstrapManifes
 					res.TypedSpec().FlannelKubeNetworkPoliciesEnabled = false
 					res.TypedSpec().FlannelKubeNetworkPoliciesImage = ""
 					res.TypedSpec().FlannelKubeNetworkPoliciesArgs = nil
+					res.TypedSpec().FlannelHealthzPort = 0
 					res.TypedSpec().CNIName = constants.NoneCNI
 				}
 

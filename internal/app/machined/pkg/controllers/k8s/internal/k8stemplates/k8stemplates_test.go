@@ -546,6 +546,19 @@ func TestTemplates(t *testing.T) {
 			},
 		},
 		{
+			name: "flannel-daemonset-with-healthz",
+			obj: func() runtime.Object {
+				spec, err := k8stemplates.FlannelDaemonSetTemplate(&k8s.BootstrapManifestsConfigSpec{
+					FlannelImage:       "quay.io/coreos/flannel:v0.14.0",
+					FlannelExtraArgs:   []string{"--foo=bar"},
+					FlannelHealthzPort: 8081,
+				})
+				require.NoError(t, err)
+
+				return spec
+			},
+		},
+		{
 			name: "flannel-daemonset-with-network-policies",
 			obj: func() runtime.Object {
 				spec, err := k8stemplates.FlannelDaemonSetTemplate(&k8s.BootstrapManifestsConfigSpec{

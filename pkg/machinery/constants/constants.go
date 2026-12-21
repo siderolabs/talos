@@ -1347,13 +1347,16 @@ const (
 	// And sign the image using image-signer.
 	//
 	// renovate: datasource=github-releases depName=flannel-io/flannel
-	FlannelVersion = "v0.28.11"
+	FlannelVersion = "v0.29.0"
 
 	// FlannelDefaultBackend is the default backend for flannel.
 	FlannelDefaultBackend = "vxlan"
 
 	// FlannelDefaultBackendPort is the default port for flannel vxlan backend.
 	FlannelDefaultBackendPort = 4789
+
+	// FlannelDefaultHealthzPort is the default port for the flanneld health check server in generated machine configuration.
+	FlannelDefaultHealthzPort = 8081
 
 	// KubeNetworkPoliciesVersion is the version of kube-network-policies when network policies are enabled for flannel.
 	//

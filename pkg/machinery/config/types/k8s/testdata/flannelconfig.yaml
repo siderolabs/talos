@@ -9,3 +9,4 @@ kubeNetworkPoliciesEnabled: true
 kubeNetworkPoliciesArgs:
     - --hostname-override=$(MY_NODE_NAME)
     - --metrics-bind-address=127.0.0.1:9080
+healthzPort: 8081

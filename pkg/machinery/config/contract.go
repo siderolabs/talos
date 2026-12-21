@@ -357,6 +357,14 @@ func (contract *VersionContract) WorkloadResourceConfigEnabledByDefault() bool {
 	return contract.Greater(TalosVersion1_14)
 }
 
+// FlannelHealthzEnabledByDefault returns true if version of Talos should enable
+// the flanneld health check server (and the Flannel pod probes) in the generated configuration.
+//
+// Older versions of Talos don't support the healthzPort field in the KubeFlannelCNIConfig document.
+func (contract *VersionContract) FlannelHealthzEnabledByDefault() bool {
+	return contract.Greater(TalosVersion1_15)
+}
+
 // MultidocSysctlConfigSupported returns true if version of Talos should use multi-doc Sysctl config.
 func (contract *VersionContract) MultidocSysctlConfigSupported() bool {
 	return contract.Greater(TalosVersion1_13)
