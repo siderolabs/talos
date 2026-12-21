@@ -103,7 +103,12 @@ func VirtualMachineDiskStatusID(virtualMachine string, disk VirtualMachineDiskSp
 
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 
-	return virtualMachine + "/" + disk.Name + "@" + hex.EncodeToString(sum[:])[:diskStatusIDDigestLength]
+	return VirtualMachineDiskStatusIDPrefix(virtualMachine, disk.Name) + hex.EncodeToString(sum[:])[:diskStatusIDDigestLength]
+}
+
+// VirtualMachineDiskStatusIDPrefix is the part of a VirtualMachineDiskStatusID shared by all IDs of one disk.
+func VirtualMachineDiskStatusIDPrefix(virtualMachine, disk string) string {
+	return virtualMachine + "/" + disk + "@"
 }
 
 // NewVirtualMachineDiskStatus initializes a VirtualMachineDiskStatus resource.
