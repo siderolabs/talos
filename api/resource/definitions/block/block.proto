@@ -131,6 +131,10 @@ message EncryptionSpec {
   uint64 block_size = 5;
   repeated string perf_options = 6;
   bool allow_discards = 7;
+  // KeySyncDeferred defers the sync of the key slots with the configured keys:
+  // the volume is opened with the configured keys, but the key slots are left as is
+  // until the sync is no longer deferred.
+  bool key_sync_deferred = 8;
 }
 
 // FSScrubScheduleSpec is the spec for FSScrubSchedule resource.
@@ -406,6 +410,8 @@ message VolumeStatusSpec {
   bool scrub_enabled = 26;
   // ScrubInterval is the resolved period at which the volume filesystem should be scrubbed.
   google.protobuf.Duration scrub_interval = 27;
+  // EncryptionKeySyncPending indicates that the volume was opened, but the key slots were not synced yet with the configured keys.
+  bool encryption_key_sync_pending = 30;
 }
 
 // VolumeTrimScheduleSpec is the spec for VolumeTrimSchedule resource.

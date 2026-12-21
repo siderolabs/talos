@@ -46,7 +46,7 @@ func TestGetSystemVolumeTransformers(t *testing.T) {
 	ctx := context.Background()
 	encryptionMeta := runtime.NewMetaKey(runtime.NamespaceName, runtime.MetaKeyTagToID(meta.StateEncryptionConfig))
 
-	transformers := volumeconfig.GetSystemVolumeTransformers(ctx, encryptionMeta, false, false)
+	transformers := volumeconfig.GetSystemVolumeTransformers(ctx, encryptionMeta, false, false, false)
 	require.Len(t, transformers, 6, "should return 6 transformers")
 
 	var allResources []volumeconfig.VolumeResource //nolint:prealloc // this is a test
@@ -84,6 +84,7 @@ func TestGetStateVolumeTransformer(t *testing.T) {
 		name string
 
 		encryptionMeta *runtime.MetaKey
+		keySyncDefer   bool
 		inContainer    bool
 		isAgent        bool
 		cfg            *v1alpha1.Config
@@ -123,6 +124,22 @@ func TestGetStateVolumeTransformer(t *testing.T) {
 					assert.Equal(t, constants.StateMountPoint, vc.TypedSpec().Mount.TargetPath)
 
 					assert.NotEmpty(t, vc.TypedSpec().Provisioning)
+					assert.False(t, vc.TypedSpec().Encryption.KeySyncDeferred)
+				})
+			},
+		},
+		{
+			name:           "W/ config, key sync deferred",
+			keySyncDefer:   true,
+			encryptionMeta: nil,
+			cfg:            &baseCfg,
+			checkFunc: func(t *testing.T, resources []volumeconfig.VolumeResource) {
+				require.Len(t, resources, 1)
+
+				testTransformFunc(t, resources[0].TransformFunc, func(t *testing.T, vc *block.VolumeConfig, err error) {
+					require.NoError(t, err)
+
+					assert.True(t, vc.TypedSpec().Encryption.KeySyncDeferred)
 				})
 			},
 		},
@@ -169,7 +186,7 @@ func TestGetStateVolumeTransformer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			transformer := volumeconfig.GetStateVolumeTransformer(tc.encryptionMeta, tc.inContainer, tc.isAgent)
+			transformer := volumeconfig.GetStateVolumeTransformer(tc.encryptionMeta, tc.keySyncDefer, tc.inContainer, tc.isAgent)
 			resources, err := transformer(container.NewV1Alpha1(tc.cfg))
 			require.NoError(t, err)
 
@@ -728,7 +745,7 @@ func TestStateVolumeTransformerWithEncryptionMeta(t *testing.T) {
 	encryptionMeta := runtime.NewMetaKey(runtime.NamespaceName, runtime.MetaKeyTagToID(meta.StateEncryptionConfig))
 	encryptionMeta.TypedSpec().Value = string(encryptionMetaMarshalled)
 
-	transformer := volumeconfig.GetStateVolumeTransformer(encryptionMeta, false, false)
+	transformer := volumeconfig.GetStateVolumeTransformer(encryptionMeta, false, false, false)
 
 	resources, err := transformer(nil)
 	require.NoError(t, err)
@@ -739,6 +756,9 @@ func TestStateVolumeTransformerWithEncryptionMeta(t *testing.T) {
 
 		// Encryption should be set from meta
 		assert.NotEmpty(t, vc.TypedSpec().Encryption)
+
+		// the keys from meta are only used to open the volume, even if the sync wouldn't be deferred for the machine config
+		assert.True(t, vc.TypedSpec().Encryption.KeySyncDeferred)
 	})
 }
 

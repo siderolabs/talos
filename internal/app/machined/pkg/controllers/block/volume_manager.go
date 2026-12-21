@@ -35,7 +35,10 @@ import (
 )
 
 // VolumeManagerController manages volumes in the system, converting VolumeConfig resources to VolumeStatuses.
-type VolumeManagerController struct{}
+type VolumeManagerController struct {
+	// keySyncFailedSince tracks the time (by volume ID) the sync of the encryption key slots started to fail.
+	keySyncFailedSince map[string]time.Time
+}
 
 // Name implements controller.Controller interface.
 func (ctrl *VolumeManagerController) Name() string {
@@ -117,6 +120,10 @@ func (ctrl *VolumeManagerController) Outputs() []controller.Output {
 //
 //nolint:gocyclo,cyclop
 func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
+	if ctrl.keySyncFailedSince == nil {
+		ctrl.keySyncFailedSince = map[string]time.Time{}
+	}
+
 	retryTicker := time.NewTicker(30 * time.Second)
 	defer retryTicker.Stop()
 
@@ -359,7 +366,8 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 						TPMLocker:            hardware.LockPCRStatus(r, constants.UKIPCR, vc.Metadata().ID()),
 						SaltGetter:           ctrl.getSaltGetter(r),
 					},
-					ShouldCloseVolume: shouldCloseVolume,
+					ShouldCloseVolume:  shouldCloseVolume,
+					KeySyncFailedSince: ctrl.keySyncFailedSince,
 				},
 			); err != nil {
 				volumeStatus.TypedSpec().PreFailPhase = volumeStatus.TypedSpec().Phase
@@ -372,6 +380,11 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 			} else {
 				volumeStatus.TypedSpec().ErrorMessage = ""
 				volumeStatus.TypedSpec().PreFailPhase = block.VolumePhase(0)
+			}
+
+			// the sync of the key slots is allowed, but it is still pending: it has failed, and it should be retried
+			if volumeStatus.TypedSpec().Phase == block.VolumePhaseReady && volumeStatus.TypedSpec().EncryptionKeySyncPending && !vc.TypedSpec().Encryption.KeySyncDeferred {
+				shouldRetry = true
 			}
 
 			// if the volume is not ready yet, we can consider the wave not fully provisioned, so the next wave can't start provisioning either
@@ -436,6 +449,7 @@ func (ctrl *VolumeManagerController) Run(ctx context.Context, r controller.Runti
 				}
 
 				delete(volumeStatuses, volumeStatus.Metadata().ID())
+				delete(ctrl.keySyncFailedSince, volumeStatus.Metadata().ID())
 
 				continue
 			}
@@ -565,7 +579,9 @@ func (ctrl *VolumeManagerController) processVolumeConfig(ctx context.Context, lo
 			// normal state machine
 			switch volumeContext.Status.Phase {
 			case block.VolumePhaseReady:
-				// nothing to do, ready
+				// the key slots might have been left as they are when the volume was opened
+				volumes.SyncEncryptionKeys(ctx, logger, volumeContext)
+
 				return nil
 			case block.VolumePhaseWaiting, block.VolumePhaseMissing:
 				if err := volumes.LocateAndProvision(ctx, logger, volumeContext); err != nil {

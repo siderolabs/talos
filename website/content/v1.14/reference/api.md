@@ -6612,6 +6612,7 @@ EncryptionSpec is the spec for volume encryption.
 | block_size | [uint64](#uint64) |  |  |
 | perf_options | [string](#string) | repeated |  |
 | allow_discards | [bool](#bool) |  |  |
+| key_sync_deferred | [bool](#bool) |  | KeySyncDeferred defers the sync of the key slots with the configured keys: the volume is opened with the configured keys, but the key slots are left as is until the sync is no longer deferred. |
 
 
 
@@ -7018,6 +7019,7 @@ VolumeStatusSpec is the spec for VolumeStatus resource.
 | trim_interval | [google.protobuf.Duration](#google.protobuf.Duration) |  | TrimInterval is the resolved interval at which the volume should be trimmed. |
 | scrub_enabled | [bool](#bool) |  | ScrubEnabled indicates whether the volume filesystem should be scrubbed on a schedule. |
 | scrub_interval | [google.protobuf.Duration](#google.protobuf.Duration) |  | ScrubInterval is the resolved period at which the volume filesystem should be scrubbed. |
+| encryption_key_sync_pending | [bool](#bool) |  | EncryptionKeySyncPending indicates that the volume was opened, but the key slots were not synced yet with the configured keys. |
 
 
 

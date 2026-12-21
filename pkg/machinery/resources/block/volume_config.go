@@ -186,6 +186,10 @@ type EncryptionSpec struct {
 	BlockSize     uint64                 `yaml:"blockSize,omitempty" protobuf:"5"`
 	PerfOptions   []string               `yaml:"perfOptions,omitempty" protobuf:"6"`
 	AllowDiscards bool                   `yaml:"allowDiscards,omitempty" protobuf:"7"`
+	// KeySyncDeferred defers the sync of the key slots with the configured keys:
+	// the volume is opened with the configured keys, but the key slots are left as is
+	// until the sync is no longer deferred.
+	KeySyncDeferred bool `yaml:"keySyncDeferred,omitempty" protobuf:"8"`
 }
 
 // EncryptionKey is the spec for volume encryption key.

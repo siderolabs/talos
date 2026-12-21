@@ -840,8 +840,12 @@ type EncryptionSpec struct {
 	BlockSize     uint64                            `protobuf:"varint,5,opt,name=block_size,json=blockSize,proto3" json:"block_size,omitempty"`
 	PerfOptions   []string                          `protobuf:"bytes,6,rep,name=perf_options,json=perfOptions,proto3" json:"perf_options,omitempty"`
 	AllowDiscards bool                              `protobuf:"varint,7,opt,name=allow_discards,json=allowDiscards,proto3" json:"allow_discards,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// KeySyncDeferred defers the sync of the key slots with the configured keys:
+	// the volume is opened with the configured keys, but the key slots are left as is
+	// until the sync is no longer deferred.
+	KeySyncDeferred bool `protobuf:"varint,8,opt,name=key_sync_deferred,json=keySyncDeferred,proto3" json:"key_sync_deferred,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *EncryptionSpec) Reset() {
@@ -919,6 +923,13 @@ func (x *EncryptionSpec) GetPerfOptions() []string {
 func (x *EncryptionSpec) GetAllowDiscards() bool {
 	if x != nil {
 		return x.AllowDiscards
+	}
+	return false
+}
+
+func (x *EncryptionSpec) GetKeySyncDeferred() bool {
+	if x != nil {
+		return x.KeySyncDeferred
 	}
 	return false
 }
@@ -2517,8 +2528,10 @@ type VolumeStatusSpec struct {
 	ScrubEnabled bool `protobuf:"varint,26,opt,name=scrub_enabled,json=scrubEnabled,proto3" json:"scrub_enabled,omitempty"`
 	// ScrubInterval is the resolved period at which the volume filesystem should be scrubbed.
 	ScrubInterval *durationpb.Duration `protobuf:"bytes,27,opt,name=scrub_interval,json=scrubInterval,proto3" json:"scrub_interval,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// EncryptionKeySyncPending indicates that the volume was opened, but the key slots were not synced yet with the configured keys.
+	EncryptionKeySyncPending bool `protobuf:"varint,30,opt,name=encryption_key_sync_pending,json=encryptionKeySyncPending,proto3" json:"encryption_key_sync_pending,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *VolumeStatusSpec) Reset() {
@@ -2738,6 +2751,13 @@ func (x *VolumeStatusSpec) GetScrubInterval() *durationpb.Duration {
 		return x.ScrubInterval
 	}
 	return nil
+}
+
+func (x *VolumeStatusSpec) GetEncryptionKeySyncPending() bool {
+	if x != nil {
+		return x.EncryptionKeySyncPending
+	}
+	return false
 }
 
 // VolumeTrimScheduleSpec is the spec for VolumeTrimSchedule resource.
@@ -3010,7 +3030,7 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"%tpm_check_secureboot_status_on_enroll\x18\x05 \x01(\bR tpmCheckSecurebootStatusOnEnroll\x12\"\n" +
 	"\rlock_to_state\x18\x06 \x01(\bR\vlockToState\x12\x19\n" +
 	"\btpmpc_rs\x18\a \x03(\x03R\atpmpcRs\x12(\n" +
-	"\x11tpm_pub_key_pc_rs\x18\b \x03(\x03R\rtpmPubKeyPcRs\"\xcc\x02\n" +
+	"\x11tpm_pub_key_pc_rs\x18\b \x03(\x03R\rtpmPubKeyPcRs\"\xf8\x02\n" +
 	"\x0eEncryptionSpec\x12Y\n" +
 	"\bprovider\x18\x01 \x01(\x0e2=.talos.resource.definitions.enums.BlockEncryptionProviderTypeR\bprovider\x12C\n" +
 	"\x04keys\x18\x02 \x03(\v2/.talos.resource.definitions.block.EncryptionKeyR\x04keys\x12\x16\n" +
@@ -3019,7 +3039,8 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"\n" +
 	"block_size\x18\x05 \x01(\x04R\tblockSize\x12!\n" +
 	"\fperf_options\x18\x06 \x03(\tR\vperfOptions\x12%\n" +
-	"\x0eallow_discards\x18\a \x01(\bR\rallowDiscards\"\xde\x01\n" +
+	"\x0eallow_discards\x18\a \x01(\bR\rallowDiscards\x12*\n" +
+	"\x11key_sync_deferred\x18\b \x01(\bR\x0fkeySyncDeferred\"\xde\x01\n" +
 	"\x13FSScrubScheduleSpec\x12U\n" +
 	"\n" +
 	"filesystem\x18\x01 \x01(\x0e25.talos.resource.definitions.enums.BlockFilesystemTypeR\n" +
@@ -3160,7 +3181,7 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"\bdetached\x18\x05 \x01(\bR\bdetached\x12.\n" +
 	"\x13disable_access_time\x18\x06 \x01(\bR\x11disableAccessTime\x12\x16\n" +
 	"\x06secure\x18\a \x01(\bR\x06secure\x12\x17\n" +
-	"\ano_exec\x18\b \x01(\bR\x06noExec\"\x89\f\n" +
+	"\ano_exec\x18\b \x01(\bR\x06noExec\"\xc8\f\n" +
 	"\x10VolumeStatusSpec\x12H\n" +
 	"\x05phase\x18\x01 \x01(\x0e22.talos.resource.definitions.enums.BlockVolumePhaseR\x05phase\x12\x1a\n" +
 	"\blocation\x18\x02 \x01(\tR\blocation\x12#\n" +
@@ -3193,7 +3214,8 @@ const file_resource_definitions_block_block_proto_rawDesc = "" +
 	"\ftrim_enabled\x18\x18 \x01(\bR\vtrimEnabled\x12>\n" +
 	"\rtrim_interval\x18\x19 \x01(\v2\x19.google.protobuf.DurationR\ftrimInterval\x12#\n" +
 	"\rscrub_enabled\x18\x1a \x01(\bR\fscrubEnabled\x12@\n" +
-	"\x0escrub_interval\x18\x1b \x01(\v2\x19.google.protobuf.DurationR\rscrubInterval\"\xdf\x01\n" +
+	"\x0escrub_interval\x18\x1b \x01(\v2\x19.google.protobuf.DurationR\rscrubInterval\x12=\n" +
+	"\x1bencryption_key_sync_pending\x18\x1e \x01(\bR\x18encryptionKeySyncPending\"\xdf\x01\n" +
 	"\x16VolumeTrimScheduleSpec\x12U\n" +
 	"\n" +
 	"filesystem\x18\x01 \x01(\x0e25.talos.resource.definitions.enums.BlockFilesystemTypeR\n" +

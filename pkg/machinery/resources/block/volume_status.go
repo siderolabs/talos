@@ -63,6 +63,8 @@ type VolumeStatusSpec struct {
 	TPMEncryptionOptions TPMEncryptionOptionsInfo `yaml:"tpmEncryptionOptions,omitempty" protobuf:"22"`
 	// EncryptionAllowDiscards indicates whether the encrypted volume passes discards to the underlying device.
 	EncryptionAllowDiscards bool `yaml:"encryptionAllowDiscards,omitempty" protobuf:"23"`
+	// EncryptionKeySyncPending indicates that the volume was opened, but the key slots were not synced yet with the configured keys.
+	EncryptionKeySyncPending bool `yaml:"encryptionKeySyncPending,omitempty" protobuf:"30"`
 
 	// TrimEnabled indicates whether the volume should be trimmed (fstrim) on a schedule.
 	TrimEnabled bool `yaml:"trimEnabled,omitempty" protobuf:"24"`

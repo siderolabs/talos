@@ -17,10 +17,10 @@ import (
 
 // BuildVolumeResources builds the volume resources in the order they are to be published.
 func BuildVolumeResources(
-	ctx context.Context, cfg configconfig.Config, encryptionMeta *runtime.MetaKey, inContainer, isAgent bool,
+	ctx context.Context, cfg configconfig.Config, encryptionMeta *runtime.MetaKey, stateKeySyncDeferred, inContainer, isAgent bool,
 ) ([]VolumeResource, error) {
 	transformers := append(
-		GetSystemVolumeTransformers(ctx, encryptionMeta, inContainer, isAgent),
+		GetSystemVolumeTransformers(ctx, encryptionMeta, stateKeySyncDeferred, inContainer, isAgent),
 		UserVolumeTransformers...,
 	)
 

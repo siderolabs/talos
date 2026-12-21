@@ -8,6 +8,7 @@ package volumes
 import (
 	"cmp"
 	"math"
+	"time"
 
 	"github.com/siderolabs/gen/optional"
 	"github.com/siderolabs/gen/value"
@@ -105,6 +106,11 @@ type ManagerContext struct {
 	PreviousWaveProvisioned bool
 	EncryptionHelpers       encryption.Helpers
 	ShouldCloseVolume       bool
+
+	// KeySyncFailedSince is the time (by volume ID) the sync of the encryption key slots of a ready volume started to fail.
+	//
+	// It is used to retry the failing sync for a limited time, if it is nil, the sync is never retried.
+	KeySyncFailedSince map[string]time.Time
 }
 
 // FindDisk returns the disk with the given device path, or nil if it is not known.

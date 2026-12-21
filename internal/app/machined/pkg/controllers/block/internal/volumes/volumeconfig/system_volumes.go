@@ -22,9 +22,13 @@ import (
 )
 
 // GetSystemVolumeTransformers returns the transformers for system volumes.
+//
+// The stateKeySyncDeferred defers the sync of the key slots of the STATE volume with the configured keys,
+// it only applies if the machine configuration is present: the encryption config stored in META
+// is only used to open the volume, so the sync is always deferred until the machine configuration is loaded.
 func GetSystemVolumeTransformers(ctx context.Context,
 	encryptionMeta *runtime.MetaKey,
-	inContainer, isAgent bool,
+	stateKeySyncDeferred, inContainer, isAgent bool,
 ) []volumeConfigTransformer { //nolint:gocyclo
 	metaVolumeTransformer := func(_ configconfig.Config) ([]VolumeResource, error) {
 		return []VolumeResource{
@@ -41,7 +45,7 @@ func GetSystemVolumeTransformers(ctx context.Context,
 
 	return []volumeConfigTransformer{
 		metaVolumeTransformer,
-		GetStateVolumeTransformer(encryptionMeta, inContainer, isAgent),
+		GetStateVolumeTransformer(encryptionMeta, stateKeySyncDeferred, inContainer, isAgent),
 		GetEphemeralVolumeTransformer(inContainer),
 		GetPromotableSystemVolumesTransformer(inContainer),
 		StandardDirectoryVolumesTransformer,
@@ -50,7 +54,7 @@ func GetSystemVolumeTransformers(ctx context.Context,
 }
 
 // GetStateVolumeTransformer returns the transformer for the STATE volume.
-func GetStateVolumeTransformer(encryptionMeta *runtime.MetaKey, inContainer, isAgent bool) volumeConfigTransformer {
+func GetStateVolumeTransformer(encryptionMeta *runtime.MetaKey, stateKeySyncDeferred, inContainer, isAgent bool) volumeConfigTransformer {
 	return func(cfg configconfig.Config) ([]VolumeResource, error) {
 		var volumeConfigurator func(*block.VolumeConfig) error
 
@@ -69,7 +73,7 @@ func GetStateVolumeTransformer(encryptionMeta *runtime.MetaKey, inContainer, isA
 		} else {
 			// STATE configuration should be always created, but it depends on the configuration presence
 			if cfg != nil && cfg.Machine() != nil {
-				volumeConfigurator = manageStateConfigPresent(cfg)
+				volumeConfigurator = manageStateConfigPresent(cfg, stateKeySyncDeferred)
 			} else {
 				volumeConfigurator = manageStateNoConfig(encryptionMeta, isAgent)
 			}
@@ -234,6 +238,10 @@ func manageStateNoConfig(encryptionMeta *runtime.MetaKey, isAgent bool) func(vc 
 				); err != nil {
 					return fmt.Errorf("error converting encryption for %s: %w", constants.StatePartitionLabel, err)
 				}
+
+				// the encryption config in META is only a hint to open the volume, the key slots are synced
+				// with the encryption config of the machine configuration once it is acquired
+				spec.Encryption.KeySyncDeferred = true
 			} else {
 				spec.Encryption = block.EncryptionSpec{}
 			}
@@ -243,7 +251,7 @@ func manageStateNoConfig(encryptionMeta *runtime.MetaKey, isAgent bool) func(vc 
 		WriterFunc()
 }
 
-func manageStateConfigPresent(cfg configconfig.Config) func(vc *block.VolumeConfig) error {
+func manageStateConfigPresent(cfg configconfig.Config, keySyncDeferred bool) func(vc *block.VolumeConfig) error {
 	return func(vc *block.VolumeConfig) error {
 		extraVolumeConfig, _ := cfg.Volumes().ByName(constants.StatePartitionLabel)
 
@@ -285,6 +293,11 @@ func manageStateConfigPresent(cfg configconfig.Config) func(vc *block.VolumeConf
 			WithScrub(cfg, extraVolumeConfig).
 			WithLocator(labelVolumeMatch(constants.StatePartitionLabel)).
 			WithConvertEncryptionConfiguration(encryptionConfig).
+			WithFunc(func(spec *block.VolumeConfigSpec) error {
+				spec.Encryption.KeySyncDeferred = keySyncDeferred
+
+				return nil
+			}).
 			Apply(vc.TypedSpec())
 	}
 }

@@ -795,6 +795,16 @@ func (m *EncryptionSpec) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.KeySyncDeferred {
+		i--
+		if m.KeySyncDeferred {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x40
+	}
 	if m.AllowDiscards {
 		i--
 		if m.AllowDiscards {
@@ -2371,6 +2381,18 @@ func (m *VolumeStatusSpec) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.EncryptionKeySyncPending {
+		i--
+		if m.EncryptionKeySyncPending {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x1
+		i--
+		dAtA[i] = 0xf0
+	}
 	if m.ScrubInterval != nil {
 		size, err := (*durationpb.Duration)(m.ScrubInterval).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
@@ -3096,6 +3118,9 @@ func (m *EncryptionSpec) SizeVT() (n int) {
 	if m.AllowDiscards {
 		n += 2
 	}
+	if m.KeySyncDeferred {
+		n += 2
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -3771,6 +3796,9 @@ func (m *VolumeStatusSpec) SizeVT() (n int) {
 	if m.ScrubInterval != nil {
 		l = (*durationpb.Duration)(m.ScrubInterval).SizeVT()
 		n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.EncryptionKeySyncPending {
+		n += 3
 	}
 	n += len(m.unknownFields)
 	return n
@@ -6185,6 +6213,26 @@ func (m *EncryptionSpec) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.AllowDiscards = bool(v != 0)
+		case 8:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field KeySyncDeferred", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.KeySyncDeferred = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -10716,6 +10764,26 @@ func (m *VolumeStatusSpec) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 30:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EncryptionKeySyncPending", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.EncryptionKeySyncPending = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

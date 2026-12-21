@@ -75,7 +75,7 @@ func TestBuildVolumeResourcesProvisioningOrder(t *testing.T) {
 			t.Parallel()
 
 			resources, err := volumeconfig.BuildVolumeResources(
-				t.Context(), machineConfig(t, test.promoteSystemVolumes), nil,
+				t.Context(), machineConfig(t, test.promoteSystemVolumes), nil, false,
 				machineruntime.ModeMetal.InContainer(), machineruntime.ModeMetal.IsAgent(),
 			)
 			require.NoError(t, err)

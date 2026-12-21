@@ -28,6 +28,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
+	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
 
 // VolumeConfigController provides volume configuration based on Talos defaults and machine configuration.
@@ -54,6 +55,11 @@ func (ctrl *VolumeConfigController) Inputs() []controller.Input {
 			Namespace: runtime.NamespaceName,
 			Type:      runtime.MetaKeyType,
 			ID:        optional.Some(runtime.MetaKeyTagToID(meta.StateEncryptionConfig)),
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: v1alpha1.NamespaceName,
+			Type:      v1alpha1.AcquireConfigStatusType,
 			Kind:      controller.InputWeak,
 		},
 		{
@@ -112,6 +118,11 @@ func (ctrl *VolumeConfigController) Run(ctx context.Context, r controller.Runtim
 			return err
 		}
 
+		stateKeySyncDeferred, err := ctrl.stateKeySyncDeferred(ctx, r, machineCfg)
+		if err != nil {
+			return err
+		}
+
 		var cfg configconfig.Config
 		if machineCfg != nil {
 			cfg = machineCfg.Config()
@@ -121,7 +132,7 @@ func (ctrl *VolumeConfigController) Run(ctx context.Context, r controller.Runtim
 			return err
 		}
 
-		resources, err := volumeconfig.BuildVolumeResources(ctx, cfg, encryptionMeta, ctrl.V1Alpha1Mode.InContainer(), ctrl.V1Alpha1Mode.IsAgent())
+		resources, err := volumeconfig.BuildVolumeResources(ctx, cfg, encryptionMeta, stateKeySyncDeferred, ctrl.V1Alpha1Mode.InContainer(), ctrl.V1Alpha1Mode.IsAgent())
 		if err != nil {
 			return err
 		}
@@ -198,6 +209,29 @@ func (ctrl *VolumeConfigController) loadConfiguration(ctx context.Context, r con
 	}
 
 	return machineCfg, encryptionMeta, nil
+}
+
+// stateKeySyncDeferred decides whether the sync of the key slots of the STATE volume with the configured keys should be deferred.
+//
+// The STATE volume is opened before the machine configuration is loaded, with the encryption config stored in META.
+// That config is only used to open the volume, the key slots are synced with the encryption config
+// of the machine configuration once it is fully acquired.
+func (ctrl *VolumeConfigController) stateKeySyncDeferred(ctx context.Context, r controller.Reader, machineCfg *config.MachineConfig) (bool, error) {
+	if machineCfg == nil {
+		return true, nil
+	}
+
+	_, err := safe.ReaderGetByID[*v1alpha1.AcquireConfigStatus](ctx, r, v1alpha1.NewAcquireConfigStatus().Metadata().ID())
+	if err != nil {
+		if state.IsNotFoundError(err) {
+			// wait for the machine configuration to be fully acquired
+			return true, nil
+		}
+
+		return false, fmt.Errorf("error fetching acquire config status: %w", err)
+	}
+
+	return false, nil
 }
 
 func (ctrl *VolumeConfigController) createVolume(
