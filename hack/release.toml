@@ -7,7 +7,7 @@ match_deps = "^github.com/((talos-systems|siderolabs)/[a-zA-Z0-9-]+)$"
 ignore_deps = ["github.com/coredns/coredns"]
 
 # previous release
-previous = "v1.14.7"
+previous = "v1.14.8"
 
 pre_release = false
 
@@ -18,17 +18,10 @@ preface = """
     [notes.updates]
         title = "Component Updates"
         description = """\
-Linux: 6.18.67
-containerd: 2.3.8
-runc: 1.5.3
+Linux: 6.18.70
+runc: 1.5.4
 
 Talos is built with Go 1.26.12.
-"""
-
-    [notes.unattended_install_failures]
-        title = "Unattended Install"
-        description = """\
-The installer now refuses to install to a disk which is in use (e.g. a partition of the disk is mounted, or the disk is a member of an active RAID array).
 """
 
 [make_deps]

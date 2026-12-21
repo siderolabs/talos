@@ -28,7 +28,7 @@ EMBED_TARGET ?= embed
 TOOLS_PREFIX ?= ghcr.io/siderolabs/tools
 TOOLS ?= v1.14.0-13-g8e313ce
 PKGS_PREFIX ?= ghcr.io/siderolabs
-PKGS ?= v1.14.0-70-g192ef25
+PKGS ?= v1.14.0-74-g0d77e64
 GENERATE_VEX_PREFIX ?= ghcr.io/siderolabs/generate-vex
 GENERATE_VEX ?= latest
 

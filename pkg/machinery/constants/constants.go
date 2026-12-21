@@ -20,7 +20,7 @@ var SupportedArchitectures = []string{
 
 const (
 	// DefaultKernelVersion is the default Linux kernel version.
-	DefaultKernelVersion = "6.18.67-talos"
+	DefaultKernelVersion = "6.18.70-talos"
 
 	// KernelParamConfig is the kernel parameter name for specifying the URL.
 	// to the config.
@@ -565,7 +565,7 @@ const (
 	DefaultContainerdVersion = "2.3.8"
 
 	// RuncVersion is the runc version.
-	RuncVersion = "1.5.3"
+	RuncVersion = "1.5.4"
 
 	// SystemContainerdNamespace is the Containerd namespace for Talos services.
 	SystemContainerdNamespace = "system"

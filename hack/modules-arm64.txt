@@ -1,4 +1,4 @@
-kernel/arch/arm64/lib/xor-neon.ko
+kernel/arch/arm64/lib/xor-neon-arm64.ko
 kernel/crypto/async_tx/async_memcpy.ko
 kernel/crypto/async_tx/async_pq.ko
 kernel/crypto/async_tx/async_raid6_recov.ko
