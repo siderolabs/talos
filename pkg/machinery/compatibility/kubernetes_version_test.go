@@ -484,12 +484,45 @@ func TestKubernetesCompatibility115(t *testing.T) {
 	}
 }
 
+func TestKubernetesCompatibility116(t *testing.T) {
+	for _, tt := range []kubernetesVersionTest{
+		{
+			kubernetesVersion: "1.34.1",
+			target:            "1.16.0",
+		},
+		{
+			kubernetesVersion: "1.35.1",
+			target:            "1.16.0",
+		},
+		{
+			kubernetesVersion: "1.38.3",
+			target:            "1.16.0-beta.0",
+		},
+		{
+			kubernetesVersion: "1.39.0-rc.0",
+			target:            "1.16.7",
+		},
+		{
+			kubernetesVersion: "1.40.0-alpha.0",
+			target:            "1.16.0",
+			expectedError:     "version of Kubernetes 1.40.0-alpha.0 is too new to be used with Talos 1.16.0",
+		},
+		{
+			kubernetesVersion: "1.33.1",
+			target:            "1.16.0",
+			expectedError:     "version of Kubernetes 1.33.1 is too old to be used with Talos 1.16.0",
+		},
+	} {
+		runKubernetesVersionTest(t, tt)
+	}
+}
+
 func TestKubernetesCompatibilityUnsupported(t *testing.T) {
 	for _, tt := range []kubernetesVersionTest{
 		{
 			kubernetesVersion: "1.25.0",
-			target:            "1.16.0-alpha.0",
-			expectedError:     "compatibility with version 1.16.0-alpha.0 is not supported",
+			target:            "1.17.0-alpha.0",
+			expectedError:     "compatibility with version 1.17.0-alpha.0 is not supported",
 		},
 		{
 			kubernetesVersion: "1.25.0",

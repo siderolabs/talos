@@ -16,6 +16,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos113"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos115"
+	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos116"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos12"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos13"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos14"
@@ -82,6 +83,8 @@ func (v *KubernetesVersion) SupportedWith(target *TalosVersion) error {
 		minK8sVersion, maxK8sVersion = talos114.MinimumKubernetesVersion, talos114.MaximumKubernetesVersion
 	case talos115.MajorMinor: // upgrades to 1.15.x
 		minK8sVersion, maxK8sVersion = talos115.MinimumKubernetesVersion, talos115.MaximumKubernetesVersion
+	case talos116.MajorMinor: // upgrades to 1.16.x
+		minK8sVersion, maxK8sVersion = talos116.MinimumKubernetesVersion, talos116.MaximumKubernetesVersion
 	default:
 		return fmt.Errorf("compatibility with version %s is not supported", target.String())
 	}

@@ -50,6 +50,7 @@ func TestConfigEncodingStability(t *testing.T) {
 		config.TalosVersion1_13,
 		config.TalosVersion1_14,
 		config.TalosVersion1_15,
+		config.TalosVersion1_16,
 	}
 
 	currentVersion := ensure.Value(semver.ParseTolerant(gendata.VersionTag))

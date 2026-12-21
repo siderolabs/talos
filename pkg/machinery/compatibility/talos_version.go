@@ -18,6 +18,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos113"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos115"
+	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos116"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos12"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos13"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos14"
@@ -123,6 +124,9 @@ func (v *TalosVersion) UpgradeableFrom(host *TalosVersion) error {
 	case talos115.MajorMinor: // upgrades to 1.15.x
 		minHostUpgradeVersion, maxHostDowngradeVersion = talos115.MinimumHostUpgradeVersion, talos115.MaximumHostDowngradeVersion
 		deniedHostUpgradeVersions = talos115.DeniedHostUpgradeVersions
+	case talos116.MajorMinor: // upgrades to 1.16.x
+		minHostUpgradeVersion, maxHostDowngradeVersion = talos116.MinimumHostUpgradeVersion, talos116.MaximumHostDowngradeVersion
+		deniedHostUpgradeVersions = talos116.DeniedHostUpgradeVersions
 	default:
 		return fmt.Errorf("upgrades to version %s are not supported", v.version.String())
 	}

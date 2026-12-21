@@ -573,17 +573,58 @@ func TestTalosUpgradeCompatibility115(t *testing.T) {
 	}
 }
 
+func TestTalosUpgradeCompatibility116(t *testing.T) {
+	for _, tt := range []talosVersionTest{
+		{
+			host:   "1.14.0",
+			target: "1.16.0",
+		},
+		{
+			host:   "1.15.0-alpha.0",
+			target: "1.16.0",
+		},
+		{
+			host:   "1.14.0",
+			target: "1.16.0-alpha.0",
+		},
+		{
+			host:   "1.15.3",
+			target: "1.16.1",
+		},
+		{
+			host:   "1.16.0-beta.0",
+			target: "1.16.0",
+		},
+		{
+			host:   "1.16.5",
+			target: "1.16.3",
+		},
+		{
+			host:          "1.13.0",
+			target:        "1.16.0",
+			expectedError: `host version 1.13.0 is too old to upgrade to Talos 1.16.0`,
+		},
+		{
+			host:          "1.18.0-alpha.0",
+			target:        "1.16.0",
+			expectedError: `host version 1.18.0-alpha.0 is too new to downgrade to Talos 1.16.0`,
+		},
+	} {
+		runTalosVersionTest(t, tt)
+	}
+}
+
 func TestTalosUpgradeCompatibilityUnsupported(t *testing.T) {
 	for _, tt := range []talosVersionTest{
 		{
 			host:          "1.5.0",
-			target:        "1.17.0-alpha.0",
-			expectedError: `upgrades to version 1.17.0-alpha.0 are not supported`,
+			target:        "1.18.0-alpha.0",
+			expectedError: `upgrades to version 1.18.0-alpha.0 are not supported`,
 		},
 		{
 			host:          "1.4.0",
-			target:        "1.16.0-alpha.0",
-			expectedError: `upgrades to version 1.16.0-alpha.0 are not supported`,
+			target:        "1.17.0-alpha.0",
+			expectedError: `upgrades to version 1.17.0-alpha.0 are not supported`,
 		},
 	} {
 		runTalosVersionTest(t, tt)

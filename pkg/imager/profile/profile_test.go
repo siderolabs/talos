@@ -27,7 +27,7 @@ func TestFillDefaults(t *testing.T) {
 	t.Parallel()
 
 	arches := []string{constants.ArchAmd64, constants.ArchArm64}
-	versions := []string{"1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0"}
+	versions := []string{"1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0"}
 
 	lastVersion := semver.MustParse(versions[len(versions)-1])
 

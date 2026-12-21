@@ -7,6 +7,7 @@ package makefs_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -19,109 +20,112 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/pkg/machinery/imager/quirks"
-	"github.com/siderolabs/talos/pkg/machinery/version"
 	"github.com/siderolabs/talos/pkg/makefs"
 )
 
 func TestXFSInfo(t *testing.T) { //nolint:tparallel
 	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
 
-	for _, test := range []struct {
-		name string
+	// the mkfs.xfs config file is picked by Talos version, so test each config in use explicitly
+	// instead of the current Talos version
+	for _, talosVersion := range []struct {
+		version string
 
-		size int64
-
-		expected string
+		metadir int
+		rgsize  int
 	}{
 		{
-			name: "1G",
+			version: "1.15.0", // lts_6.18.conf
 
-			size: 1024 * 1024 * 1024,
-
-			expected: `meta-data=image isize=512    agcount=4, agsize=65536 blks
-         =                       sectsz=512   attr=2, projid32bit=1
-         =                       crc=1        finobt=1, sparse=1, rmapbt=1
-         =                       reflink=1    bigtime=1 inobtcount=1 nrext64=1
-         =                       exchange=1   metadir=0
-data     =                       bsize=4096   blocks=262144, imaxpct=25
-         =                       sunit=0      swidth=0 blks
-naming   =version 2              bsize=4096   ascii-ci=0, ftype=1, parent=1
-log      =internal log           bsize=4096   blocks=16384, version=2
-         =                       sectsz=512   sunit=0 blks, lazy-count=1
-realtime =none                   extsz=4096   blocks=0, rtextents=0
-         =                       rgcount=0    rgsize=0 extents
-         =                       zoned=0      start=0 reserved=0
-`,
+			metadir: 0,
+			rgsize:  0,
 		},
 		{
-			name: "10G",
+			version: "1.16.0", // lts_7.3.conf
 
-			size: 10 * 1024 * 1024 * 1024,
-
-			expected: `meta-data=image isize=512    agcount=4, agsize=655360 blks
-         =                       sectsz=512   attr=2, projid32bit=1
-         =                       crc=1        finobt=1, sparse=1, rmapbt=1
-         =                       reflink=1    bigtime=1 inobtcount=1 nrext64=1
-         =                       exchange=1   metadir=0
-data     =                       bsize=4096   blocks=2621440, imaxpct=25
-         =                       sunit=0      swidth=0 blks
-naming   =version 2              bsize=4096   ascii-ci=0, ftype=1, parent=1
-log      =internal log           bsize=4096   blocks=16384, version=2
-         =                       sectsz=512   sunit=0 blks, lazy-count=1
-realtime =none                   extsz=4096   blocks=0, rtextents=0
-         =                       rgcount=0    rgsize=0 extents
-         =                       zoned=0      start=0 reserved=0
-`,
-		},
-		{
-			name: "100G",
-
-			size: 100 * 1024 * 1024 * 1024,
-
-			expected: `meta-data=image isize=512    agcount=4, agsize=6553600 blks
-         =                       sectsz=512   attr=2, projid32bit=1
-         =                       crc=1        finobt=1, sparse=1, rmapbt=1
-         =                       reflink=1    bigtime=1 inobtcount=1 nrext64=1
-         =                       exchange=1   metadir=0
-data     =                       bsize=4096   blocks=26214400, imaxpct=25
-         =                       sunit=0      swidth=0 blks
-naming   =version 2              bsize=4096   ascii-ci=0, ftype=1, parent=1
-log      =internal log           bsize=4096   blocks=16384, version=2
-         =                       sectsz=512   sunit=0 blks, lazy-count=1
-realtime =none                   extsz=4096   blocks=0, rtextents=0
-         =                       rgcount=0    rgsize=0 extents
-         =                       zoned=0      start=0 reserved=0
-`,
+			metadir: 1,
+			rgsize:  268435456,
 		},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		t.Run(talosVersion.version, func(t *testing.T) {
+			for _, test := range []struct {
+				name string
 
-			tmpDir := t.TempDir()
+				size int64
 
-			tempFile := filepath.Join(tmpDir, "xfs.img")
+				agsize int
+				blocks int
+			}{
+				{
+					name: "1G",
 
-			require.NoError(t, os.WriteFile(tempFile, nil, 0o644))
-			require.NoError(t, os.Truncate(tempFile, test.size))
+					size: 1024 * 1024 * 1024,
 
-			require.NoError(t,
-				makefs.XFS(
-					t.Context(),
-					tempFile,
-					makefs.WithPrintf(t.Logf),
-					makefs.WithConfigFile(quirks.New(version.Tag).XFSMkfsConfig()),
-				),
-			)
+					agsize: 65536,
+					blocks: 262144,
+				},
+				{
+					name: "10G",
 
-			var stdout bytes.Buffer
+					size: 10 * 1024 * 1024 * 1024,
 
-			cmd := exec.CommandContext(t.Context(), "xfs_db", "-p", "xfs_info", "-c", "info", tempFile)
-			cmd.Stdout = &stdout
-			require.NoError(t, cmd.Run())
+					agsize: 655360,
+					blocks: 2621440,
+				},
+				{
+					name: "100G",
 
-			actual := strings.ReplaceAll(stdout.String(), tempFile, "image")
+					size: 100 * 1024 * 1024 * 1024,
 
-			assert.Equal(t, test.expected, actual)
+					agsize: 6553600,
+					blocks: 26214400,
+				},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					t.Parallel()
+
+					tmpDir := t.TempDir()
+
+					tempFile := filepath.Join(tmpDir, "xfs.img")
+
+					require.NoError(t, os.WriteFile(tempFile, nil, 0o644))
+					require.NoError(t, os.Truncate(tempFile, test.size))
+
+					require.NoError(t,
+						makefs.XFS(
+							t.Context(),
+							tempFile,
+							makefs.WithPrintf(t.Logf),
+							makefs.WithConfigFile(quirks.New(talosVersion.version).XFSMkfsConfig()),
+						),
+					)
+
+					var stdout bytes.Buffer
+
+					cmd := exec.CommandContext(t.Context(), "xfs_db", "-p", "xfs_info", "-c", "info", tempFile)
+					cmd.Stdout = &stdout
+					require.NoError(t, cmd.Run())
+
+					actual := strings.ReplaceAll(stdout.String(), tempFile, "image")
+
+					expected := fmt.Sprintf(`meta-data=image isize=512    agcount=4, agsize=%d blks
+         =                       sectsz=512   attr=2, projid32bit=1
+         =                       crc=1        finobt=1, sparse=1, rmapbt=1
+         =                       reflink=1    bigtime=1 inobtcount=1 nrext64=1
+         =                       exchange=1   metadir=%d
+data     =                       bsize=4096   blocks=%d, imaxpct=25
+         =                       sunit=0      swidth=0 blks
+naming   =version 2              bsize=4096   ascii-ci=0, ftype=1, parent=1
+log      =internal log           bsize=4096   blocks=16384, version=2
+         =                       sectsz=512   sunit=0 blks, lazy-count=1
+realtime =none                   extsz=4096   blocks=0, rtextents=0
+         =                       rgcount=0    rgsize=%d extents
+         =                       zoned=0      start=0 reserved=0
+`, test.agsize, talosVersion.metadir, test.blocks, talosVersion.rgsize)
+
+					assert.Equal(t, expected, actual)
+				})
+			}
 		})
 	}
 }

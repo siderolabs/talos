@@ -114,6 +114,50 @@ func TestContractCurrent(t *testing.T) {
 	assert.True(t, contract.ECDSATalosCA())
 }
 
+func TestContract1_16(t *testing.T) {
+	contract := config.TalosVersion1_16
+
+	assert.True(t, contract.PodSecurityAdmissionEnabled())
+	assert.True(t, contract.StableHostnameEnabled())
+	assert.True(t, contract.KubeletDefaultRuntimeSeccompProfileEnabled())
+	assert.False(t, contract.KubernetesAlternateImageRegistries())
+	assert.True(t, contract.KubernetesAllowSchedulingOnControlPlanes())
+	assert.True(t, contract.KubernetesDiscoveryBackendDisabled())
+	assert.True(t, contract.ApidExtKeyUsageCheckEnabled())
+	assert.True(t, contract.APIServerAuditPolicySupported())
+	assert.True(t, contract.KubeletManifestsDirectoryDisabled())
+	assert.True(t, contract.SecretboxEncryptionSupported())
+	assert.True(t, contract.DiskQuotaSupportEnabled())
+	assert.True(t, contract.KubePrismEnabled())
+	assert.True(t, contract.HostDNSEnabled())
+	assert.True(t, contract.UseRSAServiceAccountKey())
+	assert.True(t, contract.ClusterNameForWorkers())
+	assert.True(t, contract.HostDNSForwardKubeDNSToHost())
+	assert.True(t, contract.AddExcludeFromExternalLoadBalancer())
+	assert.True(t, contract.SecureBootEnrollEnforcementSupported())
+	assert.True(t, contract.VolumeConfigEncryptionSupported())
+	assert.True(t, contract.MultidocNetworkConfigSupported())
+	assert.True(t, contract.HideDisablePSP())
+	assert.True(t, contract.HideRBACAndKeyUsage())
+	assert.False(t, contract.PopulateClusterSANsFromEndpoint())
+	assert.True(t, contract.GrubUseUKICmdlineDefault())
+	assert.True(t, contract.KubeSpanMultidocConfig())
+	assert.True(t, contract.HostDNSMultidocConfig())
+	assert.True(t, contract.MultidocKubernetesConfigSupported())
+	assert.True(t, contract.FilesystemTrimEnabledByDefault())
+	assert.True(t, contract.DiskSMARTEnabledByDefault())
+	assert.True(t, contract.WorkloadResourceConfigEnabledByDefault())
+	assert.True(t, contract.TrustdExtKeyUsageCheckEnabled())
+	assert.True(t, contract.KubePrismReadinessCheckEnabledByDefault())
+	assert.True(t, contract.FlannelHealthzEnabledByDefault())
+	assert.True(t, contract.MultidocSysctlConfigSupported())
+	assert.True(t, contract.MultidocKernelModuleConfigSupported())
+	assert.True(t, contract.UnattendedInstallConfig())
+	assert.True(t, contract.PQCSupported())
+	assert.Equal(t, elliptic.P384(), contract.ECDSACurve())
+	assert.True(t, contract.ECDSATalosCA())
+}
+
 func TestContract1_15(t *testing.T) {
 	contract := config.TalosVersion1_15
 

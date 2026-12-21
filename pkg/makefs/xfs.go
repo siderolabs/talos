@@ -79,13 +79,17 @@ func XFS(ctx context.Context, partname string, setters ...Option) error {
 
 	opts := NewDefaultOptions(setters...)
 
-	// The ftype=1 naming option is required by overlayfs.
-	//
 	// -K: don't discard the device contents (see the package description).
-	args := []string{"-n", "ftype=1", "-K"}
+	args := []string{"-K"}
 
 	if opts.ConfigFile != "" {
+		// The ftype=1 naming option (required by overlayfs) is not passed with a config file:
+		// all LTS config files enable V5 format (crc=1), which forces ftype=1, and newer configs
+		// (lts_7.3.conf and up) set ftype=1 explicitly, so mkfs.xfs rejects it being respecified.
 		args = append(args, "-c", fmt.Sprintf("options=%s", opts.ConfigFile))
+	} else {
+		// The ftype=1 naming option is required by overlayfs.
+		args = append(args, "-n", "ftype=1")
 	}
 
 	if opts.Force {
