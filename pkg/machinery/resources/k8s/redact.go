@@ -7,6 +7,7 @@ package k8s
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/siderolabs/gen/xslices"
@@ -43,6 +44,7 @@ var (
 	_ redactable.Spec = &ControllerManagerConfigSpec{}
 	_ redactable.Spec = &SchedulerConfigSpec{}
 	_ redactable.Spec = &ExtraManifestsConfigSpec{}
+	_ redactable.Spec = &BootstrapManifestsConfigSpec{}
 	_ redactable.Spec = &ManifestSpec{}
 	_ redactable.Spec = &StaticPodSpec{}
 	_ redactable.Spec = &KubeletConfigSpec{}
@@ -145,6 +147,33 @@ func (spec *ExtraManifestsConfigSpec) RedactSecrets(resource.Metadata) {
 
 		return manifest
 	})
+}
+
+// HasSecrets implements redactable.Spec interface.
+func (spec *BootstrapManifestsConfigSpec) HasSecrets(resource.Metadata) bool {
+	for key, value := range spec.FlannelBackendExtraConfig {
+		// Flannel decodes the backend configuration with encoding/json, which matches the field names
+		// case insensitively, so "psk" is read as the PSK just as well as "PSK" is
+		if strings.EqualFold(key, "PSK") && value != nil && value != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// RedactSecrets implements redactable.Spec interface.
+func (spec *BootstrapManifestsConfigSpec) RedactSecrets(resource.Metadata) {
+	// the configuration is not redacted in place, see redactPodValues
+	config := maps.Clone(spec.FlannelBackendExtraConfig)
+
+	for key, value := range config {
+		if strings.EqualFold(key, "PSK") && value != nil && value != "" {
+			config[key] = constants.Redacted
+		}
+	}
+
+	spec.FlannelBackendExtraConfig = config
 }
 
 // HasSecrets implements redactable.Spec interface.
