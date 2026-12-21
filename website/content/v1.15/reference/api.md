@@ -7702,6 +7702,7 @@ EncryptionSpec is the spec for volume encryption.
 | block_size | [uint64](#uint64) |  |  |
 | perf_options | [string](#string) | repeated |  |
 | allow_discards | [bool](#bool) |  |  |
+| key_sync_deferred | [bool](#bool) |  | KeySyncDeferred defers the sync of the key slots with the configured keys: the volume is opened with the configured keys, but the key slots are left as is until the sync is no longer deferred. |
 
 
 
@@ -8176,6 +8177,7 @@ VolumeStatusSpec is the spec for VolumeStatus resource.
 | scrub_interval | [google.protobuf.Duration](#google.protobuf.Duration) |  | ScrubInterval is the resolved period at which the volume filesystem should be scrubbed. |
 | trim_options | [TrimOptionsSpec](#talos.resource.definitions.block.TrimOptionsSpec) |  | TrimOptions are the resolved options of the trim operation. |
 | grow | [bool](#bool) |  | Grow indicates whether the volume filesystem should be grown to fill the volume.<br><br>The filesystem is grown on mount, and whenever the volume size changes while mounted. |
+| encryption_key_sync_pending | [bool](#bool) |  | EncryptionKeySyncPending indicates that the volume was opened, but the key slots were not synced yet with the configured keys. |
 
 
 

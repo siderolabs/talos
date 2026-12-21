@@ -8,6 +8,7 @@ package volumes
 import (
 	"cmp"
 	"math"
+	"time"
 
 	"cel.dev/cel-go/common/types"
 	"github.com/siderolabs/gen/value"
@@ -165,6 +166,11 @@ type ManagerContext struct {
 	//
 	// It is used to detect disk size changes to grow the partition live.
 	ObservedDiskSizes map[string]uint64
+
+	// KeySyncFailedSince is the time (by volume ID) the sync of the encryption key slots of a ready volume started to fail.
+	//
+	// It is used to retry the failing sync for a limited time, if it is nil, the sync is never retried.
+	KeySyncFailedSince map[string]time.Time
 }
 
 // recordObservedDiskSize records the current size of the parent disk of the volume.

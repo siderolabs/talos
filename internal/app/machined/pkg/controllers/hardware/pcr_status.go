@@ -244,11 +244,14 @@ func pendingVolumes(ctx context.Context, r controller.Reader) ([]string, error) 
 }
 
 // pendingRequiredVolumes returns the human-readable list of the required volumes which are not ready yet.
+//
+// A required volume which is ready, but whose key slots are not synced yet, is pending as well:
+// the sync might need the TPM.
 func pendingRequiredVolumes(volumeStatusByID map[string]*block.VolumeStatus) []string {
 	var waitingFor []string
 
 	for _, volumeID := range requiredVolumeIDs {
-		if volumeStatus := volumeStatusByID[volumeID]; volumeStatus == nil || !volumeStatus.TypedSpec().IsReady() {
+		if volumeStatus := volumeStatusByID[volumeID]; volumeStatus == nil || !volumeStatus.TypedSpec().IsReady() || volumeStatus.TypedSpec().EncryptionKeySyncPending {
 			waitingFor = append(waitingFor, describePendingVolume(volumeID, volumeStatus))
 		}
 	}
@@ -308,6 +311,10 @@ func describePendingVolume(volumeID string, volumeStatus *block.VolumeStatus) st
 
 	if volumeStatus.TypedSpec().ErrorMessage != "" {
 		return fmt.Sprintf("volume %q (%s: %s)", volumeID, volumeStatus.TypedSpec().Phase, volumeStatus.TypedSpec().ErrorMessage)
+	}
+
+	if volumeStatus.TypedSpec().IsReady() && volumeStatus.TypedSpec().EncryptionKeySyncPending {
+		return fmt.Sprintf("volume %q (%s, key slots not synced yet)", volumeID, volumeStatus.TypedSpec().Phase)
 	}
 
 	return fmt.Sprintf("volume %q (%s)", volumeID, volumeStatus.TypedSpec().Phase)

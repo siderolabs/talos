@@ -144,7 +144,7 @@ func TestOpenAlreadyOpen(t *testing.T) {
 
 	require.NoError(t, handler.FormatAndEncrypt(ctx, logger, devPath))
 
-	path, slot, failedSyncs, err := handler.Open(ctx, logger, devPath, mappedName)
+	path, slot, failedSyncs, err := handler.Open(ctx, logger, devPath, mappedName, true)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join("/dev/mapper", mappedName), path)
 	require.Equal(t, 0, slot)
@@ -156,7 +156,7 @@ func TestOpenAlreadyOpen(t *testing.T) {
 	})
 
 	// the device is already open: the key is still verified, so the slot is known, and the keys are synced
-	path, slot, failedSyncs, err = newHandler(t, staticKey(0, "first"), staticKey(1, "second")).Open(ctx, logger, devPath, mappedName)
+	path, slot, failedSyncs, err = newHandler(t, staticKey(0, "first"), staticKey(1, "second")).Open(ctx, logger, devPath, mappedName, true)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join("/dev/mapper", mappedName), path)
 	require.Equal(t, 0, slot)
@@ -165,7 +165,7 @@ func TestOpenAlreadyOpen(t *testing.T) {
 	assert.True(t, checkKey(t, devPath, 1, "second"))
 
 	// the first key slot is gone from the config: the device is verified with the second one, and the first one is removed
-	_, slot, failedSyncs, err = newHandler(t, staticKey(1, "second")).Open(ctx, logger, devPath, mappedName)
+	_, slot, failedSyncs, err = newHandler(t, staticKey(1, "second")).Open(ctx, logger, devPath, mappedName, true)
 	require.NoError(t, err)
 	require.Equal(t, 1, slot)
 	require.Empty(t, failedSyncs)
@@ -173,17 +173,63 @@ func TestOpenAlreadyOpen(t *testing.T) {
 	assert.False(t, hasKeyslot(t, devPath, 0))
 
 	// none of the keys match: the device is closed, so that the next attempt starts from scratch
-	_, slot, _, err = newHandler(t, staticKey(1, "wrong")).Open(ctx, logger, devPath, mappedName)
+	_, slot, _, err = newHandler(t, staticKey(1, "wrong")).Open(ctx, logger, devPath, mappedName, true)
 	require.Error(t, err)
 	require.Equal(t, -1, slot)
 
 	assert.False(t, isOpen(t, devPath, mappedName))
 
 	// the device is opened again from scratch
-	_, slot, failedSyncs, err = newHandler(t, staticKey(1, "second")).Open(ctx, logger, devPath, mappedName)
+	_, slot, failedSyncs, err = newHandler(t, staticKey(1, "second")).Open(ctx, logger, devPath, mappedName, true)
 	require.NoError(t, err)
 	require.Equal(t, 1, slot)
 	require.Empty(t, failedSyncs)
 
+	assert.True(t, isOpen(t, devPath, mappedName))
+}
+
+// TestOpenWithoutSync covers opening a device with the keys which should not be used to change the key slots,
+// and syncing the key slots later with other keys.
+func TestOpenWithoutSync(t *testing.T) {
+	checkRequirements(t)
+
+	ctx := t.Context()
+	logger := zaptest.NewLogger(t)
+	devPath := prepareLoopDevice(t)
+	mappedName := fmt.Sprintf("luks2-test-%d", randv2.Uint32())
+
+	require.NoError(t, newHandler(t, staticKey(0, "first"), staticKey(1, "second")).FormatAndEncrypt(ctx, logger, devPath))
+
+	// the keys used to open the device don't match the key slots: nothing is added, updated or removed
+	path, slot, failedSyncs, err := newHandler(t, staticKey(0, "first"), staticKey(2, "third")).Open(ctx, logger, devPath, mappedName, false)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join("/dev/mapper", mappedName), path)
+	require.Equal(t, 0, slot)
+	require.Empty(t, failedSyncs)
+
+	t.Cleanup(func() {
+		// t.Context() is canceled before the cleanup functions run
+		assert.NoError(t, newHandler(t, staticKey(0, "first")).Close(context.WithoutCancel(ctx), path))
+	})
+
+	assert.True(t, checkKey(t, devPath, 1, "second"))
+	assert.False(t, hasKeyslot(t, devPath, 2))
+
+	// the key slots are synced with other keys, the device stays open
+	slot, failedSyncs, err = newHandler(t, staticKey(0, "first"), staticKey(2, "third")).SyncKeys(ctx, logger, devPath)
+	require.NoError(t, err)
+	require.Equal(t, 0, slot)
+	require.Empty(t, failedSyncs)
+
+	assert.False(t, hasKeyslot(t, devPath, 1))
+	assert.True(t, checkKey(t, devPath, 2, "third"))
+	assert.True(t, isOpen(t, devPath, mappedName))
+
+	// none of the keys match: the key slots are left as they are, the device stays open
+	_, _, err = newHandler(t, staticKey(0, "wrong"), staticKey(3, "fourth")).SyncKeys(ctx, logger, devPath)
+	require.Error(t, err)
+
+	assert.False(t, hasKeyslot(t, devPath, 3))
+	assert.True(t, checkKey(t, devPath, 0, "first"))
 	assert.True(t, isOpen(t, devPath, mappedName))
 }
