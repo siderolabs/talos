@@ -184,6 +184,75 @@ func TestExtraManifestsConfigRedaction(t *testing.T) {
 		"redacting the copy should not mutate the spec it was copied from")
 }
 
+// TestBootstrapManifestsConfigRedaction covers the config the bootstrap manifests are rendered from:
+// the Flannel backend extra configuration is where its WireGuard and IPsec backends take the
+// pre-shared key from, and that is the only value which goes.
+func TestBootstrapManifestsConfigRedaction(t *testing.T) {
+	t.Parallel()
+
+	// registering requires the type to be sensitive, and a non-sensitive type is never redacted
+	assert.True(t, redactable.IsRedactable(k8s.BootstrapManifestsConfigType))
+
+	spec := k8s.BootstrapManifestsConfigSpec{
+		Server:        "https://127.0.0.1:7445",
+		ClusterDomain: "cluster.local",
+		PodCIDRs:      []string{"10.244.0.0/16"},
+
+		ProxyEnabled: true,
+		ProxyImage:   "registry.k8s.io/kube-proxy:v1.34.0",
+		ProxyArgs:    []string{"--cluster-cidr=10.244.0.0/16", "--hostname-override=$(NODE_NAME)"},
+		ProxyConfig:  map[string]any{"mode": "nftables"},
+
+		FlannelEnabled:                 true,
+		FlannelImage:                   "ghcr.io/siderolabs/flannel:v0.27.0",
+		FlannelExtraArgs:               []string{"--iface-can-reach=192.168.1.1", "--ip-masq"},
+		FlannelKubeNetworkPoliciesArgs: []string{"--v=2"},
+		FlannelBackendType:             "wireguard",
+		FlannelBackendPort:             51820,
+		FlannelBackendExtraConfig: map[string]any{
+			"PSK":  "c2VjcmV0",
+			"Mode": "separate",
+		},
+
+		CNIName: constants.FlannelCNI,
+	}
+
+	assert.True(t, spec.HasSecrets(resource.Metadata{}))
+
+	redacted := spec.DeepCopy()
+	redacted.RedactSecrets(resource.Metadata{})
+
+	// only the pre-shared key goes, the rest of the backend configuration stays
+	assert.Equal(t, map[string]any{
+		"PSK":  constants.Redacted,
+		"Mode": "separate",
+	}, redacted.FlannelBackendExtraConfig)
+
+	// no other field of the spec is changed
+	redacted.FlannelBackendExtraConfig = spec.FlannelBackendExtraConfig
+
+	assert.Equal(t, spec, redacted)
+
+	// the spec the copy was made from must keep its values
+	assert.Equal(t, "c2VjcmV0", spec.FlannelBackendExtraConfig["PSK"])
+
+	// Flannel matches the field names case insensitively, so the key is found whatever its case
+	lowercase := k8s.BootstrapManifestsConfigSpec{FlannelBackendExtraConfig: map[string]any{"psk": "c2VjcmV0"}}
+	assert.True(t, lowercase.HasSecrets(resource.Metadata{}))
+
+	lowercase.RedactSecrets(resource.Metadata{})
+	assert.Equal(t, map[string]any{"psk": constants.Redacted}, lowercase.FlannelBackendExtraConfig)
+
+	// a backend configuration without a pre-shared key holds nothing to redact
+	assert.False(t, (&k8s.BootstrapManifestsConfigSpec{
+		FlannelEnabled:            true,
+		FlannelBackendType:        "vxlan",
+		FlannelBackendExtraConfig: map[string]any{"VNI": 4096},
+		FlannelExtraArgs:          []string{"--iface-can-reach=192.168.1.1"},
+		CNIName:                   constants.FlannelCNI,
+	}).HasSecrets(resource.Metadata{}))
+}
+
 // TestManifestRedaction covers the rendered manifests: everything but the fields naming the object
 // goes, so the reader still sees which objects Talos applies.
 func TestManifestRedaction(t *testing.T) {
