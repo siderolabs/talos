@@ -12,9 +12,11 @@ import (
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/jsimonetti/rtnetlink/v2"
 	"github.com/mdlayher/ethtool"
 	"github.com/siderolabs/gen/xslices"
 	"go.uber.org/zap"
+	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/internal/trigger"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/watch"
@@ -74,6 +76,13 @@ func (ctrl *EthernetStatusController) Run(ctx context.Context, r controller.Runt
 
 	defer ethtoolWatcher.Done()
 
+	conn, err := rtnetlink.Dial(nil)
+	if err != nil {
+		return fmt.Errorf("error dialing rtnetlink socket: %w", err)
+	}
+
+	defer conn.Close() //nolint:errcheck
+
 	ethClient, err := ethtool.New()
 	if err != nil {
 		logger.Warn("error dialing ethtool socket", zap.Error(err))
@@ -92,7 +101,7 @@ func (ctrl *EthernetStatusController) Run(ctx context.Context, r controller.Runt
 
 		r.StartTrackingOutputs()
 
-		if err = ctrl.reconcile(ctx, r, logger, ethClient); err != nil {
+		if err = ctrl.reconcile(ctx, r, logger, conn, ethClient); err != nil {
 			return err
 		}
 
@@ -109,17 +118,41 @@ func (ctrl *EthernetStatusController) reconcile(
 	ctx context.Context,
 	r controller.Runtime,
 	logger *zap.Logger,
+	conn *rtnetlink.Conn,
 	ethClient *ethtool.Client,
 ) error {
-	linkInfos, err := ethClient.LinkInfos()
+	// links are listed via rtnetlink and queried one by one, as an ethtool dump of link info
+	// aborts completely on the first link which fails to report its link settings
+	links, err := conn.Link.List()
 	if err != nil {
 		return fmt.Errorf("error listing links: %w", err)
 	}
 
-	for _, linkInfo := range linkInfos {
-		iface := linkInfo.Interface
+	for _, link := range links {
+		iface := ethtool.Interface{
+			Index: int(link.Index),
+		}
 
-		lgger := logger.With(zap.String("interface", iface.Name))
+		lgger := logger.With(zap.String("interface", link.Attributes.Name))
+
+		linkInfo, err := ethClient.LinkInfo(iface)
+
+		var linkSettingsUnavailable bool
+
+		switch {
+		case err == nil:
+		case errors.Is(err, unix.ENODEV):
+			// link settings are not available right now, e.g. the driver detached the PHY as the link is down (r8169),
+			// or the link is gone; the rest of the status might still be available
+			linkSettingsUnavailable = true
+		case errors.Is(err, os.ErrNotExist):
+			// not supported by ethtool, skip the link
+			continue
+		default:
+			lgger.Warn("error getting link info", zap.Error(err))
+
+			continue
+		}
 
 		linkState, err := ethClient.LinkState(iface)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -156,15 +189,26 @@ func (ctrl *EthernetStatusController) reconcile(
 			lgger.Warn("error getting flow control", zap.Error(err))
 		}
 
-		if err := safe.WriterModify(ctx, r, network.NewEthernetStatus(network.NamespaceName, iface.Name), func(res *network.EthernetStatus) error {
-			res.TypedSpec().Port = nethelpers.Port(linkInfo.Port)
+		if linkSettingsUnavailable && features == nil {
+			// features can be queried for any link, so if they are not available either, the link is gone
+			continue
+		}
+
+		if err := safe.WriterModify(ctx, r, network.NewEthernetStatus(network.NamespaceName, link.Attributes.Name), func(res *network.EthernetStatus) error {
+			if linkInfo != nil {
+				res.TypedSpec().Port = nethelpers.Port(linkInfo.Port)
+			} else {
+				res.TypedSpec().Port = nethelpers.Other
+			}
 
 			if linkMode != nil {
 				res.TypedSpec().Duplex = nethelpers.Duplex(linkMode.Duplex)
 				res.TypedSpec().OurModes = xslices.Map(linkMode.Ours, func(m ethtool.AdvertisedLinkMode) string { return m.Name })
 				res.TypedSpec().PeerModes = xslices.Map(linkMode.Peer, func(m ethtool.AdvertisedLinkMode) string { return m.Name })
 			} else {
-				res.TypedSpec().Duplex = nethelpers.Duplex(0)
+				res.TypedSpec().Duplex = nethelpers.Unknown
+				res.TypedSpec().OurModes = nil
+				res.TypedSpec().PeerModes = nil
 			}
 
 			if linkState == nil {
