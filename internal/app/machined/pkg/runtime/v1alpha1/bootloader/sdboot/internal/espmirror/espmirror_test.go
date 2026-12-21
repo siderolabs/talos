@@ -65,7 +65,10 @@ func mountVFAT(t *testing.T) (dir string, remount func()) {
 		}
 	})
 
-	out, err := exec.CommandContext(t.Context(), "mkfs.vfat", loDev.Path()).CombinedOutput()
+	// -I: Linux 6.18 stable doesn't drop BLKPG-added partitions on loop detach (fixed upstream by
+	// c4f4c0fc551c "loop: remove manually added partitions on detach"), so a recycled loop device might
+	// carry stale partitions from another test, which makes mkfs.vfat refuse the whole device.
+	out, err := exec.CommandContext(t.Context(), "mkfs.vfat", "-I", loDev.Path()).CombinedOutput()
 	require.NoError(t, err, string(out))
 
 	dir = t.TempDir()
