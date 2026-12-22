@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
+	"strconv"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -126,6 +128,11 @@ func (ctrl *KernelParamDefaultsController) getKernelParams() []*kernel.Param {
 				// Route kernel on-demand module requests (request_module()) to the static usermode helper (machined),
 				// the kernel doesn't invoke the helper at all if the path is empty (CONFIG_MODPROBE_PATH="").
 				Value: constants.ModprobePath,
+			},
+			{
+				Key: "proc.sys.fs.epoll.max_user_watches",
+				// Lift the limit: the watches are still charged to the memory cgroup of the process which adds them.
+				Value: strconv.FormatInt(math.MaxInt64, 10),
 			},
 		}...)
 	}
