@@ -1566,6 +1566,12 @@ const (
 	// OOMActionLogKeep is the number of OOM action log entries to keep in memory.
 	OOMActionLogKeep = 50
 
+	// ProcessDescribeMaxCount is the maximum number of process command lines recorded per OOM action log entry.
+	ProcessDescribeMaxCount = 128
+
+	// ProcessCmdlineMaxBytes is the maximum number of bytes read from a process command line when describing a process.
+	ProcessCmdlineMaxBytes = 512
+
 	// SDStubCmdlineExtraOEMVar is the name of the SMBIOS OEM variable that can be used to pass extra kernel command line parameters to systemd-stub.
 	SDStubCmdlineExtraOEMVar = "io.systemd.stub.kernel-cmdline-extra"
 

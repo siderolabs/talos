@@ -6,7 +6,6 @@ package cgroup
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +18,9 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/siderolabs/talos/internal/pkg/miniprocfs"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // Process is a process found in a cgroup.
@@ -267,14 +269,12 @@ func describeProcess(cgroupDir string, pid int) Process {
 		Comm:   "<unknown>",
 	}
 
-	procDir := filepath.Join("/proc", strconv.Itoa(pid))
-
-	if comm, err := os.ReadFile(filepath.Join(procDir, "comm")); err == nil {
+	if comm, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm")); err == nil {
 		process.Comm = strings.TrimSpace(string(comm))
 	}
 
-	if cmdline, err := os.ReadFile(filepath.Join(procDir, "cmdline")); err == nil {
-		process.Cmdline = string(bytes.ReplaceAll(bytes.TrimRight(cmdline, "\x00"), []byte{0}, []byte{' '}))
+	if cmdline, err := miniprocfs.ReadCmdline(int32(pid), constants.ProcessCmdlineMaxBytes); err == nil {
+		process.Cmdline = cmdline
 	}
 
 	return process

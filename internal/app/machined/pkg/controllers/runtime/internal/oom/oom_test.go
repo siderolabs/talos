@@ -5,9 +5,13 @@
 package oom_test
 
 import (
+	"bufio"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1033,4 +1037,75 @@ func TestListCgroupProcs(t *testing.T) {
 			assert.Equal(t, test.expect, oom.ListCgroupProcs(test.dir))
 		})
 	}
+}
+
+// startWithArg starts a shell blocked on stdin whose command line is "sh -c echo; read -r _ sh <arg>",
+// waits for it to run, and returns its PID. The process is stopped on cleanup.
+func startWithArg(t *testing.T, arg string) int {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", "echo; read -r _", "sh", arg)
+
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
+
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+
+	require.NoError(t, cmd.Start())
+
+	t.Cleanup(func() {
+		stdin.Close() //nolint:errcheck
+		cmd.Wait()    //nolint:errcheck
+	})
+
+	// Start can return before the kernel has set up the new command line
+	_, err = bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+
+	return cmd.Process.Pid
+}
+
+func TestListCmdlines(t *testing.T) {
+	t.Parallel()
+
+	short := startWithArg(t, "short")
+
+	long := strings.Repeat("a", 2*constants.ProcessCmdlineMaxBytes)
+	longPID := startWithArg(t, long)
+
+	exited := exec.CommandContext(t.Context(), "true")
+	require.NoError(t, exited.Run())
+
+	t.Run("cmdlines", func(t *testing.T) {
+		t.Parallel()
+
+		cmdlines := oom.ListCmdlines([]int{short, exited.Process.Pid, longPID})
+
+		// the exited process is skipped, and the long command line is truncated
+		assert.Equal(t, []string{
+			"sh -c echo; read -r _ sh short",
+			("sh -c echo; read -r _ sh " + long)[:constants.ProcessCmdlineMaxBytes],
+		}, cmdlines)
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		t.Parallel()
+
+		assert.Equal(t, []string{}, oom.ListCmdlines(nil))
+	})
+
+	t.Run("limit", func(t *testing.T) {
+		t.Parallel()
+
+		// the same PID listed many times stands in for a cgroup with many processes
+		pids := slices.Repeat([]int{short}, constants.ProcessDescribeMaxCount+10)
+
+		cmdlines := oom.ListCmdlines(pids)
+		require.Len(t, cmdlines, constants.ProcessDescribeMaxCount)
+
+		for _, cmdline := range cmdlines {
+			assert.Equal(t, "sh -c echo; read -r _ sh short", cmdline)
+		}
+	})
 }

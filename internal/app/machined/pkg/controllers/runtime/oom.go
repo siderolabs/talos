@@ -5,7 +5,6 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -215,20 +214,13 @@ func reapCg(logger *zap.Logger, cgroupPath string) ([]string, error) {
 	processes := oom.ListCgroupProcs(cgroupPath)
 	logger.Info("victim processes:", zap.Any("processes", processes))
 
+	cmdlines := oom.ListCmdlines(processes)
+
 	// Open pidfd's of all the processes in cgroup to accelerate kernel
 	// garbage-collecting those processes via mrelease.
 	pidfds := []int{}
-	cmdlines := []string{}
 
 	for _, pid := range processes {
-		cmdBytes, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
-		if err == nil {
-			cmdlines = append(
-				cmdlines,
-				string(bytes.ReplaceAll(bytes.TrimRight(cmdBytes, "\x00"), []byte{0}, []byte{' '})),
-			)
-		}
-
 		// pidfd is always opened with CLOEXEC:
 		// https://github.com/torvalds/linux/blob/bf40f4b87761e2ec16efc8e49b9ca0d81f4115d8/kernel/pid.c#L637
 		pidfd, err := unix.PidfdOpen(pid, 0)

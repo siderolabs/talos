@@ -5,12 +5,14 @@
 package cgroup_test
 
 import (
+	"bufio"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // writeFakeCgroup creates a fake cgroup directory with the given cgroup.procs and cgroup.events contents.
@@ -61,6 +64,51 @@ func TestListProcesses(t *testing.T) {
 
 	_, err = cgroup.ListProcesses(root)
 	require.ErrorContains(t, err, "error parsing")
+}
+
+// startWithArg starts a shell blocked on stdin with arg in its command line, waits for it to run,
+// and returns its PID. The process is stopped on cleanup.
+func startWithArg(t *testing.T, arg string) int {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", "echo; read -r _", "sh", arg)
+
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
+
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+
+	require.NoError(t, cmd.Start())
+
+	t.Cleanup(func() {
+		stdin.Close() //nolint:errcheck
+		cmd.Wait()    //nolint:errcheck
+	})
+
+	// Start can return before the kernel has set up the new comm and command line
+	_, err = bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+
+	return cmd.Process.Pid
+}
+
+func TestListProcessesCmdlineTruncated(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("a", 2*constants.ProcessCmdlineMaxBytes)
+	pid := startWithArg(t, long)
+
+	dir := t.TempDir()
+	writeFakeCgroup(t, dir, strconv.Itoa(pid)+"\n", "")
+
+	processes, err := cgroup.ListProcesses(dir)
+	require.NoError(t, err)
+	require.Len(t, processes, 1)
+
+	assert.Equal(t, pid, processes[0].PID)
+	assert.Equal(t, "sh", processes[0].Comm)
+	assert.Equal(t, ("sh -c echo; read -r _ sh " + long)[:constants.ProcessCmdlineMaxBytes], processes[0].Cmdline)
 }
 
 func TestKillProcessesFake(t *testing.T) {

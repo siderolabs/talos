@@ -17,6 +17,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/pkg/cgroups"
+	"github.com/siderolabs/talos/internal/pkg/miniprocfs"
 	"github.com/siderolabs/talos/pkg/machinery/cel"
 	"github.com/siderolabs/talos/pkg/machinery/cel/celenv"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
@@ -295,4 +296,24 @@ func ListCgroupProcs(cgroupPath string) []int {
 	})
 
 	return processes
+}
+
+// ListCmdlines returns the command lines of the processes, for the OOM action log.
+//
+// At most constants.ProcessDescribeMaxCount command lines are returned, each truncated to
+// constants.ProcessCmdlineMaxBytes. Processes which have exited are skipped.
+func ListCmdlines(pids []int) []string {
+	cmdlines := []string{}
+
+	for _, pid := range pids {
+		if len(cmdlines) >= constants.ProcessDescribeMaxCount {
+			break
+		}
+
+		if cmdline, err := miniprocfs.ReadCmdline(int32(pid), constants.ProcessCmdlineMaxBytes); err == nil {
+			cmdlines = append(cmdlines, cmdline)
+		}
+	}
+
+	return cmdlines
 }
