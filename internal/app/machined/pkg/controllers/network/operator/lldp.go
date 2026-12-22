@@ -22,6 +22,21 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
 
+const (
+	// LLDPMaxNeighbors is how many neighbors are remembered on one link.
+	//
+	// Both the identity and the lifetime of a neighbor are picked by whoever sends the frame,
+	// so aging out on the TTL does not limit the size of the cache by itself.
+	LLDPMaxNeighbors = 64
+
+	// LLDPNotifyInterval is the minimum time from one notification of the controller to the next.
+	//
+	// Each notification makes the controller publish every neighbor of the link, and the state
+	// retains each published version for minutes, so the rate of notifications must not be the
+	// rate of incoming frames.
+	LLDPNotifyInterval = 5 * time.Second
+)
+
 type lldpCachedNeighbor struct {
 	spec network.LLDPNeighborSpec
 	// frame is the advertisement this neighbor was decoded from, kept to recognize
@@ -34,7 +49,8 @@ type lldpCachedNeighbor struct {
 // LLDP implements the LLDP network operator.
 //
 // It owns the link's listener and the cache of neighbors observed on it: neighbors are aged out on
-// their advertised TTL and withdrawn immediately on a zero-TTL advertisement.
+// their advertised TTL and withdrawn immediately on a zero-TTL advertisement. No more than
+// LLDPMaxNeighbors are cached; once full, a new neighbor is ignored until a cached one leaves.
 type LLDP struct {
 	logger  *zap.Logger
 	factory lldp.ListenerFactory
@@ -44,6 +60,10 @@ type LLDP struct {
 
 	mu        sync.Mutex
 	neighbors map[lldp.NeighborKey]lldpCachedNeighbor
+	// dirty is true while neighbors differ from what the controller was last notified of.
+	dirty bool
+	// notifyAfter is when the next notification may be sent at the earliest. Zero allows the first one at once.
+	notifyAfter time.Time
 }
 
 // NewLLDP creates the LLDP operator listening on one device instance. A nil factory uses packet
@@ -87,8 +107,9 @@ func (o *LLDP) Run(ctx context.Context, notifyCh chan<- struct{}) {
 	}
 }
 
-// receive reads until the socket or the context fails. The read deadline is the next expiry, so a
-// single goroutine both receives and ages out neighbors.
+// receive reads until the socket or the context fails. The read deadline is the next expiry or the
+// time of a postponed notification, whichever is first, so a single goroutine receives, ages out
+// neighbors and notifies the controller.
 func (o *LLDP) receive(ctx context.Context, listener lldp.Listener, notifyCh chan<- struct{}) error {
 	// A read waiting for the next expiry is minutes away from returning, so
 	// shutdown closes the socket instead of waiting for the deadline.
@@ -100,7 +121,7 @@ func (o *LLDP) receive(ctx context.Context, listener lldp.Listener, notifyCh cha
 	}()
 
 	for ctx.Err() == nil {
-		if err := listener.SetReadDeadline(o.expire(ctx, notifyCh)); err != nil {
+		if err := listener.SetReadDeadline(o.notify(ctx, notifyCh, o.expire())); err != nil {
 			return err
 		}
 
@@ -126,29 +147,43 @@ func (o *LLDP) receive(ctx context.Context, listener lldp.Listener, notifyCh cha
 			continue
 		}
 
-		ttl := time.Duration(neighbor.TTL) * time.Second
-
-		o.mu.Lock()
-
-		if neighbor.TTL == 0 {
-			delete(o.neighbors, neighbor.Key)
-		} else {
-			o.neighbors[neighbor.Key] = lldpCachedNeighbor{
-				spec:      neighbor.Spec,
-				frame:     bytes.Clone(frame),
-				ttl:       ttl,
-				expiresAt: time.Now().Add(ttl),
-			}
-		}
-
-		o.mu.Unlock()
-
-		if !channel.SendWithContext(ctx, notifyCh, struct{}{}) {
-			return ctx.Err()
+		if !o.update(neighbor, frame) {
+			o.logger.Debug("dropping LLDP neighbor, too many on the link", zap.String("link", o.linkName))
 		}
 	}
 
 	return ctx.Err()
+}
+
+// update applies an advertisement to the cache. It reports false when the neighbor is not cached
+// and the cache has no room for it. Nothing is sent from here: the next notify tells the controller.
+func (o *LLDP) update(neighbor lldp.Neighbor, frame []byte) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	_, known := o.neighbors[neighbor.Key]
+
+	switch {
+	case neighbor.TTL == 0:
+		delete(o.neighbors, neighbor.Key)
+
+		o.dirty = o.dirty || known
+	case !known && len(o.neighbors) >= LLDPMaxNeighbors:
+		return false
+	default:
+		ttl := time.Duration(neighbor.TTL) * time.Second
+
+		o.neighbors[neighbor.Key] = lldpCachedNeighbor{
+			spec:      neighbor.Spec,
+			frame:     bytes.Clone(frame),
+			ttl:       ttl,
+			expiresAt: time.Now().Add(ttl),
+		}
+
+		o.dirty = true
+	}
+
+	return true
 }
 
 // refresh extends the lifetime of the neighbor whose cached advertisement is byte-identical to
@@ -169,13 +204,13 @@ func (o *LLDP) refresh(frame []byte) bool {
 	return false
 }
 
-// expire drops timed-out neighbors, notifying the controller if any went away, and reports when
-// the next one is due. The zero time means nothing is cached, so no deadline is needed.
-func (o *LLDP) expire(ctx context.Context, notifyCh chan<- struct{}) time.Time {
+// expire drops timed-out neighbors and reports when the next one is due.
+// The zero time means nothing is cached, so no deadline is needed.
+func (o *LLDP) expire() time.Time {
 	o.mu.Lock()
+	defer o.mu.Unlock()
 
 	now := time.Now()
-	changed := false
 
 	var next time.Time
 
@@ -184,27 +219,49 @@ func (o *LLDP) expire(ctx context.Context, notifyCh chan<- struct{}) time.Time {
 		case !neighbor.expiresAt.After(now):
 			delete(o.neighbors, key)
 
-			changed = true
+			o.dirty = true
 		case next.IsZero() || neighbor.expiresAt.Before(next):
 			next = neighbor.expiresAt
 		}
 	}
 
+	return next
+}
+
+// notify wakes the controller if neighbors changed, at most once per LLDPNotifyInterval. A change
+// which comes too soon waits, and all waiting changes go out in one notification at the end of the
+// interval: the returned deadline is the given one, or the end of the interval if that is earlier.
+func (o *LLDP) notify(ctx context.Context, notifyCh chan<- struct{}, deadline time.Time) time.Time {
+	o.mu.Lock()
+
+	now := time.Now()
+	due := o.dirty && !now.Before(o.notifyAfter)
+
+	switch {
+	case due:
+		o.dirty = false
+		o.notifyAfter = now.Add(LLDPNotifyInterval)
+	case o.dirty && (deadline.IsZero() || o.notifyAfter.Before(deadline)):
+		deadline = o.notifyAfter
+	}
+
 	o.mu.Unlock()
 
-	if changed {
+	if due {
 		channel.SendWithContext(ctx, notifyCh, struct{}{})
 	}
 
-	return next
+	return deadline
 }
 
 // forget discards observations and wakes the controller to remove their published status.
 func (o *LLDP) forget(ctx context.Context, notifyCh chan<- struct{}) {
 	o.mu.Lock()
 
-	changed := len(o.neighbors) > 0
+	// Nothing runs after this to deliver a change which is still waiting, so it is delivered here.
+	changed := o.dirty || len(o.neighbors) > 0
 	clear(o.neighbors)
+	o.dirty = false
 
 	o.mu.Unlock()
 
