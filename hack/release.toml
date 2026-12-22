@@ -110,6 +110,19 @@ Starting with Talos 1.16, the setting is enabled by default with `healthzPort` s
 Please note that the port might conflict with other services running on the node, as Flannel pod is running with host networking.
 """
 
+    [notes.20_workload_cpu_weights]
+        title = "CPU Weights from CPU Limits"
+        description = """\
+The CPU limit of a container (`ContainerConfig` `resources.limits.cpu`) and of a virtual machine
+(`VirtualMachineConfig` `cpu.limit`) now also sets its CPU weight, as the kubelet weighs a pod by
+its CPU request.
+Under contention a workload gets CPU time in proportion to its limit.
+A container without a limit gets the minimum weight and only runs on CPU the others leave idle; a
+virtual machine without a limit weighs as one core per vCPU.
+The `taloscontainers` and virtual machine roots, and each virtual machine CPU partition slice, weigh
+as the sum of the limits of the running workloads below them, never less than one core.
+"""
+
 [make_deps]
 
     [make_deps.tools]

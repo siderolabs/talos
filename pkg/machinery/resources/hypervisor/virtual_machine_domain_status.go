@@ -36,6 +36,10 @@ type VirtualMachineDomainStatusSpec struct {
 	Interfaces   []VirtualMachineGuestInterfaceSpec         `yaml:"interfaces,omitempty" protobuf:"8"`
 	// Definition is the digest of the definition Talos started the domain from, empty when unowned.
 	Definition string `yaml:"definition,omitempty" protobuf:"9"`
+	// CPULimit is the CPU limit in millicores of the running definition, zero without one.
+	CPULimit uint64 `yaml:"cpuLimit,omitempty" protobuf:"10"`
+	// Partition is the resource partition of the running definition.
+	Partition string `yaml:"partition,omitempty" protobuf:"11"`
 }
 
 // VirtualMachineGuestInterfaceSpec is one guest interface reported by the qemu-guest-agent.
