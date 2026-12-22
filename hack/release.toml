@@ -22,10 +22,10 @@ preface = """
     [notes.00_updates]
         title = "Component Updates"
         description = """\
-Linux: 7.3.8
+Linux: 7.3.10
 Kubernetes: 1.38.0-rc.0
 containerd: 2.3.8
-runc: 1.6.0
+runc: 1.6.1
 CoreDNS: 1.15.0
 systemd-udevd: 262
 etcd: 3.7.4

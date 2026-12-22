@@ -26,7 +26,7 @@ const (
 
 const (
 	// DefaultKernelVersion is the default Linux kernel version.
-	DefaultKernelVersion = "7.3.8-talos"
+	DefaultKernelVersion = "7.3.10-talos"
 
 	// KernelParamConfig is the kernel parameter name for specifying the URL.
 	// to the config.
@@ -552,7 +552,7 @@ const (
 	DefaultContainerdVersion = "2.3.8"
 
 	// RuncVersion is the runc version.
-	RuncVersion = "1.6.0"
+	RuncVersion = "1.6.1"
 
 	// SystemContainerdNamespace is the Containerd namespace for Talos services.
 	SystemContainerdNamespace = "system"
