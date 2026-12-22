@@ -148,8 +148,9 @@ func (ctrl *BootDiskController) reconcile(ctx context.Context, r controller.Runt
 		return false, err
 	}
 
-	// only the volumes which might be the boot partition count (e.g. not a Talos disk image on a loop device)
-	if !waiter.Discovered(logger, partitionUUID, bootpartition.UsablePartitionUUIDs(volumes)) {
+	// a Talos disk image on a loop device doesn't end the wait, but the installation media in a CD-ROM does:
+	// the boot partition is found, even though it can't be resolved to a boot disk
+	if !waiter.Discovered(logger, partitionUUID, bootpartition.BootPartitionUUIDs(volumes)) {
 		return false, nil
 	}
 

@@ -38,6 +38,48 @@ func TestBootDiskSuite(t *testing.T) {
 	})
 }
 
+// BootDiskNoWaitSuite uses timeouts which never expire, so that a test hitting one of the waits fails.
+type BootDiskNoWaitSuite struct {
+	ctest.DefaultSuite
+}
+
+func TestBootDiskNoWaitSuite(t *testing.T) {
+	t.Parallel()
+
+	suite.Run(t, &BootDiskNoWaitSuite{
+		Timeout: 10 * time.Second,
+		AfterSetup: func(suite *ctest.DefaultSuite) {
+			suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.BootDiskController{
+				BootPartitionWaitTimeout: time.Hour,
+				SettleTimeout:            time.Hour,
+			}))
+		},
+	})
+}
+
+func (suite *BootDiskNoWaitSuite) TestCDROM() {
+	bootPartition := runtimeres.NewBootPartitionStatus(runtimeres.NamespaceName, runtimeres.BootPartitionStatusID)
+	bootPartition.TypedSpec().PartitionUUID = testBootPartitionUUID
+	suite.Create(bootPartition)
+
+	// booted from an ISO image on a CD-ROM: the kernel doesn't create devices for its partitions
+	dv := block.NewDiscoveredVolume(block.NamespaceName, "sr0p2")
+	dv.TypedSpec().Type = "partition"
+	dv.TypedSpec().Parent = "sr0"
+	dv.TypedSpec().ParentDevPath = "/dev/sr0"
+	dv.TypedSpec().PartitionUUID = testBootPartitionUUID
+	suite.Create(dv)
+
+	discoveredVolumesStatus := block.NewDiscoveredVolumesStatus(block.NamespaceName, block.DiscoveredVolumesStatusID)
+	discoveredVolumesStatus.TypedSpec().Ready = true
+	suite.Create(discoveredVolumesStatus)
+
+	ctest.AssertResource(suite, block.BootDiskID, func(r *block.BootDisk, asrt *assert.Assertions) {
+		asrt.Empty(r.TypedSpec().DiskID)
+		asrt.Empty(r.TypedSpec().DevPath)
+	})
+}
+
 func (suite *BootDiskSuite) createBootPartitionStatus() {
 	suite.createBootPartitionStatusWithUUID(testBootPartitionUUID)
 }

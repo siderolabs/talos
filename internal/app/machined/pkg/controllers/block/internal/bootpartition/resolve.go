@@ -87,7 +87,6 @@ func ResolveDisk(partitionUUID string, volumes []Volume, disks []Disk) Resolutio
 	return resolution(candidates, devPaths)
 }
 
-// disksWithPartition returns the disks (and their device paths) which hold the partition with the given UUID.
 // Usable reports whether the volume might be the boot partition on the boot disk.
 func (volume Volume) Usable() bool {
 	// a partition without a device (e.g. of an ISO image on a CD-ROM) can't be used
@@ -95,21 +94,31 @@ func (volume Volume) Usable() bool {
 		return false
 	}
 
-	// a disk image of Talos might be attached to a loop device, it's never the boot disk
-	return !strings.HasPrefix(volume.Parent, "loop")
+	return !volume.onLoopDevice()
 }
 
-// UsablePartitionUUIDs returns the partition UUIDs of the volumes which might be the boot partition (see Usable).
-func UsablePartitionUUIDs(volumes []Volume) iter.Seq[string] {
+// onLoopDevice reports whether the volume is a partition of a loop device.
+//
+// A disk image of Talos might be attached to a loop device, it's never the boot disk.
+func (volume Volume) onLoopDevice() bool {
+	return strings.HasPrefix(volume.Parent, "loop")
+}
+
+// BootPartitionUUIDs returns the partition UUIDs of the volumes the machine might have been booted from.
+//
+// This includes the partitions without a device (e.g. of an ISO image on a CD-ROM): such a partition never makes
+// a boot disk (see Usable), but if the machine was booted from it, there is nothing else to wait for.
+func BootPartitionUUIDs(volumes []Volume) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for _, volume := range volumes {
-			if volume.Usable() && !yield(volume.PartitionUUID) {
+			if !volume.onLoopDevice() && !yield(volume.PartitionUUID) {
 				return
 			}
 		}
 	}
 }
 
+// disksWithPartition returns the disks (and their device paths) which hold the partition with the given UUID.
 func disksWithPartition(partitionUUID string, volumes []Volume) ([]string, map[string]string) {
 	var candidates []string
 
