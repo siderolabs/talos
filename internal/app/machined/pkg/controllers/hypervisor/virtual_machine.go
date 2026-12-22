@@ -1077,6 +1077,10 @@ func checkVolumeNotBeingResized(ctx context.Context, r controller.Reader, name s
 		return fmt.Errorf("domain %q: disk %q is %w: pool backing is changing", name, disk.Name, errDiskNotReady)
 	}
 
+	if pool.Metadata().Finalizers().Has(storage.StoragePoolVolumeDeleteFinalizer(disk.Volume)) {
+		return fmt.Errorf("domain %q: disk %q is %w: volume is being deleted", name, disk.Name, errDiskNotReady)
+	}
+
 	if pool.Metadata().Finalizers().Has(storage.StoragePoolVolumeMutationFinalizer(disk.Volume)) {
 		return fmt.Errorf("domain %q: disk %q is %w: volume is being resized", name, disk.Name, errDiskNotReady)
 	}

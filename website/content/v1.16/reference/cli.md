@@ -2437,6 +2437,91 @@ talosctl hypervisor stop <vm-name> [flags]
 
 * [talosctl hypervisor](#talosctl-hypervisor)	 - Manage the Talos hypervisor
 
+## talosctl hypervisor storage-pool delete
+
+Delete a volume from a storage pool
+
+```
+talosctl hypervisor storage-pool delete <pool_id> <name> [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for delete
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
+
+## talosctl hypervisor storage-pool list
+
+List volumes in a storage pool
+
+```
+talosctl hypervisor storage-pool list <pool_id> [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for list
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
+
+## talosctl hypervisor storage-pool
+
+Manage volumes in storage pools
+
+### Options
+
+```
+  -h, --help[=true|false]   help for storage-pool
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor](#talosctl-hypervisor)	 - Manage the Talos hypervisor
+* [talosctl hypervisor storage-pool delete](#talosctl-hypervisor-storage-pool-delete)	 - Delete a volume from a storage pool
+* [talosctl hypervisor storage-pool list](#talosctl-hypervisor-storage-pool-list)	 - List volumes in a storage pool
+
 ## talosctl hypervisor vnc
 
 Expose a virtual machine's VNC console on a local TCP port
@@ -2496,6 +2581,7 @@ Manage the Talos hypervisor
 * [talosctl hypervisor screenshot](#talosctl-hypervisor-screenshot)	 - Capture the display of a virtual machine
 * [talosctl hypervisor start](#talosctl-hypervisor-start)	 - Start a virtual machine
 * [talosctl hypervisor stop](#talosctl-hypervisor-stop)	 - Stop a virtual machine
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
 * [talosctl hypervisor vnc](#talosctl-hypervisor-vnc)	 - Expose a virtual machine's VNC console on a local TCP port
 
 ## talosctl image cache-cert-gen

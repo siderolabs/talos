@@ -428,7 +428,7 @@ func outagePoolBackingCurrent(ctx context.Context, r controller.Reader, id, volu
 	return pool.Metadata().Phase() == resource.PhaseRunning &&
 		(pool.TypedSpec().Phase == storage.StoragePoolPhaseReady || pool.TypedSpec().Phase == storage.StoragePoolPhaseObservationUnavailable) &&
 		!pool.Metadata().Finalizers().Has("storage.StoragePoolController/mutating/backing") &&
-		!pool.Metadata().Finalizers().Has(storage.StoragePoolVolumeMutationFinalizer(volume)), nil
+		!storage.StoragePoolVolumeBusy(pool, volume), nil
 }
 
 func outageCopyBackingCurrent(ctx context.Context, r controller.Reader, disk hypervisor.VirtualMachineDiskSpec,
@@ -749,7 +749,7 @@ func cloudInitPoolIdentityMatches(pool *storage.StoragePoolStatus, asset *hyperv
 	return pool != nil && pool.TypedSpec().VolumeID != "" && pool.TypedSpec().VolumeID == asset.VolumeID &&
 		pool.TypedSpec().TargetPath != "" && asset.Pool == pool.Metadata().ID() && asset.Path == pool.TypedSpec().TargetPath &&
 		!pool.Metadata().Finalizers().Has("storage.StoragePoolController/mutating/backing") &&
-		!pool.Metadata().Finalizers().Has(storage.StoragePoolVolumeMutationFinalizer(asset.Name))
+		!storage.StoragePoolVolumeBusy(pool, asset.Name)
 }
 
 func cloudInitAssetNameValid(asset *hypervisor.CloudInitStatusSpec) bool {

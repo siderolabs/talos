@@ -47,6 +47,7 @@ func TalosAPIdAllAPIs() []protoreflect.FileDescriptor {
 		machine.File_machine_hypervisor_proto,
 		machine.File_machine_image_proto,
 		machine.File_machine_storage_proto,
+		machine.File_machine_storagepool_proto,
 		machine.File_machine_lifecycle_proto,
 		machine.File_machine_lvm_proto,
 		machine.File_machine_md_proto,

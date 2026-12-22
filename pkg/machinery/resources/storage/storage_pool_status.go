@@ -26,6 +26,16 @@ func StoragePoolVolumeMutationFinalizer(name string) resource.Finalizer {
 	return StoragePoolVolumeMutationFinalizerPrefix + name
 }
 
+func StoragePoolVolumeDeleteFinalizer(name string) resource.Finalizer {
+	return StoragePoolVolumeMutationFinalizerPrefix + "delete/" + name
+}
+
+func StoragePoolVolumeBusy(pool *StoragePoolStatus, name string) bool {
+	finalizers := pool.Metadata().Finalizers()
+
+	return finalizers.Has(StoragePoolVolumeMutationFinalizer(name)) || finalizers.Has(StoragePoolVolumeDeleteFinalizer(name))
+}
+
 // StoragePoolStatus is the observed state of a directory storage pool, keyed by pool name.
 type StoragePoolStatus = typed.Resource[StoragePoolStatusSpec, StoragePoolStatusExtension]
 

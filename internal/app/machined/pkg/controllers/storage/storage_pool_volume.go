@@ -1160,6 +1160,10 @@ func recheckHeldPool(ctx context.Context, r controller.Reader, name, volume stri
 			return pending("storage pool %q has an uncertain volume mutation; private cleanup waits for its retirement", name)
 		}
 
+		if finalizer == storage.StoragePoolVolumeDeleteFinalizer(volume) {
+			return pending("volume %q in storage pool %q is being deleted", volume, name)
+		}
+
 		if finalizer == storage.StoragePoolVolumeMutationFinalizer(volume) {
 			return pending("volume %q in storage pool %q has an uncertain prior resize; recovery requires confirming the daemon is quiescent before retiring its mutation marker", volume, name)
 		}

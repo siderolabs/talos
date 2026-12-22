@@ -112,23 +112,24 @@ func (c *Client) Volume(pool Pool, name string) (Volume, bool, error) {
 // volume looks a volume up, optionally refreshing the pool once on a miss.
 func (c *Client) volume(p libvirt.StoragePool, name string, refresh bool) (Volume, bool, error) {
 	vol, err := c.rpc.StorageVolLookupByName(p, name)
-	if err != nil {
-		if !isNoStorageVol(err) {
-			return Volume{}, false, volumeReadRPCError(err)
+	if err == nil {
+		volume, found, readErr := c.describeVolume(vol, name)
+		if readErr != nil || found {
+			return volume, found, readErr
 		}
-
-		if !refresh {
-			return Volume{}, false, nil
-		}
-
-		if err = c.rpc.StoragePoolRefresh(p, 0); err != nil {
-			return Volume{}, false, fmt.Errorf("failed to refresh storage pool %q: %w", p.Name, volumeReadRPCError(err))
-		}
-
-		return c.volume(p, name, false)
+	} else if !isNoStorageVol(err) {
+		return Volume{}, false, volumeReadRPCError(err)
 	}
 
-	return c.describeVolume(vol, name)
+	if !refresh {
+		return Volume{}, false, nil
+	}
+
+	if err = c.rpc.StoragePoolRefresh(p, 0); err != nil {
+		return Volume{}, false, fmt.Errorf("failed to refresh storage pool %q: %w", p.Name, volumeReadRPCError(err))
+	}
+
+	return c.volume(p, name, false)
 }
 
 // describeVolume reads a volume's path, format and logical capacity.
@@ -136,6 +137,14 @@ func (c *Client) describeVolume(vol libvirt.StorageVol, name string) (Volume, bo
 	path, err := c.rpc.StorageVolGetPath(vol)
 	if err != nil {
 		return Volume{}, false, volumeReadRPCError(err)
+	}
+
+	if _, err = os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Volume{}, false, nil
+		}
+
+		return Volume{}, false, err
 	}
 
 	text, err := c.rpc.StorageVolGetXMLDesc(vol, 0)

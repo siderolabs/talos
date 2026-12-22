@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package machine;
+
+option go_package = "github.com/siderolabs/talos/pkg/machinery/api/machine";
+option java_package = "dev.talos.api.machine";
+
+service StoragePoolService {
+  rpc List(StoragePoolServiceListRequest) returns (stream StoragePoolServiceListResponse);
+  rpc Delete(StoragePoolServiceDeleteRequest) returns (StoragePoolServiceDeleteResponse);
+}
+
+message StoragePoolServiceListRequest {
+  string pool_id = 1;
+}
+
+message StoragePoolServiceListResponse {
+  string name = 1;
+  uint64 size = 2;
+}
+
+message StoragePoolServiceDeleteRequest {
+  string pool_id = 1;
+  string name = 2;
+}
+
+message StoragePoolServiceDeleteResponse {}

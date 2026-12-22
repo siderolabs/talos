@@ -30,11 +30,15 @@ type copyBindingProof struct {
 
 // BindingPath returns the private record for binding key, rejecting non-SHA-256 keys.
 func BindingPath(key string) (string, error) {
-	if len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "" {
+	if !validBindingKey(key) {
 		return "", fmt.Errorf("invalid copy binding key %q", key)
 	}
 
 	return filepath.Join(".copy-on-use", "binding-"+key), nil
+}
+
+func validBindingKey(key string) bool {
+	return len(key) == 64 && strings.Trim(key, "0123456789abcdef") == ""
 }
 
 func ownedCopy(root *os.Root, name string) error {
@@ -155,11 +159,20 @@ func readBindingRecord(root *os.Root, path string) (string, os.FileInfo, error) 
 		return "", nil, errors.New("invalid copy binding record")
 	}
 
-	return readBindingFile(root, path, before)
+	name, info, err := readBindingFile(root, path, before)
+	if err != nil {
+		return "", nil, err
+	}
+
+	if err := ValidateName(name); err != nil {
+		return "", nil, err
+	}
+
+	return name, info, nil
 }
 
 func readBindingFile(root *os.Root, path string, before os.FileInfo) (string, os.FileInfo, error) {
-	file, err := root.Open(path)
+	file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", nil, err
 	}
@@ -173,10 +186,6 @@ func readBindingFile(root *os.Root, path string, before os.FileInfo) (string, os
 
 	if !os.SameFile(before, info) || len(data) == 0 || len(data) > 255 {
 		return "", nil, errors.New("copy binding record changed while reading")
-	}
-
-	if err := ValidateName(string(data)); err != nil {
-		return "", nil, err
 	}
 
 	return string(data), info, nil
@@ -428,6 +437,10 @@ func (op OwnerStage) copyOwnerMatchesStage(path string) (bool, error) {
 const maxCopyOwnerSize = 64 + 1 + 255 + 1 + 20 + 1 + 20 + 1
 
 func readCopyOwner(root *os.Root, path string) (key, name string, info os.FileInfo, valid bool, err error) {
+	return readCopyOwnerForWitness(root, path, nil)
+}
+
+func readCopyOwnerForWitness(root *os.Root, path string, witness os.FileInfo) (key, name string, info os.FileInfo, valid bool, err error) {
 	before, err := root.Lstat(path)
 	if err != nil {
 		return "", "", nil, false, err
@@ -437,7 +450,7 @@ func readCopyOwner(root *os.Root, path string) (key, name string, info os.FileIn
 		return "", "", before, false, nil
 	}
 
-	f, err := root.Open(path)
+	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", "", before, false, err
 	}
@@ -454,14 +467,14 @@ func readCopyOwner(root *os.Root, path string) (key, name string, info os.FileIn
 	}
 
 	parts := strings.Split(string(data), "\n")
-	if !validCopyOwnerParts(path, parts) {
+	if !validCopyOwnerParts(path, parts, witness) {
 		return "", "", before, false, nil
 	}
 
 	return parts[0], parts[1], before, true, nil
 }
 
-func validCopyOwnerParts(path string, parts []string) bool {
+func validCopyOwnerParts(path string, parts []string, witness os.FileInfo) bool {
 	if len(parts) != 4 || parts[3] != "" || ValidateName(parts[1]) != nil || filepath.Base(path) != filepath.Base(OwnerPath(parts[1])) {
 		return false
 	}
@@ -472,5 +485,62 @@ func validCopyOwnerParts(path string, parts []string) bool {
 
 	_, err := BindingPath(parts[0])
 
-	return err == nil
+	return err == nil && (witness == nil || parts[2] == copyInode(witness))
+}
+
+func RemoveImageRecords(private *os.Root, name string, witness os.FileInfo) error {
+	entries, err := readCopyEntries(private, ".")
+	if err != nil {
+		return err
+	}
+
+	for _, entry := range entries {
+		if err := removeImageBinding(private, entry.Name(), name, witness); err != nil {
+			return err
+		}
+	}
+
+	path := filepath.Base(OwnerPath(name))
+
+	_, owned, info, valid, err := readCopyOwnerForWitness(private, path, witness)
+	if os.IsNotExist(err) {
+		return nil
+	}
+
+	if err != nil || !valid || owned != name || os.SameFile(info, witness) {
+		return err
+	}
+
+	return removeSamePrivate(private, path, info)
+}
+
+func removeImageBinding(private *os.Root, path, name string, witness os.FileInfo) error {
+	key, ok := strings.CutPrefix(path, "binding-")
+	if !ok || !validBindingKey(key) {
+		return nil
+	}
+
+	info, err := private.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if !info.Mode().IsRegular() || info.Size() != int64(len(name)) || os.SameFile(info, witness) {
+		return nil
+	}
+
+	bound, _, err := readBindingFile(private, path, info)
+	if err != nil {
+		return err
+	}
+
+	if bound != name {
+		return nil
+	}
+
+	return removeSamePrivate(private, path, info)
 }

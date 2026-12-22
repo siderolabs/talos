@@ -329,6 +329,14 @@ description: Talos gRPC API reference.
   
     - [StorageService](#machine.StorageService)
   
+- [machine/storagepool.proto](#machine/storagepool.proto)
+    - [StoragePoolServiceDeleteRequest](#machine.StoragePoolServiceDeleteRequest)
+    - [StoragePoolServiceDeleteResponse](#machine.StoragePoolServiceDeleteResponse)
+    - [StoragePoolServiceListRequest](#machine.StoragePoolServiceListRequest)
+    - [StoragePoolServiceListResponse](#machine.StoragePoolServiceListResponse)
+  
+    - [StoragePoolService](#machine.StoragePoolService)
+  
 - [resource/config/config.proto](#resource/config/config.proto)
     - [MachineConfigSpec](#resource.config.MachineConfigSpec)
     - [MachineTypeSpec](#resource.config.MachineTypeSpec)
@@ -5741,6 +5749,90 @@ The storage service provides utilities for working with disks and block devices.
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
 | Statfs | [StorageServiceStatfsRequest](#machine.StorageServiceStatfsRequest) | [StorageServiceStatfsResponse](#machine.StorageServiceStatfsResponse) | Statfs returns filesystem statistics for the filesystem containing the given path. |
+
+ <!-- end services -->
+
+
+
+<a name="machine/storagepool.proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## machine/storagepool.proto
+
+
+
+<a name="machine.StoragePoolServiceDeleteRequest"></a>
+
+### StoragePoolServiceDeleteRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| pool_id | [string](#string) |  |  |
+| name | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="machine.StoragePoolServiceDeleteResponse"></a>
+
+### StoragePoolServiceDeleteResponse
+
+
+
+
+
+
+
+<a name="machine.StoragePoolServiceListRequest"></a>
+
+### StoragePoolServiceListRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| pool_id | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="machine.StoragePoolServiceListResponse"></a>
+
+### StoragePoolServiceListResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  |  |
+| size | [uint64](#uint64) |  |  |
+
+
+
+
+
+ <!-- end messages -->
+
+ <!-- end enums -->
+
+ <!-- end HasExtensions -->
+
+
+<a name="machine.StoragePoolService"></a>
+
+### StoragePoolService
+
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| List | [StoragePoolServiceListRequest](#machine.StoragePoolServiceListRequest) | [StoragePoolServiceListResponse](#machine.StoragePoolServiceListResponse) stream |  |
+| Delete | [StoragePoolServiceDeleteRequest](#machine.StoragePoolServiceDeleteRequest) | [StoragePoolServiceDeleteResponse](#machine.StoragePoolServiceDeleteResponse) |  |
 
  <!-- end services -->
 

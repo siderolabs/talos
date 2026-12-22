@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +22,9 @@ import (
 	"github.com/opencontainers/go-digest"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/helpers"
 	"github.com/siderolabs/talos/internal/integration/base"
+	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	hypervisorcfg "github.com/siderolabs/talos/pkg/machinery/config/types/hypervisor"
@@ -83,17 +86,16 @@ func (suite *LibvirtSuite) provisionContentLibraryPool(ctx context.Context, node
 	var target string
 
 	suite.T().Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 
 		nodeCtx := client.WithNode(cleanupCtx, node)
+		if target != "" {
+			suite.cleanTestPool(nodeCtx, pool.MetaName, target)
+		}
+
 		suite.RemoveMachineConfigDocumentsByName(nodeCtx, storagecfg.StoragePoolConfigKind, pool.MetaName)
 		rtestutils.AssertNoResource[*storage.StoragePoolStatus](nodeCtx, suite.T(), suite.Client.State(), pool.MetaName)
-
-		if target != "" {
-			output, code := suite.RunDebugContainer(cleanupCtx, node, "/nix/var/nix/profiles/default/bin/busybox", "rm", "-rf", "--", target)
-			suite.Assert().Zero(code, "remove test-created pool directory: %s", output)
-		}
 	})
 	suite.PatchMachineConfig(ctx, pool)
 	rtestutils.AssertResource(ctx, suite.T(), suite.Client.State(), pool.MetaName,
@@ -108,6 +110,45 @@ func (suite *LibvirtSuite) provisionContentLibraryPool(ctx context.Context, node
 		})
 
 	return pool.MetaName, target
+}
+
+func (suite *LibvirtSuite) cleanTestPool(ctx context.Context, pool, target string) {
+	suite.T().Helper()
+
+	suite.Assert().EventuallyWithT(func(collect *assert.CollectT) {
+		stream, err := suite.Client.LS(ctx, &machine.ListRequest{
+			Root: target, Recurse: true, Types: []machine.ListRequest_Type{machine.ListRequest_REGULAR},
+		})
+		if !assert.NoError(collect, err) {
+			return
+		}
+
+		var files []string
+
+		err = helpers.ReadGRPCStream(stream, func(info *machine.FileInfo, _ string, _ bool) error {
+			if info.Error != "" {
+				return fmt.Errorf("list %s: %s", info.Name, info.Error)
+			}
+
+			files = append(files, info.RelativeName)
+
+			return nil
+		})
+		if !assert.NoError(collect, err) {
+			return
+		}
+
+		for _, name := range files {
+			if strings.HasPrefix(name, ".") || filepath.Base(name) != name {
+				continue
+			}
+
+			_, err = suite.Client.StoragePoolService().Delete(ctx, &machine.StoragePoolServiceDeleteRequest{PoolId: pool, Name: name})
+			assert.NoError(collect, err, "delete %s/%s", pool, name)
+		}
+
+		assert.Empty(collect, files, "remaining files in pool %s", pool)
+	}, 2*time.Minute, time.Second)
 }
 
 // diskStatusID is the ID the disk status of one configured disk is published under.
