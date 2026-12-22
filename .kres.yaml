@@ -2681,6 +2681,7 @@ spec:
         workflows: [integration-build-aws-image-triggered]
         types: [completed]
       triggerLabels:
+        - integration/release-gate
         - integration/hypervisor
         - integration/hypervisor-aws-arm64
       steps:
