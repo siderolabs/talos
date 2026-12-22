@@ -827,6 +827,41 @@ func TestVolumeFoundAfterRefresh(t *testing.T) {
 	require.ErrorContains(t, err, "already exists")
 }
 
+func TestVolumeRefreshAfterUnlink(t *testing.T) {
+	t.Parallel()
+
+	r, client, pool := newVolumeFixture(t)
+	volume, err := client.CreateVolume(pool, "disk.raw", "raw", 4096, "", "")
+	require.NoError(t, err)
+
+	refreshes := r.refreshes
+
+	_, found, err := client.Volume(pool, volume.Name)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, refreshes, r.refreshes)
+
+	require.NoError(t, os.Remove(volume.Path))
+	_, found, err = client.Volume(pool, volume.Name)
+	require.NoError(t, err)
+	require.False(t, found)
+	require.Equal(t, refreshes+1, r.refreshes)
+	require.NotContains(t, r.known, volume.Name)
+}
+
+func TestVolumeRefreshAfterUnlinkFails(t *testing.T) {
+	t.Parallel()
+
+	r, _, pool := newVolumeFixture(t)
+	r.known["disk.raw"] = struct{}{}
+	client := libvirtstorage.NewTestClient(&failingVolumeRead{rpc: r, step: "refresh", err: io.EOF})
+
+	_, found, err := client.Volume(pool, "disk.raw")
+	require.False(t, found)
+	require.ErrorIs(t, err, libvirtstorage.ErrVolumeObservationUnavailable)
+	require.ErrorIs(t, err, io.EOF)
+}
+
 func TestResizeOperationEvidence(t *testing.T) {
 	t.Parallel()
 

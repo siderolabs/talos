@@ -70,6 +70,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/resources"
 	machinestorage "github.com/siderolabs/talos/internal/app/storage"
 	storaged "github.com/siderolabs/talos/internal/app/storaged"
+	"github.com/siderolabs/talos/internal/app/storagepool"
 	"github.com/siderolabs/talos/internal/pkg/containers"
 	taloscontainerd "github.com/siderolabs/talos/internal/pkg/containers/containerd"
 	"github.com/siderolabs/talos/internal/pkg/containers/cri"
@@ -185,6 +186,7 @@ func (s *Server) Register(obj *grpc.Server) {
 	))
 	machine.RegisterLifecycleServiceServer(obj, lifecycle.NewService(s.Controller.Runtime(), s.Logger, s.ConsoleLogger))
 	machine.RegisterContentLibraryServiceServer(obj, contentlibrary.NewService(rawResourceState, s.Logger))
+	machine.RegisterStoragePoolServiceServer(obj, storagepool.NewService(rawResourceState, s.Logger))
 	cluster.RegisterClusterServiceServer(obj, s)
 	cosiv1alpha1.RegisterStateServer(obj, server.NewState(resourceState))
 	inspect.RegisterInspectServiceServer(obj, &InspectServer{server: s})

@@ -102,6 +102,7 @@ func runService(ctx context.Context, resources state.State, config *runtime.APIS
 		"/machine.MachineService/Read",
 		"/machine.ContentLibraryService/List",
 		"/machine.ContentLibraryService/Upload",
+		"/machine.StoragePoolService/List",
 		"/machine.LifecycleService/Install",
 		"/machine.LifecycleService/Upgrade",
 		"/os.OSService/Dmesg",

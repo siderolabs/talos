@@ -102,18 +102,22 @@ func newBlankDiskFixtureOnNode(ctx context.Context, suite *LibvirtSuite, kind, n
 
 	fixture.poolPath = filepath.Join(mount.TypedSpec().Target, fixture.poolName)
 
-	pool := storagecfg.NewStoragePoolConfigV1Alpha1()
-	pool.MetaName = fixture.poolName
-	pool.VolumeConfig.VolumeName = fixture.volumeName
-	suite.PatchMachineConfig(nodeCtx, pool)
-
-	rtestutils.AssertResource(nodeCtx, suite.T(), suite.Client.State(), fixture.poolName,
-		func(status *storage.StoragePoolStatus, asrt *assert.Assertions) {
-			asrt.Equal(storage.StoragePoolPhaseReady, status.TypedSpec().Phase, "error: %q", status.TypedSpec().Error)
-			asrt.Equal(fixture.poolPath, status.TypedSpec().TargetPath)
-		})
+	fixture.ensurePool(nodeCtx)
 
 	return fixture
+}
+
+func (f *blankDiskFixture) ensurePool(ctx context.Context) {
+	pool := storagecfg.NewStoragePoolConfigV1Alpha1()
+	pool.MetaName = f.poolName
+	pool.VolumeConfig.VolumeName = f.volumeName
+	f.suite.PatchMachineConfig(ctx, pool)
+
+	rtestutils.AssertResource(ctx, f.suite.T(), f.suite.Client.State(), f.poolName,
+		func(status *storage.StoragePoolStatus, asrt *assert.Assertions) {
+			asrt.Equal(storage.StoragePoolPhaseReady, status.TypedSpec().Phase, "error: %q", status.TypedSpec().Error)
+			asrt.Equal(f.poolPath, status.TypedSpec().TargetPath)
+		})
 }
 
 // volumeID is the ID the disk's volume is tracked under.
@@ -200,8 +204,6 @@ func (f *blankDiskFixture) fileExists(ctx context.Context) bool {
 	return exitCode == 0
 }
 
-// cleanup removes everything the fixture declared, and then the volume itself: nothing in Talos
-// deletes a pool volume, which is the point of the feature and the reason this has to.
 func (f *blankDiskFixture) cleanup() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -212,10 +214,12 @@ func (f *blankDiskFixture) cleanup() {
 	f.suite.assertNoDomainWithContext(ctx, f.node, f.vmName)
 
 	if f.poolPath != "" {
+		if _, err := safe.ReaderGetByID[*storage.StoragePoolStatus](nodeCtx, f.suite.Client.State(), f.poolName); state.IsNotFoundError(err) {
+			f.ensurePool(nodeCtx)
+		}
+
 		removeBlankDiskVolume(nodeCtx, f.suite.T(), f.suite.Client.State(), f.volumeStatusID(), func() {
-			output, exitCode := f.suite.RunDebugContainer(ctx, f.node, "/nix/var/nix/profiles/default/bin/busybox",
-				"rm", "-f", filepath.Join(f.poolPath, f.volumeFile))
-			f.suite.Assert().Zero(exitCode, "remove test volume: %s", output)
+			f.suite.cleanTestPool(nodeCtx, f.poolName, f.poolPath)
 		})
 	}
 

@@ -65,6 +65,8 @@ type Client struct {
 	LifecycleClient machineapi.LifecycleServiceClient
 	// Deprecated: use ContentLibraryService instead.
 	ContentLibraryClient machineapi.ContentLibraryServiceClient
+	// Deprecated: use StoragePoolService instead.
+	StoragePoolClient machineapi.StoragePoolServiceClient
 
 	// Deprecated: use State instead.
 	COSI state.State
@@ -141,6 +143,11 @@ func (c *Client) LifecycleService() machineapi.LifecycleServiceClient {
 // ContentLibraryService returns the client of the content library service.
 func (c *Client) ContentLibraryService() machineapi.ContentLibraryServiceClient {
 	return c.ContentLibraryClient
+}
+
+// StoragePoolService returns the client of the storage pool service.
+func (c *Client) StoragePoolService() machineapi.StoragePoolServiceClient {
+	return c.StoragePoolClient
 }
 
 func (c *Client) resolveConfigContext() error {
@@ -270,6 +277,7 @@ func New(_ context.Context, opts ...OptionFunc) (c *Client, err error) {
 	c.HypervisorClient = machineapi.NewHypervisorServiceClient(c.conn)
 	c.LifecycleClient = machineapi.NewLifecycleServiceClient(c.conn)
 	c.ContentLibraryClient = machineapi.NewContentLibraryServiceClient(c.conn)
+	c.StoragePoolClient = machineapi.NewStoragePoolServiceClient(c.conn)
 
 	c.Inspect = &InspectClient{c.InspectClient}
 	c.COSI = state.WrapCore(client.NewAdapter(cosiv1alpha1.NewStateClient(c.conn), c.options.stateOptions...))

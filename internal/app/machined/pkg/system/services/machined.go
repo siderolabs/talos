@@ -54,6 +54,9 @@ var rules = map[string]role.Set{
 	"/machine.ContentLibraryService/Upload": role.MakeSet(role.Admin, role.Operator, role.ContentLibraryWriter),
 	"/machine.ContentLibraryService/Delete": role.MakeSet(role.Admin, role.Operator, role.ContentLibraryWriter),
 
+	"/machine.StoragePoolService/List":   role.MakeSet(role.Admin, role.Operator, role.Reader),
+	"/machine.StoragePoolService/Delete": role.MakeSet(role.Admin),
+
 	"/machine.DebugService/ContainerRun":       role.MakeSet(role.Admin),
 	"/machine.HypervisorService/ConsoleStream": role.MakeSet(role.Admin),
 	"/machine.HypervisorService/VNCStream":     role.MakeSet(role.Admin),

@@ -68,6 +68,26 @@ var contentLibraryListCmd = &cobra.Command{
 }
 
 func contentLibraryList(ctx context.Context, libraryID string) error {
+	return hypervisorList(ctx,
+		func(ctx context.Context, c *client.Client) (grpc.ServerStreamingClient[machine.ContentLibraryServiceListResponse], error) {
+			return c.ContentLibraryService().List(ctx, &machine.ContentLibraryServiceListRequest{LibraryId: libraryID})
+		},
+		writeContentLibraryList,
+	)
+}
+
+func writeContentLibraryList(w io.Writer, responses <-chan multiplex.Response[*machine.ContentLibraryServiceListResponse]) error {
+	return writeHypervisorList(w, responses, "NODE\tSHA256\tNAMES\tSIZE",
+		func(w io.Writer, node string, obj *machine.ContentLibraryServiceListResponse) {
+			safeout.Fprintf(w, "%s\t%s\t%s\t%s\n", node, obj.GetSha256(), strings.Join(obj.GetNames(), ","), humanize.Bytes(obj.GetSize()))
+		},
+	)
+}
+
+func hypervisorList[T any](ctx context.Context,
+	listRPC func(context.Context, *client.Client) (grpc.ServerStreamingClient[T], error),
+	writeList func(io.Writer, <-chan multiplex.Response[*T]) error,
+) error {
 	clientFactory, err := NewClientFactory(ctx, nil)
 	if err != nil {
 		return err
@@ -78,16 +98,13 @@ func contentLibraryList(ctx context.Context, libraryID string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	responseChan := multiplex.StreamingViaFactory(
-		ctx, clientFactory,
-		func(ctx context.Context, c *client.Client) (grpc.ServerStreamingClient[machine.ContentLibraryServiceListResponse], error) {
-			return c.ContentLibraryService().List(ctx, &machine.ContentLibraryServiceListRequest{
-				LibraryId: libraryID,
-			})
-		},
-	)
+	return writeList(safeout.Stdout(), multiplex.StreamingViaFactory(ctx, clientFactory, listRPC))
+}
 
-	w := tabwriter.NewWriter(safeout.Stdout(), 0, 0, 3, ' ', 0)
+func writeHypervisorList[T any](out io.Writer, responseChan <-chan multiplex.Response[T], header string,
+	writeRow func(io.Writer, string, T),
+) error {
+	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	headerWritten := false
 
 	writeHeader := func() {
@@ -97,7 +114,7 @@ func contentLibraryList(ctx context.Context, libraryID string) error {
 
 		headerWritten = true
 
-		fmt.Fprintln(w, "NODE\tSHA256\tNAMES\tSIZE")
+		fmt.Fprintln(w, header)
 	}
 
 	var errs error
@@ -111,17 +128,10 @@ func contentLibraryList(ctx context.Context, libraryID string) error {
 
 		writeHeader()
 
-		safeout.Fprintf(
-			w, "%s\t%s\t%s\t%s\n",
-			resp.Node,
-			resp.Payload.GetSha256(),
-			strings.Join(resp.Payload.GetNames(), ","),
-			humanize.Bytes(resp.Payload.GetSize()),
-		)
+		writeRow(w, resp.Node, resp.Payload)
 	}
 
-	// An existing library with no files still deserves a header: empty output would be
-	// indistinguishable from the command doing nothing.
+	// Show the header for an empty result, but not when every node failed.
 	if errs == nil {
 		writeHeader()
 	}
@@ -271,6 +281,56 @@ func contentLibraryDelete(ctx context.Context, libraryID, target string, force b
 		return err
 	}
 
+	return hypervisorDelete(ctx, func(ctx context.Context, c *client.Client) (*machine.ContentLibraryServiceDeleteResponse, error) {
+		return c.ContentLibraryService().Delete(ctx, req)
+	})
+}
+
+var storagePoolCmd = &cobra.Command{
+	Use:     "storage-pool",
+	Aliases: []string{"storage-pools"},
+	Short:   "Manage volumes in storage pools",
+	Args:    cobra.NoArgs,
+}
+
+var storagePoolListCmd = &cobra.Command{
+	Use:     "list <pool_id>",
+	Aliases: []string{"l", "ls"},
+	Short:   "List volumes in a storage pool",
+	Args:    cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return hypervisorList(cmd.Context(),
+			func(ctx context.Context, c *client.Client) (grpc.ServerStreamingClient[machine.StoragePoolServiceListResponse], error) {
+				return c.StoragePoolService().List(ctx, &machine.StoragePoolServiceListRequest{PoolId: args[0]})
+			},
+			writeStoragePoolList,
+		)
+	},
+}
+
+func writeStoragePoolList(w io.Writer, responses <-chan multiplex.Response[*machine.StoragePoolServiceListResponse]) error {
+	return writeHypervisorList(w, responses, "NODE\tNAME\tSIZE", func(w io.Writer, node string, volume *machine.StoragePoolServiceListResponse) {
+		safeout.Fprintf(w, "%s\t%s\t%s\n", node, volume.GetName(), humanize.Bytes(volume.GetSize()))
+	})
+}
+
+var storagePoolDeleteCmd = &cobra.Command{
+	Use:     "delete <pool_id> <name>",
+	Aliases: []string{"d", "rm"},
+	Short:   "Delete a volume from a storage pool",
+	Args:    cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return hypervisorDelete(cmd.Context(), func(ctx context.Context, c *client.Client) (*machine.StoragePoolServiceDeleteResponse, error) {
+			return c.StoragePoolService().Delete(ctx, storagePoolDeleteRequest(args[0], args[1]))
+		})
+	},
+}
+
+func storagePoolDeleteRequest(poolID, name string) *machine.StoragePoolServiceDeleteRequest {
+	return &machine.StoragePoolServiceDeleteRequest{PoolId: poolID, Name: name}
+}
+
+func hypervisorDelete[T any](ctx context.Context, deleteRPC func(context.Context, *client.Client) (T, error)) error {
 	clientFactory, err := NewClientFactory(ctx, nil)
 	if err != nil {
 		return err
@@ -278,12 +338,7 @@ func contentLibraryDelete(ctx context.Context, libraryID, target string, force b
 
 	defer clientFactory.Close() //nolint:errcheck
 
-	respCh := multiplex.UnaryViaFactory(
-		ctx, clientFactory,
-		func(ctx context.Context, c *client.Client) (*machine.ContentLibraryServiceDeleteResponse, error) {
-			return c.ContentLibraryService().Delete(ctx, req)
-		},
-	)
+	respCh := multiplex.UnaryViaFactory(ctx, clientFactory, deleteRPC)
 
 	var errs error
 
@@ -307,6 +362,10 @@ func init() {
 	contentLibraryCmd.AddCommand(contentLibraryUploadCmd)
 	contentLibraryCmd.AddCommand(contentLibraryDeleteCmd)
 
+	storagePoolCmd.AddCommand(storagePoolListCmd)
+	storagePoolCmd.AddCommand(storagePoolDeleteCmd)
+
 	hypervisorCmd.AddCommand(contentLibraryCmd)
+	hypervisorCmd.AddCommand(storagePoolCmd)
 	addCommand(hypervisorCmd)
 }

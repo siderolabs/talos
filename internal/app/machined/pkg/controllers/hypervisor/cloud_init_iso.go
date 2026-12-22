@@ -437,6 +437,15 @@ func (ctrl *CloudInitISOController) reserveAndBuildSeed(
 		}
 	}
 
+	current, err := safe.ReaderGetByID[*storage.StoragePoolStatus](ctx, r, seed.Pool)
+	if err != nil {
+		return err
+	}
+
+	if current.Metadata().Finalizers().Has(storage.StoragePoolVolumeDeleteFinalizer(name)) {
+		return errors.New("cloud-init ISO is being deleted")
+	}
+
 	root, err := os.OpenRoot(pool.TypedSpec().TargetPath)
 	if err != nil {
 		return err
