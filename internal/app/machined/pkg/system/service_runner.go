@@ -355,6 +355,11 @@ func (svcrunner *ServiceRunner) run(ctx context.Context, runnr runner.Runner) er
 		var healthWg sync.WaitGroup
 		defer healthWg.Wait()
 
+		// The runner might finish on its own while ctx is still active, so stop the health checks
+		// explicitly before waiting for them (deferred calls run in reverse order).
+		healthCtx, healthCancel := context.WithCancel(ctx)
+		defer healthCancel()
+
 		notifyCh := make(chan health.StateChange, 2)
 
 		svcrunner.healthState.Subscribe(notifyCh)
@@ -363,10 +368,10 @@ func (svcrunner *ServiceRunner) run(ctx context.Context, runnr runner.Runner) er
 		healthWg.Go(func() {
 			for {
 				select {
-				case <-ctx.Done():
+				case <-healthCtx.Done():
 					return
 				case change := <-notifyCh:
-					svcrunner.healthUpdate(ctx, change)
+					svcrunner.healthUpdate(healthCtx, change)
 				}
 			}
 		})
@@ -374,7 +379,7 @@ func (svcrunner *ServiceRunner) run(ctx context.Context, runnr runner.Runner) er
 		healthWg.Go(func() {
 			//nolint:errcheck
 			health.Run(
-				ctx,
+				healthCtx,
 				healthSvc.HealthSettings(svcrunner.runtime),
 				&svcrunner.healthState,
 				healthSvc.HealthFunc(svcrunner.runtime),

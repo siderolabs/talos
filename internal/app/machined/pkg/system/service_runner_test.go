@@ -565,6 +565,61 @@ func (suite *ServiceRunnerSuite) TestRunFail() {
 	}, sr)
 }
 
+// TestRunHealthcheckedFinish verifies that Run returns when the runner of a health-checked service finishes on its own.
+func (suite *ServiceRunnerSuite) TestRunHealthcheckedFinish() {
+	for _, test := range []struct {
+		name          string
+		runErr        error
+		expectedError string
+	}{
+		{
+			name:          "failure",
+			runErr:        errors.New("run failed"),
+			expectedError: "failed running service: error running service: run failed",
+		},
+		{
+			name: "success",
+		},
+	} {
+		suite.Run(test.name, func() {
+			runner := &MockRunner{exitCh: make(chan error)}
+			svc := &MockHealthcheckedService{
+				runner: runner,
+			}
+			sr := system.NewServiceRunner(system.Services(newRuntime(suite.T())), svc, newRuntime(suite.T()))
+
+			errCh := make(chan error, 1)
+
+			go func() {
+				errCh <- sr.Run()
+			}()
+
+			// make sure the health checks are running
+			suite.Require().NoError(retry.Constant(time.Minute, retry.WithUnits(10*time.Millisecond)).Retry(func() error {
+				health := sr.AsProto().Health
+				if health.Unknown || !health.Healthy {
+					return retry.ExpectedErrorf("service should be healthy")
+				}
+
+				return nil
+			}))
+
+			runner.exitCh <- test.runErr
+
+			select {
+			case err := <-errCh:
+				if test.expectedError == "" {
+					suite.Assert().NoError(err)
+				} else {
+					suite.Assert().EqualError(err, test.expectedError)
+				}
+			case <-time.After(10 * time.Second):
+				suite.Require().Fail("service runner should return when the runner finishes")
+			}
+		})
+	}
+}
+
 func (suite *ServiceRunnerSuite) TestStopFail() {
 	runner := &MockRunner{exitCh: make(chan error), stopErr: errors.New("task is still running")}
 	svc := &MockService{runner: runner}
