@@ -27,6 +27,11 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
+// drbdMajor is the block device major number of DRBD.
+//
+// ref: https://www.kernel.org/doc/Documentation/admin-guide/devices.txt
+const drbdMajor = 147
+
 // DiscoveryController provides a filesystem/partition discovery for blockdevices.
 type DiscoveryController struct{}
 
@@ -137,6 +142,14 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 					// ignore ram disks (/dev/ramX), major number is 1
 					// ref: https://www.kernel.org/doc/Documentation/admin-guide/devices.txt
 					// ref: https://github.com/util-linux/util-linux/blob/c0207d354ee47fb56acfa64b03b5b559bb301280/misc-utils/lsblk.c#L2697-L2699
+					continue
+				}
+
+				if device.TypedSpec().Major == drbdMajor {
+					// ignore DRBD devices: a read blocks in uninterruptible sleep while DRBD has I/O
+					// suspended, and a thread of machined stuck this way can only be cleared by a reboot
+					//
+					// the LVM scans skip DRBD for the same reason
 					continue
 				}
 

@@ -127,6 +127,35 @@ func (suite *DiscoverySuite) TestDeviceGone() {
 	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), goneID)
 }
 
+// TestDRBDSkipped checks that a DRBD device is never probed, as a read from it might block forever.
+//
+// Two identical loop devices are used, so that the only difference is the major number they are
+// reported with.
+func (suite *DiscoverySuite) TestDRBDSkipped() {
+	if os.Geteuid() != 0 {
+		suite.T().Skip("skipping test; must be root to use loop devices")
+	}
+
+	drbdID := filepath.Base(attachLoopDevice(suite.T(), createRawImage(suite.T(), 1024*1024)).Path())
+	otherID := filepath.Base(attachLoopDevice(suite.T(), createRawImage(suite.T(), 1024*1024)).Path())
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{}))
+
+	drbdDevice := newDiskDevice(drbdID, 1)
+	drbdDevice.TypedSpec().Major = 147
+
+	suite.Create(drbdDevice)
+
+	otherDevice := newDiskDevice(otherID, 1)
+	otherDevice.TypedSpec().Major = 7
+
+	suite.Create(otherDevice)
+
+	// once the second device is discovered, the first one has been through the controller as well
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), otherID, func(*block.DiscoveredVolume, *assert.Assertions) {})
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), drbdID)
+}
+
 func newPartitionDevice(id, parent string, generation int) *block.Device {
 	dev := block.NewDevice(block.NamespaceName, id)
 	dev.TypedSpec().Type = block.DeviceTypePartition
