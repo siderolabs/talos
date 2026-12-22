@@ -35,10 +35,14 @@ type PV struct {
 	Tags         Tags   `json:"pv_tags"`
 }
 
+type PVSOptions struct {
+	Devices []string
+}
+
 // PVS runs `lvm pvs -a -o +all --reportformat json --units b --nosuffix`
 // and returns the parsed records.
-func (lvm *LVM) PVS(ctx context.Context) ([]PV, error) {
-	out, err := lvm.run(ctx, "pvs", commonReportArgs...)
+func (lvm *LVM) PVS(ctx context.Context, opts PVSOptions) ([]PV, error) {
+	out, err := lvm.run(ctx, "pvs", commonReportArgs(opts.Devices)...)
 	if err != nil {
 		return nil, err
 	}
