@@ -272,6 +272,17 @@ type NetworkHCloudVIPConfig interface {
 	HCloudAPIToken() string
 }
 
+// NetworkAnycastVIPConfig defines an anycast VIP configuration.
+//
+// Ddoesn't satisfy NetworkVirtualIPConfig,
+// as anycast VIPs must not be picked up by the Layer 2 VIP operator.
+type NetworkAnycastVIPConfig interface {
+	NamedDocument
+	AnycastVIPConfig() // signal method
+	Link() string
+	Address() netip.Addr
+}
+
 // NetworkVLANConfig defines a VLAN link configuration.
 type NetworkVLANConfig interface {
 	NamedDocument

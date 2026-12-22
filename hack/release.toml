@@ -29,6 +29,24 @@ etcd: 3.7.5
 Talos is built with Go 1.27.5.
 """
 
+    [notes.10_anycast_vip]
+        title = "Anycast VIP"
+        description = """\
+Talos now supports backing the Kubernetes API server with an anycast virtual IP via the new `AnycastVIPConfig` document.
+Unlike the Layer 2 VIP, the address is assigned on every control plane node at the same time,
+but only while the local Kubernetes API server is ready, so the traffic is balanced across the healthy nodes.
+The address is announced to the network with BGP (`BGPInstanceConfig`), which makes it suitable for routed (Layer 3) networks.
+
+```yaml
+apiVersion: v1alpha1
+kind: AnycastVIPConfig
+name: 10.3.4.5
+link: lo
+```
+
+The readiness is checked with the Kubernetes API server probes, which are enabled by default with the `KubeAPIServerConfig` document.
+"""
+
     [notes.20_disk_image_guids]
         title = "Disk Image GUIDs"
         description = """\

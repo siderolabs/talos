@@ -243,6 +243,7 @@ type podInfo interface { //nolint:interfacebloat
 	WithNodeName(nodeName string) podInfo
 	WithQuiet(quiet bool) podInfo
 	WithNamespace(namespace string) podInfo
+	WithImage(image string) podInfo
 	WithHostVolumeMount(hostPath, mountPath string) podInfo
 	WithHostVolumeMountPropagation(hostPath, mountPath string, propagation corev1.MountPropagationMode) podInfo
 	WithSELinuxOptions(opts *corev1.SELinuxOptions) podInfo
@@ -280,6 +281,12 @@ func (p *pod) WithQuiet(quiet bool) podInfo {
 
 func (p *pod) WithNamespace(namespace string) podInfo {
 	p.namespace = namespace
+
+	return p
+}
+
+func (p *pod) WithImage(image string) podInfo {
+	p.pod.Spec.Containers[0].Image = image
 
 	return p
 }

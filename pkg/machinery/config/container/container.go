@@ -736,6 +736,11 @@ func (container *Container) NetworkVirtualIPConfigs() []config.NetworkVirtualIPC
 	return findMatchingDocs[config.NetworkVirtualIPConfig](container.documents)
 }
 
+// NetworkAnycastVIPConfigs implements config.Config interface.
+func (container *Container) NetworkAnycastVIPConfigs() []config.NetworkAnycastVIPConfig {
+	return findMatchingDocs[config.NetworkAnycastVIPConfig](container.documents)
+}
+
 // NetworkProbeConfigs implements config.Config interface.
 func (container *Container) NetworkProbeConfigs() []config.NetworkCommonProbeConfig {
 	return findMatchingDocs[config.NetworkCommonProbeConfig](container.documents)

@@ -15,6 +15,43 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 )
 
+func (AnycastVIPConfigV1Alpha1) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "AnycastVIPConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "AnycastVIPConfig is a config document to configure an anycast virtual IP for the Kubernetes API server." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "AnycastVIPConfig is a config document to configure an anycast virtual IP for the Kubernetes API server.\nAnycast virtual IP can be used to back the KubeAPI with an anycast IP.\nUse it only on controlplane nodes, in routed (Layer 3) networks.\nThe virtual IP is assigned to the link on every controlplane node at once, while the local Kubernetes API server is ready.\nIt is assigned as a host address (/32 or /128) and is never used as the node address.\nTo announce it, advertise the link with a routing protocol, e.g. in the `BGPInstanceConfig` `advertise` field.\n",
+		Fields: []encoder.Doc{
+			{
+				Type:   "Meta",
+				Inline: true,
+			},
+			{
+				Name:        "name",
+				Type:        "string",
+				Note:        "",
+				Description: "IP address to be assigned as an anycast VIP.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "IP address to be assigned as an anycast VIP." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+			{
+				Name:        "link",
+				Type:        "string",
+				Note:        "",
+				Description: "Name of the link to assign the VIP to.\n\nUsually this is a loopback (`lo`) or a dummy link which is advertised by the routing protocol.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Name of the link to assign the VIP to." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.AddExample("", exampleAnycastVIPConfigV1Alpha1())
+
+	doc.Fields[1].AddExample("", "10.3.4.5")
+	doc.Fields[1].AddExample("", "fd00::5")
+	doc.Fields[2].AddExample("", "lo")
+	doc.Fields[2].AddExample("", "dummy0")
+
+	return doc
+}
+
 func (BGPInstanceConfigV1Alpha1) Doc() *encoder.Doc {
 	doc := &encoder.Doc{
 		Type:        "BGPInstanceConfig",
@@ -2924,6 +2961,7 @@ func GetFileDoc() *encoder.FileDoc {
 		Name:        "network",
 		Description: "Package network provides network machine configuration documents.\n",
 		Structs: []*encoder.Doc{
+			AnycastVIPConfigV1Alpha1{}.Doc(),
 			BGPInstanceConfigV1Alpha1{}.Doc(),
 			BGPImportRoute{}.Doc(),
 			BGPNeighborConfig{}.Doc(),

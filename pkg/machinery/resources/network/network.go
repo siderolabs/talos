@@ -110,6 +110,8 @@ func OperatorID(spec OperatorSpecSpec) string {
 	switch spec.Operator {
 	case OperatorVIP:
 		return fmt.Sprintf("%s/%s/%s", spec.Operator, spec.LinkName, spec.VIP.IP.String())
+	case OperatorAnycastVIP:
+		return fmt.Sprintf("%s/%s/%s", spec.Operator, spec.LinkName, spec.AnycastVIP.IP.String())
 	case OperatorDHCP4:
 		fallthrough
 	case OperatorDHCP6:

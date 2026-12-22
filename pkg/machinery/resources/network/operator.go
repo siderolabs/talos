@@ -11,8 +11,9 @@ type Operator int
 //
 //structprotogen:gen_enum
 const (
-	OperatorDHCP4 Operator = iota // dhcp4
-	OperatorDHCP6                 // dhcp6
-	OperatorVIP                   // vip
-	OperatorLLDP                  // lldp
+	OperatorDHCP4      Operator = iota // dhcp4
+	OperatorDHCP6                      // dhcp6
+	OperatorVIP                        // vip
+	OperatorLLDP                       // lldp
+	OperatorAnycastVIP                 // anycast-vip
 )

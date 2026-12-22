@@ -1032,6 +1032,7 @@ enum NetworkOperator {
   OPERATOR_DHCP6 = 1;
   OPERATOR_VIP = 2;
   OPERATOR_LLDP = 3;
+  OPERATOR_ANYCAST_VIP = 4;
 }
 
 // ContainersContainerState describes where a container is in its lifecycle (internal representation).

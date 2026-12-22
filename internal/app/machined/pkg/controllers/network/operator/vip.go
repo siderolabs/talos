@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -101,35 +100,40 @@ func (vip *VIP) AddressSpecs() []network.AddressSpecSpec {
 		return nil
 	}
 
+	return []network.AddressSpecSpec{virtualIPAddressSpec(vip.sharedIP, vip.linkName, vip.gratuitousARP)}
+}
+
+// virtualIPAddressSpec builds the address spec for a virtual IP (Layer 2 or anycast) assigned to the link.
+func virtualIPAddressSpec(ip netip.Addr, linkName string, announceWithARP bool) network.AddressSpecSpec {
 	family := nethelpers.FamilyInet4
 	flags := nethelpers.AddressFlags(nethelpers.AddressPermanent)
 
-	if vip.sharedIP.Is6() {
+	if ip.Is6() {
 		family = nethelpers.FamilyInet6
 
-		// the VIP is guaranteed to be unique by the election, so skip duplicate address detection:
-		// * the address is usable (and can be announced) immediately after the failover
-		// * if the previous leader still holds the address for a moment, DAD would fail, and the address
-		//   would stay in the 'dadfailed' state on the new leader
+		// skip duplicate address detection:
+		// * Layer 2 VIP is guaranteed to be unique by the election; the address is usable (and can be announced)
+		//   immediately after the failover, and if the previous leader still holds the address for a moment,
+		//   DAD would fail, and the address would stay in the 'dadfailed' state on the new leader
+		// * anycast VIP is assigned on every controlplane node at the same time by design
 		flags |= nethelpers.AddressFlags(nethelpers.AddressNoDAD)
 
 		// mark the VIP as deprecated (preferred lifetime 0), so that the kernel never picks it as the source address
-		// for the outgoing connections (RFC 6724, rule 3), e.g. when masquerading the traffic: the VIP might move
-		// to another node at any moment, breaking the connections and the routing of the replies;
+		// for the outgoing connections (RFC 6724, rule 3), e.g. when masquerading the traffic:
+		// * Layer 2 VIP might move to another node at any moment, breaking the connections and the routing of the replies
+		// * anycast VIP is announced by every controlplane node, so the replies might be routed to a different node
 		// the VIP still accepts the incoming connections
 		flags |= nethelpers.AddressFlags(nethelpers.AddressDeprecated)
 	}
 
-	return []network.AddressSpecSpec{
-		{
-			Address:         netip.PrefixFrom(vip.sharedIP, vip.sharedIP.BitLen()),
-			LinkName:        vip.linkName,
-			Family:          family,
-			Scope:           nethelpers.ScopeGlobal,
-			Flags:           flags,
-			AnnounceWithARP: vip.gratuitousARP,
-			ConfigLayer:     network.ConfigOperator,
-		},
+	return network.AddressSpecSpec{
+		Address:         netip.PrefixFrom(ip, ip.BitLen()),
+		LinkName:        linkName,
+		Family:          family,
+		Scope:           nethelpers.ScopeGlobal,
+		Flags:           flags,
+		AnnounceWithARP: announceWithARP,
+		ConfigLayer:     network.ConfigOperator,
 	}
 }
 
@@ -374,7 +378,7 @@ observeLoop:
 		case event := <-watchCh:
 			// break the loop when etcd is stopped or kube-apiserver is stopped
 			if event.Type == state.Destroyed {
-				if event.Resource.Metadata().ID() == "etcd" || strings.HasPrefix(event.Resource.Metadata().ID(), "kube-system/kube-apiserver-") {
+				if event.Resource.Metadata().ID() == "etcd" || k8s.IsAPIServerStaticPodStatusID(event.Resource.Metadata().ID()) {
 					break observeLoop
 				}
 			}

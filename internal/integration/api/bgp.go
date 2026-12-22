@@ -16,6 +16,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/siderolabs/go-retry/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -31,7 +32,7 @@ import (
 
 // BGPSuite verifies native BGP against the embedded fabric peer started by `talosctl cluster create --with-bgp`.
 type BGPSuite struct {
-	base.APISuite
+	base.K8sSuite
 
 	ctx       context.Context //nolint:containedctx
 	ctxCancel context.CancelFunc
@@ -171,6 +172,202 @@ func (suite *BGPSuite) TestNumberedBGP() {
 
 	rtestutils.AssertNoResource[*networkres.BGPPeerStatus](nodeCtx, suite.T(), suite.Client.State(), "fabric/"+fabric.String())
 	rtestutils.AssertNoResource[*networkres.RouteStatus](nodeCtx, suite.T(), suite.Client.State(), learnedRouteID)
+}
+
+// TestNumberedAnycastVIP verifies that a control plane node carries and advertises the anycast VIP,
+// that the kube-apiserver answers on it, that the VIP is withdrawn while the kube-apiserver fails its
+// readiness probe and restored once it recovers, and that the VIP goes away when the config is removed.
+//
+// A worker can't learn the VIP over BGP (all nodes share an ASN, so the route is rejected as an AS_PATH loop),
+// and the fabric peer doesn't install routes on the host, so the worker reaches the VIP via a static route
+// through the control plane node.
+func (suite *BGPSuite) TestNumberedAnycastVIP() {
+	if !suite.BGPEnabled {
+		suite.T().Skip("skipping BGP test; enable with -talos.bgp (requires a cluster created with --with-bgp)")
+	}
+
+	if suite.BGPCLOSEnabled {
+		suite.T().Skip("skipping numbered anycast VIP test on a full-CLOS cluster")
+	}
+
+	if suite.Cluster == nil || suite.Cluster.Provisioner() == base.ProvisionerDocker {
+		suite.T().Skip("skipping BGP test since provisioner is not qemu")
+	}
+
+	const (
+		nodeASN   = 65001
+		fabricASN = 65000
+	)
+
+	// outside of the node subnet: otherwise the worker would reach it over L2 (ARP), bypassing the route
+	vip := netip.MustParseAddr("10.250.0.1")
+	vipPrefix := netip.PrefixFrom(vip, vip.BitLen())
+	vipAddressID := networkres.AddressID("lo", vipPrefix)
+
+	controlPlane := suite.RandomDiscoveredNodeInternalIP(machine.TypeControlPlane)
+	controlPlaneCtx := client.WithNode(suite.ctx, controlPlane)
+	controlPlaneAddr := netip.MustParseAddr(controlPlane)
+
+	controlPlaneCfg, err := suite.ReadConfigFromNode(controlPlaneCtx)
+	suite.Require().NoError(err)
+
+	// the anycast VIP follows the kube-apiserver readiness, which is only checked with the probes enabled
+	if !controlPlaneCfg.K8sAPIServerConfig().StartupProbesEnabled() {
+		suite.T().Skip("skipping anycast VIP test since kube-apiserver probes are disabled")
+	}
+
+	apiPort := controlPlaneCfg.K8sAPIServerConfig().APIPort()
+
+	worker := suite.RandomDiscoveredNodeInternalIP(machine.TypeWorker)
+
+	fabric := suite.bridgeGateway(controlPlaneCtx)
+	peerID := "fabric/" + fabric.String()
+
+	suite.T().Logf("testing anycast VIP %s on control plane %q, probing from worker %q", vip, controlPlane, worker)
+
+	// the router ID must be set explicitly: with only lo advertised, it would be derived from the VIP itself
+	bgp := network.NewBGPInstanceConfigV1Alpha1("fabric")
+	bgp.BGPLocalASN = nodeASN
+	bgp.BGPRouterID = meta.Addr{Addr: controlPlaneAddr}
+	bgp.BGPAdvertise = []string{"lo"}
+	bgp.BGPNeighborConfigs = []network.BGPNeighborConfig{
+		{
+			NeighborAddressConfig: meta.Addr{Addr: fabric},
+			NeighborPeerASN:       fabricASN,
+		},
+	}
+
+	anycastVIP := network.NewAnycastVIPConfigV1Alpha1(vip.String())
+	anycastVIP.LinkName = "lo"
+
+	suite.T().Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+
+		suite.RemoveMachineConfigDocuments(client.WithNode(cleanupCtx, controlPlane), network.BGPInstanceKind, network.AnycastVIPKind)
+	})
+
+	suite.PatchMachineConfig(controlPlaneCtx, bgp, anycastVIP)
+
+	// the kube-apiserver is ready, so the VIP is assigned to lo and advertised to the fabric
+	rtestutils.AssertResource(
+		controlPlaneCtx, suite.T(), suite.Client.State(), vipAddressID,
+		func(address *networkres.AddressStatus, asrt *assert.Assertions) {
+			asrt.Equal(vipPrefix, address.TypedSpec().Address)
+		},
+	)
+
+	rtestutils.AssertResource(
+		controlPlaneCtx, suite.T(), suite.Client.State(), peerID,
+		func(peer *networkres.BGPPeerStatus, asrt *assert.Assertions) {
+			asrt.Equal(nethelpers.BGPSessionStateEstablished, peer.TypedSpec().State)
+			asrt.EqualValues(1, peer.TypedSpec().Advertised)
+		},
+	)
+
+	workerNode, err := suite.GetK8sNodeByInternalIP(suite.ctx, worker)
+	suite.Require().NoError(err)
+
+	probePod, err := suite.NewPrivilegedPod("anycast-vip-probe")
+	suite.Require().NoError(err)
+
+	probePod = probePod.WithNodeName(workerNode.Name).WithQuiet(true)
+
+	suite.Require().NoError(probePod.Create(suite.ctx, time.Minute))
+
+	suite.T().Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+
+		probePod.Delete(cleanupCtx) //nolint:errcheck
+	})
+
+	workerLinkCfg := network.NewLinkConfigV1Alpha1(managementLinkAlias)
+	workerLinkCfg.LinkRoutes = []network.RouteConfig{
+		{
+			RouteDestination: meta.Prefix{Prefix: vipPrefix},
+			RouteGateway:     meta.Addr{Addr: controlPlaneAddr},
+		},
+	}
+
+	suite.T().Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+
+		// only drop the route the test added
+		suite.PatchMachineConfig(client.WithNode(cleanupCtx, worker), map[string]any{
+			"apiVersion": "v1alpha1",
+			"kind":       network.LinkKind,
+			"name":       managementLinkAlias,
+			"routes": []any{
+				map[string]any{
+					"destination": vipPrefix.String(),
+					"$patch":      "delete",
+				},
+			},
+		})
+	})
+
+	suite.PatchMachineConfig(client.WithNode(suite.ctx, worker), workerLinkCfg)
+
+	assertVIPReachable := func(expectReachable bool) {
+		suite.Require().NoError(retry.Constant(time.Minute, retry.WithUnits(time.Second)).RetryWithContext(
+			suite.ctx,
+			func(ctx context.Context) error {
+				// /readyz is served to anonymous clients, and the VIP isn't in the certificate SANs
+				_, _, err := probePod.Exec(ctx, fmt.Sprintf(
+					"wget -q -T 2 -O- --no-check-certificate https://%s:%d/readyz", vip, apiPort,
+				))
+
+				switch {
+				case expectReachable && err != nil:
+					return retry.ExpectedErrorf("anycast VIP is not reachable yet: %s", err)
+				case !expectReachable && err == nil:
+					return retry.ExpectedErrorf("anycast VIP is still reachable")
+				}
+
+				return nil
+			},
+		))
+	}
+
+	assertAdvertised := func(count uint32) {
+		rtestutils.AssertResource(
+			controlPlaneCtx, suite.T(), suite.Client.State(), peerID,
+			func(peer *networkres.BGPPeerStatus, asrt *assert.Assertions) {
+				asrt.Equal(count, peer.TypedSpec().Advertised)
+			},
+		)
+	}
+
+	assertVIPReachable(true)
+
+	// the kube-apiserver fails its readiness probe, so the VIP is withdrawn,
+	// while the kube-apiserver keeps serving everyone else (the worker probe still goes through it)
+	unblockProbes := suite.blockAPIServerProbes(controlPlaneCtx, controlPlane, apiPort)
+
+	rtestutils.AssertNoResource[*networkres.AddressStatus](controlPlaneCtx, suite.T(), suite.Client.State(), vipAddressID)
+	assertAdvertised(0)
+	assertVIPReachable(false)
+
+	// the liveness probe fails as well, so lift the block before the kubelet restarts the kube-apiserver
+	unblockProbes()
+
+	rtestutils.AssertResource(
+		controlPlaneCtx, suite.T(), suite.Client.State(), vipAddressID,
+		func(address *networkres.AddressStatus, asrt *assert.Assertions) {
+			asrt.Equal(vipPrefix, address.TypedSpec().Address)
+		},
+	)
+	assertAdvertised(1)
+	assertVIPReachable(true)
+
+	// removing the config withdraws the VIP: it leaves lo, and the worker's route leads nowhere
+	suite.RemoveMachineConfigDocuments(controlPlaneCtx, network.AnycastVIPKind)
+
+	rtestutils.AssertNoResource[*networkres.AddressStatus](controlPlaneCtx, suite.T(), suite.Client.State(), vipAddressID)
+	assertAdvertised(0)
+	assertVIPReachable(false)
 }
 
 // TestVRFBGP verifies that the embedded fabric peer can initiate a session into a passive BGP
@@ -439,6 +636,64 @@ func (suite *BGPSuite) TestVRFBGPRecreate() {
 	rtestutils.AssertNoResource[*networkres.LinkStatus](nodeCtx, suite.T(), suite.Client.State(), vrfName)
 
 	suite.waitForManagementNetwork(nodeCtx, managementLink, managementPrefix)
+}
+
+var netshootImages = map[string]string{
+	"amd64": "ghcr.io/nicolaka/netshoot:541bdad5cc37eed8131c3986ba2ea5742ffb23ca@sha256:9f20578fdf359e5f1dd203807ad067f30e35b0af4a6584df8f98dfe9bc252e16",
+	"arm64": "ghcr.io/nicolaka/netshoot:541bdad5cc37eed8131c3986ba2ea5742ffb23ca@sha256:79389aa22a791d7cd3b7060dc57e92221be81935a182a4827d5dc21d270325d5",
+}
+
+// blockAPIServerProbes makes the kubelet's kube-apiserver probes fail on the node, and returns a function
+// which lifts the block.
+//
+// The probes are blocked by installing a nft rule that rejects only the kubelet's requests.
+func (suite *BGPSuite) blockAPIServerProbes(nodeCtx context.Context, node string, apiPort int) (unblock func()) {
+	const table = "anycast-vip-test"
+
+	image, ok := netshootImages[suite.ReadMachineArch(nodeCtx)]
+	suite.Require().True(ok, "no netshoot image for the node architecture")
+
+	k8sNode, err := suite.GetK8sNodeByInternalIP(suite.ctx, node)
+	suite.Require().NoError(err)
+
+	blockPod, err := suite.NewPrivilegedPod("apiserver-probe-block")
+	suite.Require().NoError(err)
+
+	blockPod = blockPod.WithNodeName(k8sNode.Name).WithImage(image).WithQuiet(true)
+
+	suite.Require().NoError(blockPod.Create(suite.ctx, 5*time.Minute))
+
+	// the rules live in the host network namespace, so they are removed before the pod is deleted
+	suite.T().Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+
+		blockPod.Delete(cleanupCtx) //nolint:errcheck
+	})
+
+	suite.T().Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cleanupCancel()
+
+		blockPod.Exec(cleanupCtx, "nft delete table inet "+table) //nolint:errcheck // fails if the test already lifted the block
+	})
+
+	exec := func(command string) {
+		_, stderr, err := blockPod.Exec(suite.ctx, command)
+		suite.Require().NoError(err, stderr)
+	}
+
+	exec(fmt.Sprintf(
+		"nft add table inet %[1]s && "+
+			"nft add chain inet %[1]s output '{ type filter hook output priority 0 ; }' && "+
+			"nft add rule inet %[1]s output meta skuid 0 ip daddr 127.0.0.1 tcp dport %[2]d reject with tcp reset && "+
+			"nft add rule inet %[1]s output meta skuid 0 ip6 daddr ::1 tcp dport %[2]d reject with tcp reset",
+		table, apiPort,
+	))
+
+	return func() {
+		exec("nft delete table inet " + table)
+	}
 }
 
 // assertBFDUp waits until BFD is up on every BGP peer.
