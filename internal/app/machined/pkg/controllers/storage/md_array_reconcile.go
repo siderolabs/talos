@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -52,6 +53,7 @@ type MDArrayReconcileController struct {
 	V1Alpha1Mode machineruntime.Mode
 	State        state.State
 	MD           MDProvisioner
+	retryNeeded  bool
 }
 
 // Name implements controller.Controller.
@@ -119,15 +121,25 @@ func (ctrl *MDArrayReconcileController) Run(ctx context.Context, r controller.Ru
 		return nil
 	}
 
+	var retry <-chan time.Time
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-r.EventCh():
+		case <-retry:
+			retry = nil
 		}
 
 		if err := ctrl.reconcile(ctx, r, logger); err != nil {
 			return err
+		}
+
+		if ctrl.retryNeeded && retry == nil {
+			retry = time.After(5 * time.Second)
+		} else if !ctrl.retryNeeded {
+			retry = nil
 		}
 	}
 }
@@ -137,6 +149,8 @@ func (ctrl *MDArrayReconcileController) reconcile(ctx context.Context, r control
 	if err != nil {
 		return fmt.Errorf("list MDArraySpec: %w", err)
 	}
+
+	ctrl.retryNeeded = false
 
 	r.StartTrackingOutputs()
 
@@ -197,52 +211,102 @@ func (ctrl *MDArrayReconcileController) reportUnmanagedArrays(ctx context.Contex
 		return fmt.Errorf("list MD arrays: %w", err)
 	}
 
+	var unreadable []string
+
 	for _, device := range arrays {
 		if _, ok := claimed[device]; ok {
 			continue
 		}
 
-		detail, err := ctrl.MD.DetailDevice(ctx, device)
-		if err != nil {
-			// e.g. an assembled-but-not-yet-running array; nothing trustworthy to report
-			// until it can be queried (MDLastResortController will run it if it's stuck).
+		if err := ctrl.reportUnmanagedArray(ctx, r, logger, device, specNames, &unreadable); err != nil {
+			return err
+		}
+	}
+
+	if len(unreadable) > 0 {
+		ctrl.retryNeeded = true
+
+		logger.Debug("retrying unreadable MD arrays", zap.Int("count", len(unreadable)))
+
+		return ctrl.retainUnreadableArrayStatuses(ctx, r, unreadable)
+	}
+
+	return nil
+}
+
+func (ctrl *MDArrayReconcileController) reportUnmanagedArray(
+	ctx context.Context, r controller.Runtime, logger *zap.Logger, device string, specNames map[string]struct{}, unreadable *[]string,
+) error {
+	detail, err := ctrl.MD.DetailDevice(ctx, device)
+	if err != nil {
+		*unreadable = append(*unreadable, device)
+		logger.Debug("MD detail unavailable", zap.String("device", device), zap.Error(err))
+
+		return nil
+	}
+
+	// A stamped spec name owns this array even when the spec could not resolve it yet.
+	if _, ok := specNames[detail.Name]; ok {
+		return nil
+	}
+
+	if detail.Level != "raid1" {
+		logger.Debug("skipping unmanaged array with unsupported level", zap.String("device", device), zap.String("level", detail.Level))
+
+		return nil
+	}
+
+	byID := md.ByIDPath(detail)
+	if byID == "" {
+		logger.Debug("skipping unmanaged array without name or UUID", zap.String("device", device))
+
+		return nil
+	}
+
+	id := filepath.Base(byID)
+	status := &storage.MDArrayStatusSpec{Level: storage.MDLevelRAID1, Device: byID, Unmanaged: true}
+
+	ctrl.observeHealth(ctx, device, status)
+
+	if err := safe.WriterModify(ctx, r, storage.NewMDArrayStatus(storage.NamespaceName, id), func(s *storage.MDArrayStatus) error {
+		*s.TypedSpec() = *status
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("modify MDArrayStatus %q: %w", id, err)
+	}
+
+	return nil
+}
+
+func (ctrl *MDArrayReconcileController) retainUnreadableArrayStatuses(ctx context.Context, r controller.Runtime, unreadable []string) error {
+	previous, err := safe.ReaderListAll[*storage.MDArrayStatus](ctx, r)
+	if err != nil {
+		return fmt.Errorf("list previous MD statuses: %w", err)
+	}
+
+	for status := range previous.All() {
+		if !status.TypedSpec().Unmanaged {
 			continue
 		}
 
-		// an array stamped with the name of a spec belongs to that spec, even if the spec
-		// could not resolve it (yet), e.g. a degraded array waiting for its other members.
-		if _, ok := specNames[detail.Name]; ok {
-			continue
-		}
+		for _, member := range status.TypedSpec().Members {
+			device, err := ctrl.MD.FindDeviceByMember(member)
+			if err != nil {
+				if !errors.Is(err, md.ErrNotFound) {
+					return fmt.Errorf("find array for member %s: %w", member, err)
+				}
 
-		if detail.Level != "raid1" {
-			// storage.MDLevel only models raid1 today: report nothing rather than mislabel
-			// the level of an array Talos doesn't actually know how to represent.
-			logger.Debug("skipping unmanaged array with unsupported level",
-				zap.String("device", device), zap.String("level", detail.Level))
+				continue
+			}
 
-			continue
-		}
+			if slices.Contains(unreadable, device) {
+				if err := safe.WriterModify(ctx, r, status, func(*storage.MDArrayStatus) error { return nil }); err != nil {
+					return fmt.Errorf("retain MDArrayStatus %q: %w", status.Metadata().ID(), err)
+				}
 
-		// kernel md numbers are not stable across boots, so identify the array by its by-id path.
-		byID := md.ByIDPath(detail)
-		if byID == "" {
-			logger.Debug("skipping unmanaged array without name or UUID", zap.String("device", device))
-
-			continue
-		}
-
-		id := filepath.Base(byID)
-		status := &storage.MDArrayStatusSpec{Level: storage.MDLevelRAID1, Device: byID, Unmanaged: true}
-
-		ctrl.observeHealth(ctx, device, status)
-
-		if err := safe.WriterModify(ctx, r, storage.NewMDArrayStatus(storage.NamespaceName, id), func(s *storage.MDArrayStatus) error {
-			*s.TypedSpec() = *status
-
-			return nil
-		}); err != nil {
-			return fmt.Errorf("modify MDArrayStatus %q: %w", id, err)
+				break
+			}
 		}
 	}
 
