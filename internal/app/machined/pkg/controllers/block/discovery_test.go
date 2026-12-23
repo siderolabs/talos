@@ -5,6 +5,7 @@
 package block_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +32,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/deviceprobe"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
 
 type DiscoverySuite struct {
@@ -156,7 +158,10 @@ func (suite *DiscoverySuite) TestLockedDevice() {
 	suite.Create(newDiskDevice(lockedID, 1))
 	suite.Create(newDiskDevice(unlockedID, 1))
 
-	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{}))
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		// the images are not block devices, so they never pass the live check
+		CheckAvailability: func(string) error { return nil },
+	}))
 
 	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), unlockedID, func(*block.DiscoveredVolume, *assert.Assertions) {})
 
@@ -420,6 +425,177 @@ func (suite *DiscoverySuite) TestRefreshWaitsForDevices() {
 
 	suite.Create(newDiskDevice("disk", 1))
 	suite.assertRefreshed()
+}
+
+func (suite *DiscoverySuite) TestOrdinaryMajorStillOpensDevice() {
+	checked := make(chan string, 1)
+	device := newDiskDevice("talos-test-ordinary", 1)
+	device.TypedSpec().Major = 7 // loop-device major; ordinary disk admission
+
+	suite.Create(device)
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			select {
+			case checked <- path:
+			default:
+			}
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	suite.Require().Eventually(func() bool { return len(checked) != 0 }, 5*time.Second, 10*time.Millisecond)
+	suite.Equal("/dev/talos-test-ordinary", <-checked)
+}
+
+func (suite *DiscoverySuite) TestDRBDMajorDoesNotOpenDevice() {
+	checked := make(chan string, 1)
+
+	staleVolume := block.NewDiscoveredVolume(block.NamespaceName, "talos-test-drbd")
+	suite.Create(staleVolume, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	device := newDiskDevice("talos-test-drbd", 1)
+	device.TypedSpec().Major = blkdev.DRBDMajor
+	suite.Create(device)
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			checked <- path
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), "talos-test-drbd")
+	suite.Empty(checked)
+}
+
+func (suite *DiscoverySuite) TestUnavailableRetainsVolumeAndRetries() {
+	const id = "talos-test-unavailable"
+
+	volume := block.NewDiscoveredVolume(block.NamespaceName, id)
+	volume.TypedSpec().DevPath = "/dev/" + id
+	suite.Create(volume, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	child := block.NewDiscoveredVolume(block.NamespaceName, id+"p1")
+	child.TypedSpec().Parent = id
+	suite.Create(child, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	checks := make(chan struct{}, 10)
+
+	suite.Create(newDiskDevice(id, 1))
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			select {
+			case checks <- struct{}{}:
+			default:
+			}
+
+			return errors.New("temporarily unavailable")
+		},
+	}))
+
+	suite.Require().Eventually(func() bool { return len(checks) >= 2 }, 5*time.Second, 10*time.Millisecond)
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), id, func(got *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.Equal(volume.TypedSpec().DevPath, got.TypedSpec().DevPath)
+	})
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), id+"p1", func(got *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.Equal(id, got.TypedSpec().Parent)
+	})
+}
+
+func (suite *DiscoverySuite) TestUnavailableDoesNotBlockOtherDevices() {
+	const (
+		blockedID  = "talos-test-blocked"
+		excludedID = "talos-test-excluded"
+	)
+
+	stale := block.NewDiscoveredVolume(block.NamespaceName, excludedID)
+	suite.Create(stale, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+	suite.Create(newDiskDevice(blockedID, 1))
+	excluded := newDiskDevice(excludedID, 1)
+	excluded.TypedSpec().Major = blkdev.DRBDMajor
+	suite.Create(excluded)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), excludedID)
+}
+
+func (suite *DiscoverySuite) TestUnavailableDoesNotBlockBootRefresh() {
+	const id = "talos-test-refresh-blocked"
+
+	checked := make(chan struct{}, 10)
+
+	suite.Create(newDiskDevice(id, 1))
+	stale := block.NewDiscoveredVolume(block.NamespaceName, id)
+	stale.TypedSpec().DevPath = "/dev/" + id
+	suite.Create(stale, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			select {
+			case checked <- struct{}{}:
+			default:
+			}
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	// The first probe has finished and left only a slow availability retry.
+	suite.Require().Eventually(func() bool { return len(checked) != 0 }, 5*time.Second, 10*time.Millisecond)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveredVolumesStatusController{
+		WaitForDevices:   func(context.Context, *zap.Logger) error { return nil },
+		InactiveMDArrays: func() ([]string, error) { return nil, nil },
+	}))
+
+	devices := runtime.NewDevicesStatus(runtime.NamespaceName, runtime.DevicesID)
+	devices.TypedSpec().Ready = true
+	suite.Create(devices)
+
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), block.RefreshID, func(status *block.DiscoveryRefreshStatus, asrt *assert.Assertions) {
+		asrt.Equal(1, status.TypedSpec().Request)
+	})
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), block.DiscoveredVolumesStatusID, func(status *block.DiscoveredVolumesStatus, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Ready)
+	})
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), id, func(volume *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.Equal(stale.TypedSpec().DevPath, volume.TypedSpec().DevPath)
+	})
+	suite.Require().Eventually(func() bool { return len(checked) >= 2 }, 5*time.Second, 10*time.Millisecond)
+}
+
+func (suite *DiscoverySuite) TestDRBDTransitionRemovesStaleVolume() {
+	const id = "talos-test-transition"
+
+	checked := make(chan struct{}, 1)
+	device := newDiskDevice(id, 1)
+	device.TypedSpec().Major = 7
+	suite.Create(device)
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		CheckAvailability: func(path string) error {
+			select {
+			case checked <- struct{}{}:
+			default:
+			}
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	suite.Require().Eventually(func() bool { return len(checked) != 0 }, 5*time.Second, 10*time.Millisecond)
+
+	stale := block.NewDiscoveredVolume(block.NamespaceName, id)
+	suite.Create(stale, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	device.TypedSpec().Major = blkdev.DRBDMajor
+	suite.Update(device)
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), id)
 }
 
 func newPartitionDevice(id, parent string, generation int) *block.Device {

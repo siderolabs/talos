@@ -31,6 +31,8 @@ type (
 	PartitionPendingTag struct{}
 	// GoneTag is a device which disappeared before it could be probed.
 	GoneTag struct{}
+	// UnavailableTag is a device which can't be safely opened right now.
+	UnavailableTag struct{}
 )
 
 // Result is the result of probing a device.
@@ -73,7 +75,7 @@ func Probe(logger *zap.Logger, id string) (*Result, error) {
 		// the device might be gone between the event and the probe, e.g. a partition which is removed and
 		// re-created by a partition table update: the probe is skipped, as there is nothing to probe, and the
 		// device comes back with an event of its own (or as a partition of its disk, which is probed again)
-		if isDeviceGone(err) {
+		if IsDeviceGone(err) {
 			logger.Debug("device is gone, skipping probe", zap.Error(err))
 
 			return nil, xerrors.NewTaggedf[GoneTag]("blockdevice %s is gone: %w", devPath, err)
@@ -205,8 +207,8 @@ func Probe(logger *zap.Logger, id string) (*Result, error) {
 	return result, nil
 }
 
-// isDeviceGone checks whether the error from opening a device means that the device is not there anymore.
-func isDeviceGone(err error) bool {
+// IsDeviceGone checks whether the error from opening a device means that the device is not there anymore.
+func IsDeviceGone(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENXIO) || errors.Is(err, unix.ENODEV)
 }
 

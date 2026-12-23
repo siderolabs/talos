@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
+	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/freddierice/go-losetup/v2"
 	blkdev "github.com/siderolabs/go-blockdevice/v2/block"
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,101 @@ func TestDisksSuite(t *testing.T) {
 }
 
 const loopImageSize = 4 * 1024 * 1024
+
+func (suite *DisksSuite) TestOrdinaryMajorStillOpensDevice() {
+	device := newDiskDevice("talos-test-disk-admission", 2)
+	device.TypedSpec().Major = 8 // SCSI disk major; ordinary disk admission
+
+	suite.Create(device)
+
+	checked := make(chan string, 1)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DisksController{
+		CheckAvailability: func(path string) error {
+			checked <- path
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	suite.Require().Eventually(func() bool { return len(checked) != 0 }, 5*time.Second, 10*time.Millisecond)
+	suite.Equal("/dev/talos-test-disk-admission", <-checked)
+}
+
+func (suite *DisksSuite) TestDRBDMajorDoesNotOpenDevice() {
+	checked := make(chan string, 1)
+
+	// The stale output gives a positive reconciliation barrier. Absence alone
+	// could pass before the controller ever examines the new input.
+	staleDisk := block.NewDisk(block.NamespaceName, "talos-test-drbd")
+	suite.Create(staleDisk, state.WithCreateOwner((&blockctrls.DisksController{}).Name()))
+
+	device := newDiskDevice("talos-test-drbd", 1)
+	device.TypedSpec().Major = blkdev.DRBDMajor
+	suite.Create(device)
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DisksController{
+		CheckAvailability: func(path string) error {
+			checked <- path
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	ctest.AssertNoResource[*block.Disk](suite, "talos-test-drbd")
+
+	// Keep observing after reconciliation so a delayed open cannot hide behind
+	// the output cleanup. This checks the actual open, not only missing output.
+	suite.Empty(checked)
+}
+
+func (suite *DisksSuite) TestUnavailableRetainsDiskAndRetries() {
+	const id = "talos-test-unavailable-disk"
+
+	disk := block.NewDisk(block.NamespaceName, id)
+	disk.TypedSpec().DevPath = "/dev/" + id
+	suite.Create(disk, state.WithCreateOwner((&blockctrls.DisksController{}).Name()))
+
+	checks := make(chan struct{}, 10)
+
+	suite.Create(newDiskDevice(id, 1))
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DisksController{
+		CheckAvailability: func(path string) error {
+			select {
+			case checks <- struct{}{}:
+			default:
+			}
+
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	suite.Require().Eventually(func() bool { return len(checks) >= 2 }, 5*time.Second, 10*time.Millisecond)
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), id, func(got *block.Disk, asrt *assert.Assertions) {
+		asrt.Equal(disk.TypedSpec().DevPath, got.TypedSpec().DevPath)
+	})
+}
+
+func (suite *DisksSuite) TestUnavailableDoesNotBlockOtherDevices() {
+	const (
+		blockedID  = "talos-test-blocked"
+		excludedID = "talos-test-excluded"
+	)
+
+	stale := block.NewDisk(block.NamespaceName, excludedID)
+	suite.Create(stale, state.WithCreateOwner((&blockctrls.DisksController{}).Name()))
+	suite.Create(newDiskDevice(blockedID, 1))
+	excluded := newDiskDevice(excludedID, 1)
+	excluded.TypedSpec().Major = blkdev.DRBDMajor
+	suite.Create(excluded)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DisksController{
+		CheckAvailability: func(path string) error {
+			return blkdev.ErrDeviceUnavailable
+		},
+	}))
+
+	ctest.AssertNoResource[*block.Disk](suite, excludedID)
+}
 
 // TestRecreatedDevice checks that a device which goes away and comes back under the same name
 // is probed again, even if the first incarnation never produced a disk.
