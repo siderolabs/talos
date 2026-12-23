@@ -40,6 +40,7 @@ func (suite *MemberSuite) TestReconcileDefault() {
 			Endpoints:           []netip.AddrPort{netip.MustParseAddrPort("10.0.0.2:51820"), netip.MustParseAddrPort("192.168.3.4:51820")},
 		},
 		ControlPlane: &cluster.ControlPlane{APIServerPort: 6443},
+		Topology:     &cluster.TopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"},
 	}
 
 	affiliate2 := cluster.NewAffiliate(cluster.NamespaceName, "9dwHNUViZlPlIervqX9Qo256RUhrfhgO0xBBnKcKl4F")
@@ -72,6 +73,7 @@ func (suite *MemberSuite) TestReconcileDefault() {
 		asrt.Equal(machine.TypeControlPlane, spec.MachineType)
 		asrt.Equal("Talos (v1.0.0)", spec.OperatingSystem)
 		asrt.Equal(6443, spec.ControlPlane.APIServerPort)
+		asrt.Equal(&cluster.TopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"}, spec.Topology)
 	})
 
 	ctest.AssertResource(suite, affiliate2.TypedSpec().Nodename, func(r *cluster.Member, asrt *assert.Assertions) {
@@ -81,6 +83,7 @@ func (suite *MemberSuite) TestReconcileDefault() {
 		asrt.Equal([]netip.Addr{netip.MustParseAddr("192.168.3.5")}, spec.Addresses)
 		asrt.Equal("worker-1", spec.Hostname)
 		asrt.Equal(machine.TypeWorker, spec.MachineType)
+		asrt.Nil(spec.Topology)
 	})
 
 	// remove affiliate2, member information should eventually go away

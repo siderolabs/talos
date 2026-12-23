@@ -481,7 +481,9 @@ description: Talos gRPC API reference.
     - [InfoSpec](#talos.resource.definitions.cluster.InfoSpec)
     - [KubeSpanAffiliateSpec](#talos.resource.definitions.cluster.KubeSpanAffiliateSpec)
     - [MemberSpec](#talos.resource.definitions.cluster.MemberSpec)
+    - [NodeTopologySpec](#talos.resource.definitions.cluster.NodeTopologySpec)
     - [ServiceEndpoint](#talos.resource.definitions.cluster.ServiceEndpoint)
+    - [TopologySpec](#talos.resource.definitions.cluster.TopologySpec)
   
 - [resource/definitions/containers/containers.proto](#resource/definitions/containers/containers.proto)
     - [ContainerDependencySpec](#talos.resource.definitions.containers.ContainerDependencySpec)
@@ -8354,6 +8356,7 @@ AffiliateSpec describes Affiliate state.
 | machine_type | [talos.resource.definitions.enums.MachineType](#talos.resource.definitions.enums.MachineType) |  |  |
 | kube_span | [KubeSpanAffiliateSpec](#talos.resource.definitions.cluster.KubeSpanAffiliateSpec) |  |  |
 | control_plane | [ControlPlane](#talos.resource.definitions.cluster.ControlPlane) |  |  |
+| topology | [TopologySpec](#talos.resource.definitions.cluster.TopologySpec) |  |  |
 
 
 
@@ -8464,6 +8467,25 @@ MemberSpec describes Member state.
 | machine_type | [talos.resource.definitions.enums.MachineType](#talos.resource.definitions.enums.MachineType) |  |  |
 | operating_system | [string](#string) |  |  |
 | control_plane | [ControlPlane](#talos.resource.definitions.cluster.ControlPlane) |  |  |
+| topology | [TopologySpec](#talos.resource.definitions.cluster.TopologySpec) |  |  |
+
+
+
+
+
+
+<a name="talos.resource.definitions.cluster.NodeTopologySpec"></a>
+
+### NodeTopologySpec
+NodeTopologySpec describes the node topology.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| provider | [string](#string) |  |  |
+| region | [string](#string) |  |  |
+| zone | [string](#string) |  |  |
+| label_kubernetes_node | [bool](#bool) |  |  |
 
 
 
@@ -8481,6 +8503,23 @@ ServiceEndpoint describes a service endpoint for discovery.
 | name | [string](#string) |  |  |
 | endpoint | [string](#string) |  |  |
 | insecure | [bool](#bool) |  |  |
+
+
+
+
+
+
+<a name="talos.resource.definitions.cluster.TopologySpec"></a>
+
+### TopologySpec
+TopologySpec describes topology data if any.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| provider | [string](#string) |  |  |
+| region | [string](#string) |  |  |
+| zone | [string](#string) |  |  |
 
 
 

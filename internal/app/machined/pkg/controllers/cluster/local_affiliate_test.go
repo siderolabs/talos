@@ -194,6 +194,45 @@ func (suite *LocalAffiliateSuite) TestCPGeneration() {
 	ctest.AssertNoResource[*cluster.Affiliate](suite, nodeIdentity.TypedSpec().NodeID)
 }
 
+func (suite *LocalAffiliateSuite) TestTopology() {
+	suite.Require().NoError(suite.Runtime().RegisterController(&clusterctrl.LocalAffiliateController{}))
+
+	nodeIdentity, _, nodename, _ := suite.createResources()
+
+	machineType := config.NewMachineType()
+	machineType.SetMachineType(machine.TypeWorker)
+	suite.Create(machineType)
+
+	ctest.AssertResource(suite, nodeIdentity.TypedSpec().NodeID, func(r *cluster.Affiliate, asrt *assert.Assertions) {
+		asrt.Equal(nodename.TypedSpec().Nodename, r.TypedSpec().Nodename)
+		asrt.Nil(r.TypedSpec().Topology)
+	})
+
+	topology := cluster.NewNodeTopology()
+	*topology.TypedSpec() = cluster.NodeTopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"}
+	suite.Create(topology)
+
+	ctest.AssertResource(suite, nodeIdentity.TypedSpec().NodeID, func(r *cluster.Affiliate, asrt *assert.Assertions) {
+		asrt.Equal(&cluster.TopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"}, r.TypedSpec().Topology)
+	})
+
+	ctest.UpdateWithConflicts(suite, topology, func(r *cluster.NodeTopology) error {
+		r.TypedSpec().Zone = "us-east-1b"
+
+		return nil
+	})
+
+	ctest.AssertResource(suite, nodeIdentity.TypedSpec().NodeID, func(r *cluster.Affiliate, asrt *assert.Assertions) {
+		asrt.Equal(&cluster.TopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1b"}, r.TypedSpec().Topology)
+	})
+
+	suite.Destroy(topology)
+
+	ctest.AssertResource(suite, nodeIdentity.TypedSpec().NodeID, func(r *cluster.Affiliate, asrt *assert.Assertions) {
+		asrt.Nil(r.TypedSpec().Topology)
+	})
+}
+
 func (suite *LocalAffiliateSuite) createResources() (*cluster.Identity, *network.NodeAddress, *k8s.Nodename, *cluster.Config) {
 	// regular discovery affiliate
 	discoveryConfig := cluster.NewConfig(config.NamespaceName, cluster.ConfigID)
