@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	blockdevice "github.com/siderolabs/go-blockdevice/v2/block"
 	"github.com/siderolabs/go-cmd/pkg/cmd"
 
 	"github.com/siderolabs/talos/internal/pkg/selinux"
@@ -25,15 +26,17 @@ const (
 
 // LVM provides methods for managing LVM volumes.
 type LVM struct {
-	lvm          string
-	selinuxLabel string
+	lvm               string
+	selinuxLabel      string
+	checkAvailability func(string) error
 }
 
 // New creates a new LVM instance.
 func New(opts ...Option) (*LVM, error) {
 	lvm := &LVM{
-		lvm:          "/sbin/lvm",
-		selinuxLabel: selabel.VarLock(),
+		lvm:               "/sbin/lvm",
+		selinuxLabel:      selabel.VarLock(),
+		checkAvailability: blockdevice.CheckAvailability,
 	}
 
 	for _, opt := range opts {
@@ -50,6 +53,13 @@ type Option func(*LVM)
 func WithLVMPath(path string) Option {
 	return func(lvm *LVM) {
 		lvm.lvm = path
+	}
+}
+
+// WithAvailabilityCheck substitutes the live preflight for synthetic device fixtures.
+func WithAvailabilityCheck(check func(string) error) Option {
+	return func(lvm *LVM) {
+		lvm.checkAvailability = check
 	}
 }
 
@@ -115,31 +125,16 @@ func (lvm *LVM) run(ctx context.Context, subcommand string, args ...string) (str
 // come back as the literal string "unknown" regardless of the real state.
 // The default shared (read) lock taken by lvs/pvs/vgs is cheap and lets
 // LVM query DM, which is the only way to get accurate active/open state.
-//
-// The reports also pass scanFilterConfig with --config, so the scan never
-// opens replicated or network block devices (see scanFilterConfig).
-var commonReportArgs = []string{
-	"-a",
-	"-o", "+all",
-	"--reportformat", "json",
-	"--units", "b",
-	"--nosuffix",
-	"--config", scanFilterConfig,
+func commonReportArgs(devices []string) []string {
+	return []string{
+		"-a",
+		"-o", "+all",
+		"--reportformat", "json",
+		"--units", "b",
+		"--nosuffix",
+		"--devices", strings.Join(devices, ","),
+	}
 }
-
-// scanFilterConfig keeps the status scans away from block devices where an
-// open has side effects or can block indefinitely.
-//
-// The scans run on every block device event, so without a filter they open
-// every device on the node. On DRBD an open, even read-only, prevents the
-// peer from being promoted ("Peer may not become primary while device is
-// opened read-only"), and while DRBD has I/O suspended the read blocks in
-// D state and keeps the device open until reboot. Network-backed devices
-// (NBD, Ceph RBD) and ZFS zvols are skipped for the same reason.
-//
-// The filter is passed per command, so it only applies to vgs/pvs/lvs and
-// leaves the host lvm.conf untouched for the other LVM commands.
-const scanFilterConfig = `devices { global_filter = [ "r|/dev/drbd|", "r|/dev/nbd|", "r|/dev/rbd|", "r|/dev/zd|" ] }`
 
 // decodeReport unmarshals an LVM JSON report and returns the slice of
 // records stored under `report[*].<section>[*]`.

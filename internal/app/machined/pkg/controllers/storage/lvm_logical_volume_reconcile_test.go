@@ -18,6 +18,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	storagectrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/storage"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
+	blockres "github.com/siderolabs/talos/pkg/machinery/resources/block"
 	storageres "github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -154,8 +155,18 @@ func (suite *LVMLogicalVolumeReconcileSuite) createVGStatusSize(name string, siz
 	suite.Create(vg)
 }
 
+func (suite *LVMLogicalVolumeReconcileSuite) createHealthyVG(name string, sizeBytes uint64) {
+	suite.createPVStatus("base-pv", "/dev/base-pv", name)
+	suite.createVGStatusSize(name, sizeBytes)
+}
+
 //nolint:unparam
 func (suite *LVMLogicalVolumeReconcileSuite) createPVStatus(id, device, vg string) {
+	volume := blockres.NewDiscoveredVolume(blockres.NamespaceName, id)
+	volume.TypedSpec().DevPath = device
+	volume.TypedSpec().Name = "lvm2-pv"
+	suite.Create(volume)
+
 	pv := storageres.NewLVMPhysicalVolumeStatus(storageres.NamespaceName, id)
 	pv.TypedSpec().Device = device
 	pv.TypedSpec().VGName = vg
@@ -191,7 +202,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) eventually(check func() bool) {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestCreatesLinearWhenVGReady() {
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 50<<30, 0)
 
 	suite.eventually(func() bool {
@@ -214,7 +225,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestWaitsForVG() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestSkipsExistingLV() {
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVStatus("vg-pool", "lv-data")
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
 
@@ -324,7 +335,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestRaid0SkipsWhenTooFewPVs() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestGrowsByBytes() {
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVStatusSize("vg-pool", "lv-data", 1<<30) // observed 1GiB
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 4<<30, 0)
 
@@ -340,7 +351,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestGrowsByBytes() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestGrowsByPercent() {
-	suite.createVGStatusSize("vg-pool", 10<<30)           // VG 10GiB
+	suite.createHealthyVG("vg-pool", 10<<30)              // VG 10GiB
 	suite.createLVStatusSize("vg-pool", "lv-data", 1<<30) // observed 1GiB, target 80% = 8GiB
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 0, 80)
 
@@ -356,7 +367,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestGrowsByPercent() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestNeverShrinksBytes() {
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVStatusSize("vg-pool", "lv-data", 4<<30) // observed 4GiB
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
 
@@ -373,7 +384,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestNeverShrinksBytes() {
 func (suite *LVMLogicalVolumeReconcileSuite) TestNeverShrinksPercent() {
 	// VG shrank in this snapshot relative to the LV (or pct lowered): target
 	// 20% of 10GiB = 2GiB < observed 8GiB -> shrink requested.
-	suite.createVGStatusSize("vg-pool", 10<<30)
+	suite.createHealthyVG("vg-pool", 10<<30)
 	suite.createLVStatusSize("vg-pool", "lv-data", 8<<30)
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 0, 20)
 
@@ -386,7 +397,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestNeverShrinksPercent() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestShrinkErrorClearedOnGrow() {
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVStatusSize("vg-pool", "lv-data", 4<<30)
 
 	lvSpec := storageres.NewLVMLogicalVolumeSpec(storageres.NamespaceName, "vg-pool-lv-data")
@@ -410,7 +421,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestShrinkErrorClearedOnGrow() {
 }
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestPercentNoGrowWhenAtTarget() {
-	suite.createVGStatusSize("vg-pool", 10<<30)
+	suite.createHealthyVG("vg-pool", 10<<30)
 	// observed already 80% of VG -> within slack, no grow.
 	suite.createLVStatusSize("vg-pool", "lv-data", 8<<30)
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 0, 80)
@@ -423,7 +434,7 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestPercentNoGrowWhenAtTarget() {
 
 func (suite *LVMLogicalVolumeReconcileSuite) TestRetriesTransientFailureWithoutNewEvent() {
 	suite.provisioner.setError(context.DeadlineExceeded)
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
 
 	suite.eventually(func() bool { return suite.provisioner.createCallCount() >= 1 })
@@ -443,11 +454,46 @@ func (suite *LVMLogicalVolumeReconcileSuite) TestPersistentFailureKeepsRetrying(
 	suite.provisioner.setError(context.DeadlineExceeded)
 	defer suite.provisioner.setError(nil)
 
-	suite.createVGStatus("vg-pool")
+	suite.createHealthyVG("vg-pool", 0)
 	suite.createLVSpec("vg-pool", "lv-data", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
 
 	// A persistent operational error continues to retry without event input.
 	suite.eventually(func() bool { return suite.provisioner.createCallCount() >= 3 })
+}
+
+func (suite *LVMLogicalVolumeReconcileSuite) TestConfiguredMemberWithoutCurrentDiscoveryBlocksCreate() {
+	suite.createHealthyVG("vg-pool", 0)
+
+	vg := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, "vg-pool")
+	vg.TypedSpec().Name = "vg-pool"
+	vg.TypedSpec().PhysicalVolumes = []string{"/dev/base-pv", "/dev/absent"}
+	suite.Create(vg)
+	suite.createLVSpec("vg-pool", "new", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
+
+	time.Sleep(150 * time.Millisecond)
+	suite.Assert().Zero(suite.provisioner.count())
+}
+
+func (suite *LVMLogicalVolumeReconcileSuite) TestPartialVGBlocksCreateAndGrowButOtherVGProceeds() {
+	suite.createPVStatus("bad-pv", "/dev/bad-pv", "vg-pool")
+
+	vg := storageres.NewLVMVolumeGroupStatus(storageres.NamespaceName, "vg-pool")
+	vg.TypedSpec().Name = "vg-pool"
+	vg.TypedSpec().Partial = "partial"
+	suite.Create(vg)
+	suite.createLVStatusSize("vg-pool", "grow", 1<<30)
+	suite.createLVSpec("vg-pool", "grow", storageres.LVMLogicalVolumeTypeLinear, 4<<30, 0)
+	suite.createLVSpec("vg-pool", "new", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
+	suite.createHealthyVG("healthy", 0)
+	suite.createLVSpec("healthy", "new", storageres.LVMLogicalVolumeTypeLinear, 1<<30, 0)
+	suite.eventually(func() bool {
+		_, ok := suite.provisioner.get("healthy/new")
+
+		return ok
+	})
+	suite.Assert().Equal(1, suite.provisioner.count())
+	_, grew := suite.provisioner.extendOpts("vg-pool/grow")
+	suite.Assert().False(grew)
 }
 
 func TestLVMLogicalVolumeReconcileSuite(t *testing.T) {
@@ -461,7 +507,8 @@ func TestLVMLogicalVolumeReconcileSuite(t *testing.T) {
 		Timeout: 5 * time.Second,
 		AfterSetup: func(suite *ctest.DefaultSuite) {
 			suite.Require().NoError(suite.Runtime().RegisterController(&storagectrl.LVMLogicalVolumeReconcileController{
-				LVM: provisioner,
+				LVM:               provisioner,
+				CheckAvailability: func(string) error { return nil },
 			}))
 		},
 	}
