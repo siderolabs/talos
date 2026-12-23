@@ -341,6 +341,16 @@ kernel/drivers/virtio/virtio_vdpa.ko
 kernel/drivers/watchdog/apple_wdt.ko
 kernel/drivers/watchdog/sbsa_gwdt.ko
 kernel/fs/fuse/virtiofs.ko
+kernel/fs/lockd/lockd.ko
+kernel/fs/nfs/blocklayout/blocklayoutdriver.ko
+kernel/fs/nfs/filelayout/nfs_layout_nfsv41_files.ko
+kernel/fs/nfs/flexfilelayout/nfs_layout_flexfiles.ko
+kernel/fs/nfs/nfs.ko
+kernel/fs/nfs/nfsv2.ko
+kernel/fs/nfs/nfsv3.ko
+kernel/fs/nfs/nfsv4.ko
+kernel/fs/nfs_common/grace.ko
+kernel/fs/nfs_common/nfs_acl.ko
 kernel/lib/objagg.ko
 kernel/lib/parman.ko
 kernel/lib/raid/raid6/raid6_pq.ko
@@ -354,6 +364,9 @@ kernel/net/netfilter/ipvs/ip_vs_rr.ko
 kernel/net/netfilter/ipvs/ip_vs_sh.ko
 kernel/net/netfilter/ipvs/ip_vs_wrr.ko
 kernel/net/netfilter/xt_ipvs.ko
+kernel/net/sunrpc/auth_gss/auth_rpcgss.ko
+kernel/net/sunrpc/auth_gss/rpcsec_gss_krb5.ko
+kernel/net/sunrpc/sunrpc.ko
 kernel/net/sunrpc/xprtrdma/rpcrdma.ko
 kernel/net/tls/tls.ko
 kernel/net/vmw_vsock/hv_sock.ko

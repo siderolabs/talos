@@ -13,8 +13,11 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	runtimecontrollers "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
+	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
+	k8sconfig "github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
 	runtimeconfig "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	runtimeresource "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
@@ -138,6 +141,104 @@ func (suite *KernelModuleConfigSuite) TestReconcileMDArraySpecs() {
 	suite.Destroy(md1)
 
 	ctest.AssertNoResource[*runtimeresource.KernelModuleSpec](suite, "raid1")
+}
+
+var nfsClientModules = []string{
+	"nfs",
+	"nfsv3",
+	"nfsv4",
+	"blocklayoutdriver",
+	"nfs_layout_flexfiles",
+	"nfs_layout_nfsv41_files",
+}
+
+func (suite *KernelModuleConfigSuite) TestNFSExternalVolume() {
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimecontrollers.KernelModuleConfigController{}))
+
+	virtiofsVolume := blockcfg.NewExternalVolumeConfigV1Alpha1()
+	virtiofsVolume.MetaName = "virtiofs"
+	virtiofsVolume.FilesystemType = block.FilesystemTypeVirtiofs
+
+	nfsVolume := blockcfg.NewExternalVolumeConfigV1Alpha1()
+	nfsVolume.MetaName = "nfs"
+	nfsVolume.FilesystemType = block.FilesystemTypeNFS
+
+	nfsModule := runtimeconfig.NewKernelModuleConfigV1Alpha1("nfs")
+	nfsModule.ModuleParameters = []string{"max_session_slots=128"}
+
+	ctr, err := container.New(virtiofsVolume, nfsVolume, nfsModule)
+	suite.Require().NoError(err)
+
+	cfg := config.NewMachineConfig(ctr)
+	suite.Create(cfg)
+
+	for _, name := range nfsClientModules {
+		ctest.AssertResource(suite, name, func(r *runtimeresource.KernelModuleSpec, asrt *assert.Assertions) {
+			asrt.Equal(name, r.TypedSpec().Name)
+
+			if name == "nfs" {
+				// parameters from the machine config are preserved
+				asrt.Equal([]string{"max_session_slots=128"}, r.TypedSpec().Parameters)
+			} else {
+				asrt.Empty(r.TypedSpec().Parameters)
+			}
+		})
+	}
+
+	suite.Destroy(cfg)
+
+	for _, name := range nfsClientModules {
+		ctest.AssertNoResource[*runtimeresource.KernelModuleSpec](suite, name)
+	}
+}
+
+func (suite *KernelModuleConfigSuite) TestNFSKubeletImage() {
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimecontrollers.KernelModuleConfigController{}))
+
+	const digest = "@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+	// the module is always listed, so that there's a resource to wait for even if the NFS client is not required
+	marker := runtimeconfig.NewKernelModuleConfigV1Alpha1("btrfs")
+
+	for _, test := range []struct {
+		name  string
+		image string
+
+		expected bool
+	}{
+		{name: "fat", image: "ghcr.io/siderolabs/kubelet:v1.38.0-fat", expected: true},
+		{name: "fat with digest", image: "ghcr.io/siderolabs/kubelet:v1.38.0-fat" + digest, expected: true},
+		{name: "default", image: "ghcr.io/siderolabs/kubelet:v1.38.0"},
+		{name: "slim", image: "ghcr.io/siderolabs/kubelet:v1.38.0-slim"},
+		{name: "digest only", image: "ghcr.io/siderolabs/kubelet" + digest},
+		{name: "fat in the repository name", image: "registry.example.com:5000/kubelet-fat:v1.38.0"},
+		{name: "not set", image: ""},
+	} {
+		suite.Run(test.name, func() {
+			kubeletConfig := k8sconfig.NewKubeletConfigV1Alpha1()
+			kubeletConfig.KubeletImage = test.image
+
+			ctr, err := container.New(kubeletConfig, marker)
+			suite.Require().NoError(err)
+
+			cfg := config.NewMachineConfig(ctr)
+			suite.Create(cfg)
+
+			ctest.AssertResource(suite, "btrfs", func(*runtimeresource.KernelModuleSpec, *assert.Assertions) {})
+
+			for _, name := range nfsClientModules {
+				if test.expected {
+					ctest.AssertResource(suite, name, func(*runtimeresource.KernelModuleSpec, *assert.Assertions) {})
+				} else {
+					ctest.AssertNoResource[*runtimeresource.KernelModuleSpec](suite, name)
+				}
+			}
+
+			suite.Destroy(cfg)
+
+			ctest.AssertNoResource[*runtimeresource.KernelModuleSpec](suite, "btrfs")
+		})
+	}
 }
 
 func TestKernelModuleConfigSuite(t *testing.T) {

@@ -7,18 +7,47 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/distribution/reference"
 	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
+	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
+
+// nfsClientModules are the modules loaded when Talos knows that the NFS client is going to be used.
+//
+// The kernel requests most of these modules by an alias (or by a symbol), which the Talos modprobe helper refuses,
+// so they need to be loaded explicitly. The dependencies (sunrpc, lockd, etc.) are loaded automatically.
+//
+// Not on the list:
+//   - nfsv2, rpcrdma: requested by the module name, so they are loaded on demand;
+//   - rpcsec_gss_krb5: Kerberos requires rpc.gssd, which Talos doesn't run.
+var nfsClientModules = []string{
+	// requested as 'fs-nfs' and 'fs-nfs4'
+	"nfs",
+	// requested by the module name on mount, but the flexfiles layout driver looks up a symbol in nfsv3,
+	// and the layout drivers depend on nfsv4
+	"nfsv3",
+	"nfsv4",
+	// pNFS layout drivers, requested as 'nfs-layouttype4-*': if missing, the client silently falls back to
+	// doing I/O via the metadata server
+	"blocklayoutdriver",
+	"nfs_layout_flexfiles",
+	"nfs_layout_nfsv41_files",
+}
+
+// kubeletFatTagSuffix is the suffix of the tag of the kubelet image which ships the NFS mount helpers.
+const kubeletFatTagSuffix = "-fat"
 
 // KernelModuleConfigController watches v1alpha1.Config, creates/updates/deletes kernel module specs.
 type KernelModuleConfigController struct{}
@@ -62,7 +91,7 @@ func (ctrl *KernelModuleConfigController) Outputs() []controller.Output {
 
 // Run implements controller.Controller interface.
 //
-//nolint:gocyclo
+//nolint:gocyclo,cyclop
 func (ctrl *KernelModuleConfigController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
 	for {
 		select {
@@ -107,6 +136,12 @@ func (ctrl *KernelModuleConfigController) Run(ctx context.Context, r controller.
 
 		modules := map[string]struct{}{}
 
+		if cfg != nil && nfsClientRequired(cfg.Config()) {
+			for _, module := range nfsClientModules {
+				modules[module] = struct{}{}
+			}
+		}
+
 		for linkSpec := range linkSpecs.All() {
 			// TODO: we can move link drivers to use same logic
 			// as long as they are created by Talos
@@ -143,4 +178,29 @@ func (ctrl *KernelModuleConfigController) Run(ctx context.Context, r controller.
 			return err
 		}
 	}
+}
+
+// nfsClientRequired reports whether the machine config implies that the NFS client is going to be used.
+func nfsClientRequired(cfg configconfig.Config) bool {
+	for _, volume := range cfg.ExternalVolumeConfigs() {
+		if volume.Type() == block.FilesystemTypeNFS {
+			return true
+		}
+	}
+
+	kubeletConfig := cfg.K8sKubeletConfig()
+
+	return kubeletConfig != nil && isFatKubeletImage(kubeletConfig.Image())
+}
+
+// isFatKubeletImage checks the tag of the image reference, which might be also pinned with a digest.
+func isFatKubeletImage(image string) bool {
+	ref, err := reference.ParseNormalizedNamed(image)
+	if err != nil {
+		return false
+	}
+
+	tagged, ok := ref.(reference.Tagged)
+
+	return ok && strings.HasSuffix(tagged.Tag(), kubeletFatTagSuffix)
 }

@@ -15,3 +15,7 @@ contents: |
         find_multipaths no
         path_selector "round-robin 0"
     }
+---
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: nfs

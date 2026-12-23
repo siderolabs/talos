@@ -42,6 +42,42 @@ The images are still reproducible: the same inputs produce the same image.
 This lets Talos tell apart the disks created from different images, e.g. the disk of a host and the disks of its Talos guests.
 """
 
+    [notes.02_nfs_modules]
+        title = "NFS Client"
+        description = """\
+The NFS client (including SUNRPC, lockd and RPCSEC_GSS) is no longer compiled into the kernel, it is now a set of kernel modules.
+
+Talos loads the NFS client modules automatically if:
+
+* the machine configuration contains an `ExternalVolumeConfig` with the `nfs` filesystem type, or
+* the kubelet image tag has the `-fat` suffix.
+
+In any other case (e.g. a CSI driver which mounts NFS volumes), load the NFS client explicitly by adding a `KernelModuleConfig` document **before** upgrading:
+
+```yaml
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: nfs
+```
+
+NFS protocol version modules (`nfsv3`, `nfsv4`) are loaded on demand once the `nfs` module is loaded.
+pNFS layout drivers (`nfs_layout_nfsv41_files`, `nfs_layout_flexfiles`, `blocklayoutdriver`) and Kerberos support (`rpcsec_gss_krb5`) are not:
+add a `KernelModuleConfig` document for each one which is needed.
+Kerberos support is never loaded automatically.
+
+Kernel arguments (e.g. `nfs.max_session_slots=128` or `sunrpc.tcp_slot_table_entries=128`) no longer have any effect on the NFS client, use the module parameters instead:
+
+```yaml
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: sunrpc
+parameters:
+  - tcp_slot_table_entries=128
+```
+
+The `sunrpc.*` and `fs.nfs.*` sysctls are only available when the modules are loaded.
+"""
+
     [notes.03_image_pull_destination_policy]
         title = "Image Pull Destination Policy"
         description = """\
