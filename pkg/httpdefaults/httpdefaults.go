@@ -15,10 +15,23 @@ import (
 	"golang.org/x/net/http/httpproxy"
 )
 
+// MaxResponseHeaderBytes caps the headers of one HTTP response (HTTP/1 and HTTP/2).
+//
+// Servers (and redirect targets) are often chosen by untrusted input, e.g. an image
+// reference. The net/http default of 10 MiB, multiplied across a redirect/retry chain,
+// can exhaust memory in machined (PID 1). Real servers send a few KiB.
+const MaxResponseHeaderBytes = 128 * 1024
+
 // PatchTransport updates *http.Transport with Talos-specific settings.
 //
 // Settings applied here only make sense when running in Talos root filesystem.
+//
+// MaxResponseHeaderBytes is set only if the transport doesn't already set its own limit.
 func PatchTransport(transport *http.Transport) *http.Transport {
+	if transport.MaxResponseHeaderBytes == 0 {
+		transport.MaxResponseHeaderBytes = MaxResponseHeaderBytes
+	}
+
 	// Explicitly set the Proxy function to work around proxy.Do
 	// once: the environment variables will be reread/initialized each time the
 	// http call is made.

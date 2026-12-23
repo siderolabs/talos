@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/siderolabs/talos/internal/pkg/containers/image"
+	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
 )
@@ -548,4 +550,71 @@ func TestRegistryHostsHTTP1(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 	assert.Equal(t, 1, resp.ProtoMajor, "registry transport should negotiate HTTP/1.1")
+}
+
+// TestRegistryHostsResponseHeaderLimit verifies that the registry transport keeps the
+// response header limit from httpdefaults.PatchTransport: it refuses a response whose
+// headers are larger than the limit, and still accepts ordinary ones.
+//
+// The image reference decides which registry answers, and the parsed headers of each
+// response in a redirect/retry chain are held in memory for as long as the request runs.
+func TestRegistryHostsResponseHeaderLimit(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name        string
+		headerCount int
+
+		expectedError string
+	}{
+		{
+			name:        "sane headers",
+			headerCount: 100,
+		},
+		{
+			name:        "huge headers",
+			headerCount: 100000,
+
+			expectedError: "server response headers exceeded " + strconv.Itoa(httpdefaults.MaxResponseHeaderBytes) + " bytes",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				for i := range test.headerCount {
+					w.Header().Set("X-Header-"+strconv.Itoa(i), "")
+				}
+
+				w.WriteHeader(http.StatusOK)
+			}))
+			t.Cleanup(server.Close)
+
+			hosts, err := image.RegistryHosts(&mockConfig{
+				mirrors: map[string]*cri.RegistryMirrorConfig{
+					"docker.io": {
+						MirrorEndpoints:    []cri.RegistryEndpointConfig{{EndpointEndpoint: server.URL}},
+						MirrorSkipFallback: true,
+					},
+				},
+			})("docker.io")
+			require.NoError(t, err)
+			require.Len(t, hosts, 1)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/v2/", nil)
+			require.NoError(t, err)
+
+			resp, err := hosts[0].Client.Do(req)
+
+			if test.expectedError != "" {
+				require.ErrorContains(t, err, test.expectedError)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.NoError(t, resp.Body.Close())
+			assert.Len(t, resp.Header, test.headerCount+2) // Date and Content-Length
+		})
+	}
 }

@@ -7,6 +7,7 @@ package httpdefaults_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -64,4 +65,67 @@ func TestLazyTransport(t *testing.T) {
 
 	client.CloseIdleConnections()
 	assert.EqualValues(t, 1, built.Load())
+}
+
+func TestPatchTransportResponseHeaderLimit(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name        string
+		limit       int64
+		headerCount int
+
+		expectedError string
+	}{
+		{
+			name:        "sane headers",
+			headerCount: 100,
+		},
+		{
+			name:        "huge headers",
+			headerCount: 100000,
+
+			expectedError: "server response headers exceeded " + strconv.Itoa(httpdefaults.MaxResponseHeaderBytes) + " bytes",
+		},
+		{
+			name:        "caller limit is kept",
+			limit:       1024,
+			headerCount: 100,
+
+			expectedError: "server response headers exceeded 1024 bytes",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				for i := range test.headerCount {
+					w.Header().Set("X-Header-"+strconv.Itoa(i), "")
+				}
+
+				w.WriteHeader(http.StatusOK)
+			}))
+			t.Cleanup(srv.Close)
+
+			transport := httpdefaults.PatchTransport(&http.Transport{MaxResponseHeaderBytes: test.limit})
+			t.Cleanup(transport.CloseIdleConnections)
+
+			client := &http.Client{Transport: transport}
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+			require.NoError(t, err)
+
+			resp, err := client.Do(req)
+
+			if test.expectedError != "" {
+				require.ErrorContains(t, err, test.expectedError)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.NoError(t, resp.Body.Close())
+			assert.Len(t, resp.Header, test.headerCount+2) // Date and Content-Length
+		})
+	}
 }

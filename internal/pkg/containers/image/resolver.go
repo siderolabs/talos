@@ -215,6 +215,8 @@ func PrepareAuth(auth config.RegistryAuthConfig, host, expectedHost string) (str
 const PullConnIdleTimeout = 90 * time.Second
 
 // newTransport creates HTTP transport with default settings.
+//
+// Response header size is capped by httpdefaults.PatchTransport, see httpdefaults.MaxResponseHeaderBytes.
 func newTransport() *http.Transport {
 	transport := httpdefaults.PatchTransport(cleanhttp.DefaultTransport())
 
