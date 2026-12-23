@@ -549,7 +549,7 @@ const (
 	TrustdUserID = 51
 
 	// DefaultContainerdVersion is the default container runtime version.
-	DefaultContainerdVersion = "2.3.8"
+	DefaultContainerdVersion = "2.3.9"
 
 	// RuncVersion is the runc version.
 	RuncVersion = "1.6.1"

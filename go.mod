@@ -42,9 +42,10 @@ require (
 	github.com/blang/semver/v4 v4.0.0
 	github.com/bougou/go-ipmi v0.9.2
 	github.com/cenkalti/backoff/v7 v7.0.3
+	github.com/containerd/callscreen v0.1.0
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/containerd/api v1.11.1
-	github.com/containerd/containerd/v2 v2.3.8
+	github.com/containerd/containerd/v2 v2.3.9
 	github.com/containerd/errdefs v1.0.0
 	github.com/containerd/log v0.1.0
 	github.com/containerd/platforms v1.0.0-rc.5
