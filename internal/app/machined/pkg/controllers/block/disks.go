@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -26,7 +28,15 @@ import (
 )
 
 // DisksController provides a detailed view of blockdevices of type 'disk'.
-type DisksController struct{}
+type DisksController struct {
+	// CheckAvailability overrides the live pre-open check when provided.
+	CheckAvailability func(string) error
+}
+
+type deviceIdentity struct {
+	generation int
+	major      int
+}
 
 // Name implements controller.Controller interface.
 func (ctrl *DisksController) Name() string {
@@ -63,18 +73,30 @@ func (ctrl *DisksController) Outputs() []controller.Output {
 //
 //nolint:gocyclo
 func (ctrl *DisksController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
-	// lastObservedGenerations holds the last observed generation of each device.
+	// lastObserved holds the last observed generation and major of each device.
 	//
 	// when the generation of a device changes, the device might have changed and might need to be re-probed.
 	//
 	// an entry is dropped as soon as the device is gone: a device which comes back under the same name
 	// (e.g. device-mapper devices reuse "dm-N" names) starts counting generations from scratch, and
 	// a stale entry would make it look unchanged and never probed.
-	lastObservedGenerations := map[string]int{}
+	lastObserved := map[string]deviceIdentity{}
+	retry := map[string]struct{}{}
+
+	retryTicker := time.NewTicker(2 * time.Second)
+	defer retryTicker.Stop()
 
 	for {
+		retryOnly := false
+
 		select {
 		case <-r.EventCh():
+		case <-retryTicker.C:
+			if len(retry) == 0 {
+				continue
+			}
+
+			retryOnly = true
 		case <-ctx.Done():
 			return nil
 		}
@@ -86,36 +108,27 @@ func (ctrl *DisksController) Run(ctx context.Context, r controller.Runtime, logg
 
 		touchedDisks := map[string]struct{}{}
 		presentDevices := map[string]struct{}{}
+		pending := map[string]struct{}{}
 
 		for device := range blockdevices.All() {
 			if device.TypedSpec().Type != block.DeviceTypeDisk {
 				continue
 			}
 
-			presentDevices[device.Metadata().ID()] = struct{}{}
+			id := device.Metadata().ID()
+			presentDevices[id] = struct{}{}
 
-			if device.TypedSpec().Major == 1 {
-				// ignore ram disks (/dev/ramX), major number is 1
-				// ref: https://www.kernel.org/doc/Documentation/admin-guide/devices.txt
-				// ref: https://github.com/util-linux/util-linux/blob/c0207d354ee47fb56acfa64b03b5b559bb301280/misc-utils/lsblk.c#L2697-L2699
-				continue
+			if retryOnly {
+				if _, waiting := retry[id]; !waiting {
+					if _, observed := lastObserved[id]; observed {
+						touchedDisks[id] = struct{}{}
+					}
+
+					continue
+				}
 			}
 
-			// always update symlinks, but skip if the disk hasn't been created yet
-			if err = ctrl.updateSymlinks(ctx, r, device); err != nil {
-				return err
-			}
-
-			if lastObserved, ok := lastObservedGenerations[device.Metadata().ID()]; ok && device.TypedSpec().Generation == lastObserved {
-				// ignore disks which have same generation as before (don't query them once again)
-				touchedDisks[device.Metadata().ID()] = struct{}{}
-
-				continue
-			}
-
-			lastObservedGenerations[device.Metadata().ID()] = device.TypedSpec().Generation
-
-			if err = ctrl.analyzeBlockDevice(ctx, r, logger.With(zap.String("device", device.Metadata().ID())), device, touchedDisks, blockdevices); err != nil {
+			if err = ctrl.reconcileDevice(ctx, r, logger, device, blockdevices, lastObserved, retry, touchedDisks, pending); err != nil {
 				return fmt.Errorf("failed to analyze block device: %w", err)
 			}
 		}
@@ -130,20 +143,93 @@ func (ctrl *DisksController) Run(ctx context.Context, r controller.Runtime, logg
 				continue
 			}
 
+			if retryOnly {
+				if _, present := presentDevices[disk.Metadata().ID()]; present {
+					continue
+				}
+			}
+
 			if err = r.Destroy(ctx, disk.Metadata()); err != nil {
 				return fmt.Errorf("failed to remove disk: %w", err)
 			}
 
-			delete(lastObservedGenerations, disk.Metadata().ID())
+			delete(lastObserved, disk.Metadata().ID())
 		}
 
 		// forget the devices which are gone, whether or not they ever produced a disk
-		maps.DeleteFunc(lastObservedGenerations, func(id string, _ int) bool {
+		maps.DeleteFunc(lastObserved, func(id string, _ deviceIdentity) bool {
 			_, present := presentDevices[id]
 
 			return !present
 		})
+
+		retry = pending
 	}
+}
+
+func (ctrl *DisksController) reconcileDevice(
+	ctx context.Context, r controller.Runtime, logger *zap.Logger, device *block.Device, blockdevices safe.List[*block.Device],
+	lastObserved map[string]deviceIdentity, retry, touched, pending map[string]struct{},
+) error {
+	id := device.Metadata().ID()
+	if device.TypedSpec().Major == 1 || device.TypedSpec().Major == blkdev.DRBDMajor {
+		delete(lastObserved, id)
+
+		return nil
+	}
+
+	_, retrying := retry[id]
+
+	identity := deviceIdentity{generation: device.TypedSpec().Generation, major: device.TypedSpec().Major}
+	if previous, ok := lastObserved[id]; ok && previous == identity && !retrying {
+		touched[id] = struct{}{}
+
+		return ctrl.updateSymlinks(ctx, r, device)
+	}
+
+	path := filepath.Join("/dev", id)
+
+	checkAvailability := ctrl.CheckAvailability
+	if checkAvailability == nil {
+		checkAvailability = blkdev.CheckReadAvailability
+	}
+
+	if err := checkAvailability(path); err != nil {
+		if deviceMissing(path, err) {
+			return nil
+		}
+
+		deferUnavailableDisk(logger, id, err, retrying, touched, pending)
+
+		return nil
+	}
+
+	if err := ctrl.updateSymlinks(ctx, r, device); err != nil {
+		return err
+	}
+
+	lastObserved[id] = identity
+
+	return ctrl.analyzeBlockDevice(ctx, r, logger.With(zap.String("device", id)), device, touched, blockdevices)
+}
+
+func deferUnavailableDisk(logger *zap.Logger, id string, err error, retrying bool, touched, pending map[string]struct{}) {
+	if !retrying {
+		logger.Debug("device unavailable, deferring disk analysis", zap.String("device", id), zap.Error(err))
+	}
+
+	touched[id] = struct{}{}
+	pending[id] = struct{}{}
+}
+
+func deviceMissing(path string, err error) bool {
+	if !isDeviceGone(err) {
+		return false
+	}
+
+	_, statErr := os.Stat(path)
+
+	return isDeviceGone(statErr)
 }
 
 func (ctrl *DisksController) updateSymlinks(ctx context.Context, r controller.Runtime, device *block.Device) error {
