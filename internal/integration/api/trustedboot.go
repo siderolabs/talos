@@ -68,6 +68,8 @@ func (suite *TrustedBootSuite) TestTrustedBootState() {
 		ctx, suite.T(), suite.Client.State(), []resource.ID{runtimeres.SecurityStateID},
 		func(r *runtimeres.SecurityState, asrt *assert.Assertions) {
 			asrt.True(r.TypedSpec().SecureBoot)
+			// the UKI is measured into the TPM, so a full reset asks the firmware to clear it
+			asrt.NotEqual(runtimeres.TPMClearStateNone, r.TypedSpec().TPMClearUserAction)
 		},
 	)
 

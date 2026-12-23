@@ -9,6 +9,7 @@ package api
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +110,57 @@ func (suite *ResetSuite) TestResetNoGracefulWorker() {
 // As the node doesn't leave etcd, it relies on Talos to fix the problem on rejoin.
 func (suite *ResetSuite) TestResetNoGracefulControlplane() {
 	suite.testResetNoGraceful(machine.TypeControlPlane)
+}
+
+// TestResetClearsTPM resets a worker completely, which asks the firmware to clear the TPM.
+//
+// The node boots the ISO into maintenance mode afterwards, and the test applies its machine config
+// again, as a trusted boot node can't take it from the kernel command line.
+func (suite *ResetSuite) TestResetClearsTPM() {
+	if !suite.TPM2PPI {
+		suite.T().Skip("skipping as the cluster doesn't confirm TPM PPI requests")
+	}
+
+	node := suite.RandomDiscoveredNodeInternalIP(machine.TypeWorker)
+	nodeCtx := client.WithNode(suite.ctx, node)
+
+	cfg, err := suite.ReadConfigFromNode(nodeCtx)
+	suite.Require().NoError(err)
+
+	cfgBytes, err := cfg.Bytes()
+	suite.Require().NoError(err)
+
+	suite.T().Logf("resetting node %q completely", node)
+
+	suite.Require().NoError(suite.Client.ResetGeneric(nodeCtx, &machineapi.ResetRequest{
+		Reboot:   true,
+		Graceful: false,
+	}))
+
+	maintenanceClient, err := client.New(suite.ctx, client.WithMaintenanceMode(node, nil))
+	suite.Require().NoError(err)
+
+	defer maintenanceClient.Close() //nolint:errcheck
+
+	// until the reset is done, the node rejects the maintenance client
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		_, err := maintenanceClient.ApplyConfiguration(suite.ctx, &machineapi.ApplyConfigurationRequest{
+			Data: cfgBytes,
+			Mode: machineapi.ApplyConfigurationRequest_AUTO,
+		})
+		assert.NoError(collect, err)
+	}, 10*time.Minute, 10*time.Second, "node should boot into maintenance mode after the reset")
+
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		_, err := suite.Client.Version(nodeCtx)
+		assert.NoError(collect, err)
+	}, 10*time.Minute, 10*time.Second, "node should be installed and configured again")
+
+	suite.AssertClusterHealthy(suite.ctx)
+
+	// the kernel reports the last PPI operation as "<operation> <firmware response>: <description>"
+	response := suite.ReadFile(nodeCtx, "/sys/class/tpm/tpm0/ppi/response")
+	suite.Assert().True(strings.HasPrefix(response, "5 0:"), "firmware didn't clear the TPM: %q", response)
 }
 
 // ephemeralWithSystemVolumesToWipe is the wipe spec resetting EPHEMERAL together with every

@@ -233,6 +233,7 @@ talosctl cluster create dev [flags]
       --with-static-endpoints[=true|false]            generate a StaticEndpointsConfig document listing the IPs of all controlplane nodes and apply it to all nodes
       --with-tpm1_2[=true|false]                      enable TPM 1.2 emulation support using swtpm
       --with-tpm2[=true|false]                        enable TPM 2.0 emulation support using swtpm
+      --with-tpm2-ppi[=true|false]                    keep VMs running across reboots, so that TPM 2.0 Physical Presence Interface requests reach the firmware, and confirm its TPM clear prompt (requires --with-tpm2)
       --with-uefi[=true|false]                        enable UEFI on x86_64 architecture (default true)
       --with-uuid-hostnames[=true|false]              use machine UUIDs as default hostnames
       --workers int                                   the number of workers to create (default 1)

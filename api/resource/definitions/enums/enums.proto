@@ -54,6 +54,13 @@ enum RuntimeFIPSState {
   FIPS_STATE_STRICT = 2;
 }
 
+// RuntimeTPMClearState describes whether a reset which wipes the whole system disk clears the TPM.
+enum RuntimeTPMClearState {
+  TPM_CLEAR_STATE_NONE = 0;
+  TPM_CLEAR_STATE_CONFIRM = 1;
+  TPM_CLEAR_STATE_UNATTENDED = 2;
+}
+
 // RuntimeUnattendedInstallPhase describes the phase of the unattended install.
 enum RuntimeUnattendedInstallPhase {
   UNATTENDED_INSTALL_PHASE_PENDING = 0;

@@ -12,6 +12,8 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/siderolabs/gen/xslices"
 	"github.com/siderolabs/go-blockdevice/v2/blkid"
@@ -35,6 +37,9 @@ const (
 	LoaderEntrySelectedName     = "LoaderEntrySelected"
 
 	StubImageIdentifierName = "StubImageIdentifier"
+
+	LoaderTpm2ActivePcrBanksName = "LoaderTpm2ActivePcrBanks"
+	StubPcrKernelImageName       = "StubPcrKernelImage"
 )
 
 // ReadVariable reads a SystemdBoot EFI variable.
@@ -70,6 +75,39 @@ func ReadVariable(name string) (string, error) {
 	}
 
 	return string(out[:n]), nil
+}
+
+// MeasuredUKI reports whether sd-stub measured the booted UKI into PCR 11 of a TPM 2.0 known to the firmware.
+func MeasuredUKI() (bool, error) {
+	pcrBanks, err := ReadVariable(LoaderTpm2ActivePcrBanksName)
+	if err != nil {
+		return false, err
+	}
+
+	pcrKernelImage, err := ReadVariable(StubPcrKernelImageName)
+	if err != nil {
+		return false, err
+	}
+
+	return IsMeasuredUKI(pcrBanks, pcrKernelImage)
+}
+
+// IsMeasuredUKI reports whether the values of LoaderTpm2ActivePcrBanks and StubPcrKernelImage describe a UKI measured into PCR 11.
+//
+// It follows systemd's efi_measured_uki(): sd-stub sets StubPcrKernelImage only after a successful measurement,
+// which can also go to a confidential computing event log without a TPM, so the TPM presence is checked
+// separately via LoaderTpm2ActivePcrBanks, which is zero when the firmware has no TPM 2.0.
+func IsMeasuredUKI(pcrBanks, pcrKernelImage string) (bool, error) {
+	if pcrBanks == "" {
+		return false, nil
+	}
+
+	banks, err := strconv.ParseUint(strings.TrimPrefix(pcrBanks, "0x"), 16, 32)
+	if err != nil {
+		return false, fmt.Errorf("failed to parse %s %q: %w", LoaderTpm2ActivePcrBanksName, pcrBanks, err)
+	}
+
+	return banks != 0 && pcrKernelImage == "11", nil
 }
 
 // WriteVariable reads a SystemdBoot EFI variable.

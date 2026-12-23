@@ -194,6 +194,7 @@ func (p *provisioner) createNode(ctx context.Context, state *provision.State, cl
 		APIBindAddress:            apiBind,
 		ExtraQEMUArgs:             nodeReq.ExtraQEMUArgs,
 		IOMMUEnabled:              opts.IOMMUEnabled,
+		TPM2PPIEnabled:            opts.TPM2PPIEnabled,
 		Network:                   getLaunchNetworkConfig(state, clusterReq, nodeReq),
 
 		// Generate a random MAC address.

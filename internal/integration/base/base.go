@@ -93,6 +93,8 @@ type TalosSuite struct {
 	NFS bool
 	// IPMI marks that cluster nodes have an emulated BMC attached (QEMU BMC simulator)
 	IPMI bool
+	// TPM2PPI marks that the firmware receives TPM PPI requests and its TPM clear prompt is confirmed
+	TPM2PPI bool
 	// Race informs test suites about race detector being enabled (e.g. for skipping incompatible tests)
 	Race bool
 	// RotateCA enables the long Kubernetes and etcd CA rotation tests, which run in a dedicated pipeline.

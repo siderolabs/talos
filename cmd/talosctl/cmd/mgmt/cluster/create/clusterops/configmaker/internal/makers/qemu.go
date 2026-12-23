@@ -243,6 +243,7 @@ func (m *Qemu) AddExtraProvisionOpts() error {
 		provision.WithTPM1_2(m.EOps.Tpm1_2Enabled),
 		provision.WithTPM2(m.EOps.Tpm2Enabled),
 		provision.WithIOMMU(m.EOps.WithIOMMU),
+		provision.WithTPM2PPI(m.EOps.WithTPM2PPI),
 		provision.WithIPMI(m.EOps.IPMIEnabled),
 		provision.WithNUMANodes(m.EOps.NUMANodes),
 		provision.WithExtraUEFISearchPaths(m.EOps.ExtraUEFISearchPaths),

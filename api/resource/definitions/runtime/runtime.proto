@@ -283,6 +283,9 @@ message SecurityStateSpec {
   repeated string secure_boot_authority_fingerprints = 9;
   // SELinuxCategories is set when SELinux is enabled and workloads are labeled with MCS categories.
   bool se_linux_categories = 10;
+  // TPMClearUserAction is set when a reset which wipes the whole system disk asks the firmware to clear the TPM,
+  // and says whether the firmware asks for confirmation at the console before clearing it.
+  talos.resource.definitions.enums.RuntimeTPMClearState tpm_clear_user_action = 11;
 }
 
 // ServicePIDSpec is the spec for the service PID.

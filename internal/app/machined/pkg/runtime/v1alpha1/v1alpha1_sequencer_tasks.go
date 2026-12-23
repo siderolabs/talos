@@ -53,6 +53,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/logind"
 	mountv3 "github.com/siderolabs/talos/internal/pkg/mount/v3"
 	"github.com/siderolabs/talos/internal/pkg/partition"
+	"github.com/siderolabs/talos/internal/pkg/tpm"
 	"github.com/siderolabs/talos/pkg/conditions"
 	"github.com/siderolabs/talos/pkg/images"
 	"github.com/siderolabs/talos/pkg/kernel/kspp"
@@ -1027,6 +1028,12 @@ func ResetSystemDiskPartitions(seq runtime.Sequence, _ any) (runtime.TaskExecuti
 
 			logger.Printf("finished resetting system disks")
 
+			requestTPMClear, _ := RequestTPMClear(seq, nil)
+
+			if err = requestTPMClear(ctx, logger, r); err != nil {
+				logger.Printf("requesting TPM clear failed: %s", err)
+			}
+
 			return reboot(ctx, logger, r) // only reboot when we wiped boot partition
 		}, "wipeSystemDisk"
 	}
@@ -1092,6 +1099,39 @@ func ResetSystemDisk(_ runtime.Sequence, data any) (runtime.TaskExecutionFunc, s
 
 		return nil
 	}, "resetSystemDisk"
+}
+
+// RequestTPMClear asks the firmware to clear the TPM on the next boot, as systemd-tpm2-clear does on factory reset.
+//
+// The request is only made when the booted UKI was measured into the TPM, see [sdboot.MeasuredUKI].
+// The firmware may ask for confirmation at the console before clearing.
+func RequestTPMClear(runtime.Sequence, any) (runtime.TaskExecutionFunc, string) {
+	return func(ctx context.Context, logger *log.Logger, r runtime.Runtime) error {
+		if _, err := os.Stat(tpm.PPIRequestPath); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+
+			return err
+		}
+
+		measured, err := sdboot.MeasuredUKI()
+		if err != nil {
+			return err
+		}
+
+		if !measured {
+			return nil
+		}
+
+		if err = os.WriteFile(tpm.PPIRequestPath, []byte(strconv.Itoa(tpm.PPIOperationClear)), 0); err != nil {
+			return fmt.Errorf("failed to request TPM clear: %w", err)
+		}
+
+		logger.Println("requested TPM clear via PPI, the firmware may ask for confirmation on the next boot")
+
+		return nil
+	}, "requestTPMClear"
 }
 
 // ResetUserDisks represents the task to reset the user disks.

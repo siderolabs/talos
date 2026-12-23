@@ -343,6 +343,56 @@ func (RuntimeFIPSState) EnumDescriptor() ([]byte, []int) {
 	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{5}
 }
 
+// RuntimeTPMClearState describes whether a reset which wipes the whole system disk clears the TPM.
+type RuntimeTPMClearState int32
+
+const (
+	RuntimeTPMClearState_TPM_CLEAR_STATE_NONE       RuntimeTPMClearState = 0
+	RuntimeTPMClearState_TPM_CLEAR_STATE_CONFIRM    RuntimeTPMClearState = 1
+	RuntimeTPMClearState_TPM_CLEAR_STATE_UNATTENDED RuntimeTPMClearState = 2
+)
+
+// Enum value maps for RuntimeTPMClearState.
+var (
+	RuntimeTPMClearState_name = map[int32]string{
+		0: "TPM_CLEAR_STATE_NONE",
+		1: "TPM_CLEAR_STATE_CONFIRM",
+		2: "TPM_CLEAR_STATE_UNATTENDED",
+	}
+	RuntimeTPMClearState_value = map[string]int32{
+		"TPM_CLEAR_STATE_NONE":       0,
+		"TPM_CLEAR_STATE_CONFIRM":    1,
+		"TPM_CLEAR_STATE_UNATTENDED": 2,
+	}
+)
+
+func (x RuntimeTPMClearState) Enum() *RuntimeTPMClearState {
+	p := new(RuntimeTPMClearState)
+	*p = x
+	return p
+}
+
+func (x RuntimeTPMClearState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RuntimeTPMClearState) Descriptor() protoreflect.EnumDescriptor {
+	return file_resource_definitions_enums_enums_proto_enumTypes[6].Descriptor()
+}
+
+func (RuntimeTPMClearState) Type() protoreflect.EnumType {
+	return &file_resource_definitions_enums_enums_proto_enumTypes[6]
+}
+
+func (x RuntimeTPMClearState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RuntimeTPMClearState.Descriptor instead.
+func (RuntimeTPMClearState) EnumDescriptor() ([]byte, []int) {
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{6}
+}
+
 // RuntimeUnattendedInstallPhase describes the phase of the unattended install.
 type RuntimeUnattendedInstallPhase int32
 
@@ -383,11 +433,11 @@ func (x RuntimeUnattendedInstallPhase) String() string {
 }
 
 func (RuntimeUnattendedInstallPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[6].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[7].Descriptor()
 }
 
 func (RuntimeUnattendedInstallPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[6]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[7]
 }
 
 func (x RuntimeUnattendedInstallPhase) Number() protoreflect.EnumNumber {
@@ -396,7 +446,7 @@ func (x RuntimeUnattendedInstallPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeUnattendedInstallPhase.Descriptor instead.
 func (RuntimeUnattendedInstallPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{6}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{7}
 }
 
 // MachineType represents a machine type.
@@ -443,11 +493,11 @@ func (x MachineType) String() string {
 }
 
 func (MachineType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[7].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[8].Descriptor()
 }
 
 func (MachineType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[7]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[8]
 }
 
 func (x MachineType) Number() protoreflect.EnumNumber {
@@ -456,7 +506,7 @@ func (x MachineType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MachineType.Descriptor instead.
 func (MachineType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{7}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{8}
 }
 
 // HypervisorhelpersPowerState is the power state a virtual machine is driven towards.
@@ -496,11 +546,11 @@ func (x HypervisorhelpersPowerState) String() string {
 }
 
 func (HypervisorhelpersPowerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[8].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[9].Descriptor()
 }
 
 func (HypervisorhelpersPowerState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[8]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[9]
 }
 
 func (x HypervisorhelpersPowerState) Number() protoreflect.EnumNumber {
@@ -509,7 +559,7 @@ func (x HypervisorhelpersPowerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HypervisorhelpersPowerState.Descriptor instead.
 func (HypervisorhelpersPowerState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{8}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{9}
 }
 
 // HypervisorhelpersVirtualMachineDiskBus is the controller a disk is attached to.
@@ -552,11 +602,11 @@ func (x HypervisorhelpersVirtualMachineDiskBus) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineDiskBus) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[9].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[10].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineDiskBus) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[9]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[10]
 }
 
 func (x HypervisorhelpersVirtualMachineDiskBus) Number() protoreflect.EnumNumber {
@@ -565,7 +615,7 @@ func (x HypervisorhelpersVirtualMachineDiskBus) Number() protoreflect.EnumNumber
 
 // Deprecated: Use HypervisorhelpersVirtualMachineDiskBus.Descriptor instead.
 func (HypervisorhelpersVirtualMachineDiskBus) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{9}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{10}
 }
 
 // HypervisorhelpersVirtualMachineDiskFormat is the on-disk format of a virtual machine disk.
@@ -602,11 +652,11 @@ func (x HypervisorhelpersVirtualMachineDiskFormat) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineDiskFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[10].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[11].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineDiskFormat) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[10]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[11]
 }
 
 func (x HypervisorhelpersVirtualMachineDiskFormat) Number() protoreflect.EnumNumber {
@@ -615,7 +665,7 @@ func (x HypervisorhelpersVirtualMachineDiskFormat) Number() protoreflect.EnumNum
 
 // Deprecated: Use HypervisorhelpersVirtualMachineDiskFormat.Descriptor instead.
 func (HypervisorhelpersVirtualMachineDiskFormat) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{10}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{11}
 }
 
 // HypervisorhelpersVirtualMachineDiskType is the kind of device a disk is presented as.
@@ -652,11 +702,11 @@ func (x HypervisorhelpersVirtualMachineDiskType) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineDiskType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[11].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[12].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineDiskType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[11]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[12]
 }
 
 func (x HypervisorhelpersVirtualMachineDiskType) Number() protoreflect.EnumNumber {
@@ -665,7 +715,7 @@ func (x HypervisorhelpersVirtualMachineDiskType) Number() protoreflect.EnumNumbe
 
 // Deprecated: Use HypervisorhelpersVirtualMachineDiskType.Descriptor instead.
 func (HypervisorhelpersVirtualMachineDiskType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{11}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{12}
 }
 
 // HypervisorhelpersVirtualMachineProfileCPUMode selects the guest CPU exposure mode.
@@ -705,11 +755,11 @@ func (x HypervisorhelpersVirtualMachineProfileCPUMode) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineProfileCPUMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[12].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[13].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineProfileCPUMode) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[12]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[13]
 }
 
 func (x HypervisorhelpersVirtualMachineProfileCPUMode) Number() protoreflect.EnumNumber {
@@ -718,7 +768,7 @@ func (x HypervisorhelpersVirtualMachineProfileCPUMode) Number() protoreflect.Enu
 
 // Deprecated: Use HypervisorhelpersVirtualMachineProfileCPUMode.Descriptor instead.
 func (HypervisorhelpersVirtualMachineProfileCPUMode) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{12}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{13}
 }
 
 // HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy selects a libvirt CPU feature policy.
@@ -764,11 +814,11 @@ func (x HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) String() string 
 }
 
 func (HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[13].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[14].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[13]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[14]
 }
 
 func (x HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) Number() protoreflect.EnumNumber {
@@ -777,7 +827,7 @@ func (x HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) Number() protore
 
 // Deprecated: Use HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy.Descriptor instead.
 func (HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{13}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{14}
 }
 
 // HypervisorhelpersVirtualMachineProfileRTCTickPolicy selects how the emulated RTC delivers ticks the guest missed.
@@ -814,11 +864,11 @@ func (x HypervisorhelpersVirtualMachineProfileRTCTickPolicy) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineProfileRTCTickPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[14].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[15].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineProfileRTCTickPolicy) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[14]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[15]
 }
 
 func (x HypervisorhelpersVirtualMachineProfileRTCTickPolicy) Number() protoreflect.EnumNumber {
@@ -827,7 +877,7 @@ func (x HypervisorhelpersVirtualMachineProfileRTCTickPolicy) Number() protorefle
 
 // Deprecated: Use HypervisorhelpersVirtualMachineProfileRTCTickPolicy.Descriptor instead.
 func (HypervisorhelpersVirtualMachineProfileRTCTickPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{14}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{15}
 }
 
 // HypervisorhelpersVirtualMachineProfilePITTickPolicy selects how the emulated PIT delivers ticks the guest missed.
@@ -864,11 +914,11 @@ func (x HypervisorhelpersVirtualMachineProfilePITTickPolicy) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineProfilePITTickPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[15].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[16].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineProfilePITTickPolicy) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[15]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[16]
 }
 
 func (x HypervisorhelpersVirtualMachineProfilePITTickPolicy) Number() protoreflect.EnumNumber {
@@ -877,7 +927,7 @@ func (x HypervisorhelpersVirtualMachineProfilePITTickPolicy) Number() protorefle
 
 // Deprecated: Use HypervisorhelpersVirtualMachineProfilePITTickPolicy.Descriptor instead.
 func (HypervisorhelpersVirtualMachineProfilePITTickPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{15}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{16}
 }
 
 // HypervisorhelpersVirtualMachinePowerState is the observed power state of a virtual machine.
@@ -914,11 +964,11 @@ func (x HypervisorhelpersVirtualMachinePowerState) String() string {
 }
 
 func (HypervisorhelpersVirtualMachinePowerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[16].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[17].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachinePowerState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[16]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[17]
 }
 
 func (x HypervisorhelpersVirtualMachinePowerState) Number() protoreflect.EnumNumber {
@@ -927,7 +977,7 @@ func (x HypervisorhelpersVirtualMachinePowerState) Number() protoreflect.EnumNum
 
 // Deprecated: Use HypervisorhelpersVirtualMachinePowerState.Descriptor instead.
 func (HypervisorhelpersVirtualMachinePowerState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{16}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{17}
 }
 
 // HypervisorhelpersVirtualMachineStage describes how far the observed VM has converged to its desired state.
@@ -967,11 +1017,11 @@ func (x HypervisorhelpersVirtualMachineStage) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineStage) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[17].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[18].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineStage) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[17]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[18]
 }
 
 func (x HypervisorhelpersVirtualMachineStage) Number() protoreflect.EnumNumber {
@@ -980,7 +1030,7 @@ func (x HypervisorhelpersVirtualMachineStage) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HypervisorhelpersVirtualMachineStage.Descriptor instead.
 func (HypervisorhelpersVirtualMachineStage) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{17}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{18}
 }
 
 // HypervisorhelpersVirtualMachineFirmwareType is the firmware a virtual machine boots.
@@ -1017,11 +1067,11 @@ func (x HypervisorhelpersVirtualMachineFirmwareType) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineFirmwareType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[18].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[19].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineFirmwareType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[18]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[19]
 }
 
 func (x HypervisorhelpersVirtualMachineFirmwareType) Number() protoreflect.EnumNumber {
@@ -1030,7 +1080,7 @@ func (x HypervisorhelpersVirtualMachineFirmwareType) Number() protoreflect.EnumN
 
 // Deprecated: Use HypervisorhelpersVirtualMachineFirmwareType.Descriptor instead.
 func (HypervisorhelpersVirtualMachineFirmwareType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{18}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{19}
 }
 
 // HypervisorhelpersVirtualMachineInterfaceAttachment is how a guest interface is attached to its host link.
@@ -1064,11 +1114,11 @@ func (x HypervisorhelpersVirtualMachineInterfaceAttachment) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineInterfaceAttachment) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[19].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[20].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineInterfaceAttachment) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[19]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[20]
 }
 
 func (x HypervisorhelpersVirtualMachineInterfaceAttachment) Number() protoreflect.EnumNumber {
@@ -1077,7 +1127,7 @@ func (x HypervisorhelpersVirtualMachineInterfaceAttachment) Number() protoreflec
 
 // Deprecated: Use HypervisorhelpersVirtualMachineInterfaceAttachment.Descriptor instead.
 func (HypervisorhelpersVirtualMachineInterfaceAttachment) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{19}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{20}
 }
 
 // HypervisorhelpersVirtualMachineNUMAMode is how guest memory is bound to the host NUMA nodes it is placed on.
@@ -1117,11 +1167,11 @@ func (x HypervisorhelpersVirtualMachineNUMAMode) String() string {
 }
 
 func (HypervisorhelpersVirtualMachineNUMAMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[20].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[21].Descriptor()
 }
 
 func (HypervisorhelpersVirtualMachineNUMAMode) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[20]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[21]
 }
 
 func (x HypervisorhelpersVirtualMachineNUMAMode) Number() protoreflect.EnumNumber {
@@ -1130,7 +1180,7 @@ func (x HypervisorhelpersVirtualMachineNUMAMode) Number() protoreflect.EnumNumbe
 
 // Deprecated: Use HypervisorhelpersVirtualMachineNUMAMode.Descriptor instead.
 func (HypervisorhelpersVirtualMachineNUMAMode) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{20}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{21}
 }
 
 // NethelpersAddressFlag wraps IFF_* constants.
@@ -1197,11 +1247,11 @@ func (x NethelpersAddressFlag) String() string {
 }
 
 func (NethelpersAddressFlag) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[21].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[22].Descriptor()
 }
 
 func (NethelpersAddressFlag) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[21]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[22]
 }
 
 func (x NethelpersAddressFlag) Number() protoreflect.EnumNumber {
@@ -1210,7 +1260,7 @@ func (x NethelpersAddressFlag) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersAddressFlag.Descriptor instead.
 func (NethelpersAddressFlag) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{21}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{22}
 }
 
 // NethelpersAddressSortAlgorithm is an internal address sorting algorithm.
@@ -1244,11 +1294,11 @@ func (x NethelpersAddressSortAlgorithm) String() string {
 }
 
 func (NethelpersAddressSortAlgorithm) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[22].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[23].Descriptor()
 }
 
 func (NethelpersAddressSortAlgorithm) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[22]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[23]
 }
 
 func (x NethelpersAddressSortAlgorithm) Number() protoreflect.EnumNumber {
@@ -1257,7 +1307,7 @@ func (x NethelpersAddressSortAlgorithm) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersAddressSortAlgorithm.Descriptor instead.
 func (NethelpersAddressSortAlgorithm) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{22}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{23}
 }
 
 // NethelpersADLACPActive is ADLACPActive.
@@ -1291,11 +1341,11 @@ func (x NethelpersADLACPActive) String() string {
 }
 
 func (NethelpersADLACPActive) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[23].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[24].Descriptor()
 }
 
 func (NethelpersADLACPActive) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[23]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[24]
 }
 
 func (x NethelpersADLACPActive) Number() protoreflect.EnumNumber {
@@ -1304,7 +1354,7 @@ func (x NethelpersADLACPActive) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersADLACPActive.Descriptor instead.
 func (NethelpersADLACPActive) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{23}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{24}
 }
 
 // NethelpersADSelect is ADSelect.
@@ -1341,11 +1391,11 @@ func (x NethelpersADSelect) String() string {
 }
 
 func (NethelpersADSelect) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[24].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[25].Descriptor()
 }
 
 func (NethelpersADSelect) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[24]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[25]
 }
 
 func (x NethelpersADSelect) Number() protoreflect.EnumNumber {
@@ -1354,7 +1404,7 @@ func (x NethelpersADSelect) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersADSelect.Descriptor instead.
 func (NethelpersADSelect) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{24}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{25}
 }
 
 // NethelpersARPAllTargets is an ARP targets mode.
@@ -1388,11 +1438,11 @@ func (x NethelpersARPAllTargets) String() string {
 }
 
 func (NethelpersARPAllTargets) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[25].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[26].Descriptor()
 }
 
 func (NethelpersARPAllTargets) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[25]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[26]
 }
 
 func (x NethelpersARPAllTargets) Number() protoreflect.EnumNumber {
@@ -1401,7 +1451,7 @@ func (x NethelpersARPAllTargets) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersARPAllTargets.Descriptor instead.
 func (NethelpersARPAllTargets) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{25}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{26}
 }
 
 // NethelpersARPValidate is an ARP Validation mode.
@@ -1450,11 +1500,11 @@ func (x NethelpersARPValidate) String() string {
 }
 
 func (NethelpersARPValidate) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[26].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[27].Descriptor()
 }
 
 func (NethelpersARPValidate) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[26]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[27]
 }
 
 func (x NethelpersARPValidate) Number() protoreflect.EnumNumber {
@@ -1463,7 +1513,7 @@ func (x NethelpersARPValidate) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersARPValidate.Descriptor instead.
 func (NethelpersARPValidate) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{26}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{27}
 }
 
 // NethelpersAutoHostnameKind is a kind of automatically generated hostname.
@@ -1500,11 +1550,11 @@ func (x NethelpersAutoHostnameKind) String() string {
 }
 
 func (NethelpersAutoHostnameKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[27].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[28].Descriptor()
 }
 
 func (NethelpersAutoHostnameKind) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[27]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[28]
 }
 
 func (x NethelpersAutoHostnameKind) Number() protoreflect.EnumNumber {
@@ -1513,7 +1563,7 @@ func (x NethelpersAutoHostnameKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersAutoHostnameKind.Descriptor instead.
 func (NethelpersAutoHostnameKind) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{27}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{28}
 }
 
 // NethelpersBGPSessionState is the state of a BGP peering session (RFC 4271 FSM).
@@ -1562,11 +1612,11 @@ func (x NethelpersBGPSessionState) String() string {
 }
 
 func (NethelpersBGPSessionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[28].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[29].Descriptor()
 }
 
 func (NethelpersBGPSessionState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[28]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[29]
 }
 
 func (x NethelpersBGPSessionState) Number() protoreflect.EnumNumber {
@@ -1575,7 +1625,7 @@ func (x NethelpersBGPSessionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersBGPSessionState.Descriptor instead.
 func (NethelpersBGPSessionState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{28}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{29}
 }
 
 // NethelpersBondMode is a bond mode.
@@ -1624,11 +1674,11 @@ func (x NethelpersBondMode) String() string {
 }
 
 func (NethelpersBondMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[29].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[30].Descriptor()
 }
 
 func (NethelpersBondMode) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[29]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[30]
 }
 
 func (x NethelpersBondMode) Number() protoreflect.EnumNumber {
@@ -1637,7 +1687,7 @@ func (x NethelpersBondMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersBondMode.Descriptor instead.
 func (NethelpersBondMode) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{29}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{30}
 }
 
 // NethelpersBondXmitHashPolicy is a bond hash policy.
@@ -1680,11 +1730,11 @@ func (x NethelpersBondXmitHashPolicy) String() string {
 }
 
 func (NethelpersBondXmitHashPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[30].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[31].Descriptor()
 }
 
 func (NethelpersBondXmitHashPolicy) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[30]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[31]
 }
 
 func (x NethelpersBondXmitHashPolicy) Number() protoreflect.EnumNumber {
@@ -1693,7 +1743,7 @@ func (x NethelpersBondXmitHashPolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersBondXmitHashPolicy.Descriptor instead.
 func (NethelpersBondXmitHashPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{30}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{31}
 }
 
 // NethelpersClientIdentifier is a DHCP client identifier.
@@ -1730,11 +1780,11 @@ func (x NethelpersClientIdentifier) String() string {
 }
 
 func (NethelpersClientIdentifier) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[31].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[32].Descriptor()
 }
 
 func (NethelpersClientIdentifier) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[31]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[32]
 }
 
 func (x NethelpersClientIdentifier) Number() protoreflect.EnumNumber {
@@ -1743,7 +1793,7 @@ func (x NethelpersClientIdentifier) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersClientIdentifier.Descriptor instead.
 func (NethelpersClientIdentifier) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{31}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{32}
 }
 
 // NethelpersConntrackState is a conntrack state.
@@ -1786,11 +1836,11 @@ func (x NethelpersConntrackState) String() string {
 }
 
 func (NethelpersConntrackState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[32].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[33].Descriptor()
 }
 
 func (NethelpersConntrackState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[32]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[33]
 }
 
 func (x NethelpersConntrackState) Number() protoreflect.EnumNumber {
@@ -1799,7 +1849,7 @@ func (x NethelpersConntrackState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersConntrackState.Descriptor instead.
 func (NethelpersConntrackState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{32}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{33}
 }
 
 // NethelpersDNSProtocol is a kind of DNS protocol.
@@ -1836,11 +1886,11 @@ func (x NethelpersDNSProtocol) String() string {
 }
 
 func (NethelpersDNSProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[33].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[34].Descriptor()
 }
 
 func (NethelpersDNSProtocol) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[33]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[34]
 }
 
 func (x NethelpersDNSProtocol) Number() protoreflect.EnumNumber {
@@ -1849,7 +1899,7 @@ func (x NethelpersDNSProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersDNSProtocol.Descriptor instead.
 func (NethelpersDNSProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{33}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{34}
 }
 
 // NethelpersDuplex wraps ethtool.Duplex for YAML marshaling.
@@ -1886,11 +1936,11 @@ func (x NethelpersDuplex) String() string {
 }
 
 func (NethelpersDuplex) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[34].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[35].Descriptor()
 }
 
 func (NethelpersDuplex) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[34]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[35]
 }
 
 func (x NethelpersDuplex) Number() protoreflect.EnumNumber {
@@ -1899,7 +1949,7 @@ func (x NethelpersDuplex) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersDuplex.Descriptor instead.
 func (NethelpersDuplex) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{34}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{35}
 }
 
 // NethelpersFailOverMAC is a MAC failover mode.
@@ -1936,11 +1986,11 @@ func (x NethelpersFailOverMAC) String() string {
 }
 
 func (NethelpersFailOverMAC) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[35].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[36].Descriptor()
 }
 
 func (NethelpersFailOverMAC) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[35]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[36]
 }
 
 func (x NethelpersFailOverMAC) Number() protoreflect.EnumNumber {
@@ -1949,7 +1999,7 @@ func (x NethelpersFailOverMAC) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersFailOverMAC.Descriptor instead.
 func (NethelpersFailOverMAC) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{35}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{36}
 }
 
 // NethelpersFamily is a network family.
@@ -1986,11 +2036,11 @@ func (x NethelpersFamily) String() string {
 }
 
 func (NethelpersFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[36].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[37].Descriptor()
 }
 
 func (NethelpersFamily) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[36]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[37]
 }
 
 func (x NethelpersFamily) Number() protoreflect.EnumNumber {
@@ -1999,7 +2049,7 @@ func (x NethelpersFamily) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersFamily.Descriptor instead.
 func (NethelpersFamily) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{36}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{37}
 }
 
 // NethelpersICMPType is a ICMP or ICMPv6 packet type.
@@ -2060,11 +2110,11 @@ func (x NethelpersICMPType) String() string {
 }
 
 func (NethelpersICMPType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[37].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[38].Descriptor()
 }
 
 func (NethelpersICMPType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[37]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[38]
 }
 
 func (x NethelpersICMPType) Number() protoreflect.EnumNumber {
@@ -2073,7 +2123,7 @@ func (x NethelpersICMPType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersICMPType.Descriptor instead.
 func (NethelpersICMPType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{37}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{38}
 }
 
 // NethelpersLACPRate is a LACP rate.
@@ -2107,11 +2157,11 @@ func (x NethelpersLACPRate) String() string {
 }
 
 func (NethelpersLACPRate) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[38].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[39].Descriptor()
 }
 
 func (NethelpersLACPRate) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[38]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[39]
 }
 
 func (x NethelpersLACPRate) Number() protoreflect.EnumNumber {
@@ -2120,7 +2170,7 @@ func (x NethelpersLACPRate) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersLACPRate.Descriptor instead.
 func (NethelpersLACPRate) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{38}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{39}
 }
 
 // NethelpersLinkType is a link type.
@@ -2379,11 +2429,11 @@ func (x NethelpersLinkType) String() string {
 }
 
 func (NethelpersLinkType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[39].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[40].Descriptor()
 }
 
 func (NethelpersLinkType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[39]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[40]
 }
 
 func (x NethelpersLinkType) Number() protoreflect.EnumNumber {
@@ -2392,7 +2442,7 @@ func (x NethelpersLinkType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersLinkType.Descriptor instead.
 func (NethelpersLinkType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{39}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{40}
 }
 
 // NethelpersMacvlanMode is a MACVLAN operating mode.
@@ -2438,11 +2488,11 @@ func (x NethelpersMacvlanMode) String() string {
 }
 
 func (NethelpersMacvlanMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[40].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[41].Descriptor()
 }
 
 func (NethelpersMacvlanMode) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[40]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[41]
 }
 
 func (x NethelpersMacvlanMode) Number() protoreflect.EnumNumber {
@@ -2451,7 +2501,7 @@ func (x NethelpersMacvlanMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersMacvlanMode.Descriptor instead.
 func (NethelpersMacvlanMode) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{40}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{41}
 }
 
 // NethelpersMatchOperator is a netfilter match operator.
@@ -2485,11 +2535,11 @@ func (x NethelpersMatchOperator) String() string {
 }
 
 func (NethelpersMatchOperator) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[41].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[42].Descriptor()
 }
 
 func (NethelpersMatchOperator) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[41]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[42]
 }
 
 func (x NethelpersMatchOperator) Number() protoreflect.EnumNumber {
@@ -2498,7 +2548,7 @@ func (x NethelpersMatchOperator) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersMatchOperator.Descriptor instead.
 func (NethelpersMatchOperator) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{41}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{42}
 }
 
 // NethelpersNfTablesChainHook wraps nftables.ChainHook for YAML marshaling.
@@ -2541,11 +2591,11 @@ func (x NethelpersNfTablesChainHook) String() string {
 }
 
 func (NethelpersNfTablesChainHook) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[42].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[43].Descriptor()
 }
 
 func (NethelpersNfTablesChainHook) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[42]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[43]
 }
 
 func (x NethelpersNfTablesChainHook) Number() protoreflect.EnumNumber {
@@ -2554,7 +2604,7 @@ func (x NethelpersNfTablesChainHook) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersNfTablesChainHook.Descriptor instead.
 func (NethelpersNfTablesChainHook) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{42}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{43}
 }
 
 // NethelpersNfTablesChainPriority wraps nftables.ChainPriority for YAML marshaling.
@@ -2624,11 +2674,11 @@ func (x NethelpersNfTablesChainPriority) String() string {
 }
 
 func (NethelpersNfTablesChainPriority) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[43].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[44].Descriptor()
 }
 
 func (NethelpersNfTablesChainPriority) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[43]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[44]
 }
 
 func (x NethelpersNfTablesChainPriority) Number() protoreflect.EnumNumber {
@@ -2637,7 +2687,7 @@ func (x NethelpersNfTablesChainPriority) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersNfTablesChainPriority.Descriptor instead.
 func (NethelpersNfTablesChainPriority) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{43}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{44}
 }
 
 // NethelpersNfTablesVerdict wraps nftables.Verdict for YAML marshaling.
@@ -2671,11 +2721,11 @@ func (x NethelpersNfTablesVerdict) String() string {
 }
 
 func (NethelpersNfTablesVerdict) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[44].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[45].Descriptor()
 }
 
 func (NethelpersNfTablesVerdict) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[44]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[45]
 }
 
 func (x NethelpersNfTablesVerdict) Number() protoreflect.EnumNumber {
@@ -2684,7 +2734,7 @@ func (x NethelpersNfTablesVerdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersNfTablesVerdict.Descriptor instead.
 func (NethelpersNfTablesVerdict) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{44}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{45}
 }
 
 // NethelpersOperationalState wraps rtnetlink.OperationalState for YAML marshaling.
@@ -2733,11 +2783,11 @@ func (x NethelpersOperationalState) String() string {
 }
 
 func (NethelpersOperationalState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[45].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[46].Descriptor()
 }
 
 func (NethelpersOperationalState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[45]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[46]
 }
 
 func (x NethelpersOperationalState) Number() protoreflect.EnumNumber {
@@ -2746,7 +2796,7 @@ func (x NethelpersOperationalState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersOperationalState.Descriptor instead.
 func (NethelpersOperationalState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{45}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{46}
 }
 
 // NethelpersPort wraps ethtool.Port for YAML marshaling.
@@ -2798,11 +2848,11 @@ func (x NethelpersPort) String() string {
 }
 
 func (NethelpersPort) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[46].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[47].Descriptor()
 }
 
 func (NethelpersPort) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[46]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[47]
 }
 
 func (x NethelpersPort) Number() protoreflect.EnumNumber {
@@ -2811,7 +2861,7 @@ func (x NethelpersPort) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersPort.Descriptor instead.
 func (NethelpersPort) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{46}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{47}
 }
 
 // NethelpersPrimaryReselect is an ARP targets mode.
@@ -2848,11 +2898,11 @@ func (x NethelpersPrimaryReselect) String() string {
 }
 
 func (NethelpersPrimaryReselect) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[47].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[48].Descriptor()
 }
 
 func (NethelpersPrimaryReselect) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[47]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[48]
 }
 
 func (x NethelpersPrimaryReselect) Number() protoreflect.EnumNumber {
@@ -2861,7 +2911,7 @@ func (x NethelpersPrimaryReselect) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersPrimaryReselect.Descriptor instead.
 func (NethelpersPrimaryReselect) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{47}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{48}
 }
 
 // NethelpersProtocol is a inet protocol.
@@ -2904,11 +2954,11 @@ func (x NethelpersProtocol) String() string {
 }
 
 func (NethelpersProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[48].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[49].Descriptor()
 }
 
 func (NethelpersProtocol) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[48]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[49]
 }
 
 func (x NethelpersProtocol) Number() protoreflect.EnumNumber {
@@ -2917,7 +2967,7 @@ func (x NethelpersProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersProtocol.Descriptor instead.
 func (NethelpersProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{48}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{49}
 }
 
 // NethelpersRouteFlag wraps RTM_F_* constants.
@@ -2972,11 +3022,11 @@ func (x NethelpersRouteFlag) String() string {
 }
 
 func (NethelpersRouteFlag) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[49].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[50].Descriptor()
 }
 
 func (NethelpersRouteFlag) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[49]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[50]
 }
 
 func (x NethelpersRouteFlag) Number() protoreflect.EnumNumber {
@@ -2985,7 +3035,7 @@ func (x NethelpersRouteFlag) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersRouteFlag.Descriptor instead.
 func (NethelpersRouteFlag) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{49}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{50}
 }
 
 // NethelpersRouteProtocol is a routing protocol.
@@ -3079,11 +3129,11 @@ func (x NethelpersRouteProtocol) String() string {
 }
 
 func (NethelpersRouteProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[50].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[51].Descriptor()
 }
 
 func (NethelpersRouteProtocol) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[50]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[51]
 }
 
 func (x NethelpersRouteProtocol) Number() protoreflect.EnumNumber {
@@ -3092,7 +3142,7 @@ func (x NethelpersRouteProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersRouteProtocol.Descriptor instead.
 func (NethelpersRouteProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{50}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{51}
 }
 
 // NethelpersRouteType is a route type.
@@ -3156,11 +3206,11 @@ func (x NethelpersRouteType) String() string {
 }
 
 func (NethelpersRouteType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[51].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[52].Descriptor()
 }
 
 func (NethelpersRouteType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[51]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[52]
 }
 
 func (x NethelpersRouteType) Number() protoreflect.EnumNumber {
@@ -3169,7 +3219,7 @@ func (x NethelpersRouteType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersRouteType.Descriptor instead.
 func (NethelpersRouteType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{51}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{52}
 }
 
 // NethelpersRoutingRuleAction is a routing rule action.
@@ -3212,11 +3262,11 @@ func (x NethelpersRoutingRuleAction) String() string {
 }
 
 func (NethelpersRoutingRuleAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[52].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[53].Descriptor()
 }
 
 func (NethelpersRoutingRuleAction) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[52]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[53]
 }
 
 func (x NethelpersRoutingRuleAction) Number() protoreflect.EnumNumber {
@@ -3225,7 +3275,7 @@ func (x NethelpersRoutingRuleAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersRoutingRuleAction.Descriptor instead.
 func (NethelpersRoutingRuleAction) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{52}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{53}
 }
 
 // NethelpersRoutingTable is a routing table ID.
@@ -4021,11 +4071,11 @@ func (x NethelpersRoutingTable) String() string {
 }
 
 func (NethelpersRoutingTable) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[53].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[54].Descriptor()
 }
 
 func (NethelpersRoutingTable) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[53]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[54]
 }
 
 func (x NethelpersRoutingTable) Number() protoreflect.EnumNumber {
@@ -4034,7 +4084,7 @@ func (x NethelpersRoutingTable) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersRoutingTable.Descriptor instead.
 func (NethelpersRoutingTable) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{53}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{54}
 }
 
 // NethelpersScope is an address scope.
@@ -4077,11 +4127,11 @@ func (x NethelpersScope) String() string {
 }
 
 func (NethelpersScope) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[54].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[55].Descriptor()
 }
 
 func (NethelpersScope) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[54]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[55]
 }
 
 func (x NethelpersScope) Number() protoreflect.EnumNumber {
@@ -4090,7 +4140,7 @@ func (x NethelpersScope) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersScope.Descriptor instead.
 func (NethelpersScope) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{54}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{55}
 }
 
 // NethelpersVLANProtocol is a VLAN protocol.
@@ -4127,11 +4177,11 @@ func (x NethelpersVLANProtocol) String() string {
 }
 
 func (NethelpersVLANProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[55].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[56].Descriptor()
 }
 
 func (NethelpersVLANProtocol) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[55]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[56]
 }
 
 func (x NethelpersVLANProtocol) Number() protoreflect.EnumNumber {
@@ -4140,7 +4190,7 @@ func (x NethelpersVLANProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersVLANProtocol.Descriptor instead.
 func (NethelpersVLANProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{55}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{56}
 }
 
 // NethelpersWOLMode wraps ethtool.WOLMode for YAML marshaling.
@@ -4192,11 +4242,11 @@ func (x NethelpersWOLMode) String() string {
 }
 
 func (NethelpersWOLMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[56].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[57].Descriptor()
 }
 
 func (NethelpersWOLMode) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[56]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[57]
 }
 
 func (x NethelpersWOLMode) Number() protoreflect.EnumNumber {
@@ -4205,7 +4255,7 @@ func (x NethelpersWOLMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NethelpersWOLMode.Descriptor instead.
 func (NethelpersWOLMode) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{56}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{57}
 }
 
 // BlockEncryptionKeyType describes encryption key type.
@@ -4245,11 +4295,11 @@ func (x BlockEncryptionKeyType) String() string {
 }
 
 func (BlockEncryptionKeyType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[57].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[58].Descriptor()
 }
 
 func (BlockEncryptionKeyType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[57]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[58]
 }
 
 func (x BlockEncryptionKeyType) Number() protoreflect.EnumNumber {
@@ -4258,7 +4308,7 @@ func (x BlockEncryptionKeyType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockEncryptionKeyType.Descriptor instead.
 func (BlockEncryptionKeyType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{57}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{58}
 }
 
 // BlockEncryptionProviderType describes encryption provider type.
@@ -4292,11 +4342,11 @@ func (x BlockEncryptionProviderType) String() string {
 }
 
 func (BlockEncryptionProviderType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[58].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[59].Descriptor()
 }
 
 func (BlockEncryptionProviderType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[58]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[59]
 }
 
 func (x BlockEncryptionProviderType) Number() protoreflect.EnumNumber {
@@ -4305,7 +4355,7 @@ func (x BlockEncryptionProviderType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockEncryptionProviderType.Descriptor instead.
 func (BlockEncryptionProviderType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{58}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{59}
 }
 
 // BlockFilesystemType describes filesystem type.
@@ -4363,11 +4413,11 @@ func (x BlockFilesystemType) String() string {
 }
 
 func (BlockFilesystemType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[59].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[60].Descriptor()
 }
 
 func (BlockFilesystemType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[59]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[60]
 }
 
 func (x BlockFilesystemType) Number() protoreflect.EnumNumber {
@@ -4376,7 +4426,7 @@ func (x BlockFilesystemType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockFilesystemType.Descriptor instead.
 func (BlockFilesystemType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{59}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{60}
 }
 
 // BlockFSParameterType describes Filesystem Parameter type.
@@ -4413,11 +4463,11 @@ func (x BlockFSParameterType) String() string {
 }
 
 func (BlockFSParameterType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[60].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[61].Descriptor()
 }
 
 func (BlockFSParameterType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[60]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[61]
 }
 
 func (x BlockFSParameterType) Number() protoreflect.EnumNumber {
@@ -4426,7 +4476,7 @@ func (x BlockFSParameterType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockFSParameterType.Descriptor instead.
 func (BlockFSParameterType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{60}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{61}
 }
 
 // BlockNFSVersion describes an NFS protocol version.
@@ -4466,11 +4516,11 @@ func (x BlockNFSVersion) String() string {
 }
 
 func (BlockNFSVersion) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[61].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[62].Descriptor()
 }
 
 func (BlockNFSVersion) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[61]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[62]
 }
 
 func (x BlockNFSVersion) Number() protoreflect.EnumNumber {
@@ -4479,7 +4529,7 @@ func (x BlockNFSVersion) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockNFSVersion.Descriptor instead.
 func (BlockNFSVersion) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{61}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{62}
 }
 
 // BlockNFSLocking controls NFSv3 lock coordination.
@@ -4513,11 +4563,11 @@ func (x BlockNFSLocking) String() string {
 }
 
 func (BlockNFSLocking) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[62].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[63].Descriptor()
 }
 
 func (BlockNFSLocking) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[62]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[63]
 }
 
 func (x BlockNFSLocking) Number() protoreflect.EnumNumber {
@@ -4526,7 +4576,7 @@ func (x BlockNFSLocking) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockNFSLocking.Descriptor instead.
 func (BlockNFSLocking) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{62}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{63}
 }
 
 // BlockNFSRecovery controls client behavior after an NFS request times out.
@@ -4563,11 +4613,11 @@ func (x BlockNFSRecovery) String() string {
 }
 
 func (BlockNFSRecovery) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[63].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[64].Descriptor()
 }
 
 func (BlockNFSRecovery) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[63]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[64]
 }
 
 func (x BlockNFSRecovery) Number() protoreflect.EnumNumber {
@@ -4576,7 +4626,7 @@ func (x BlockNFSRecovery) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockNFSRecovery.Descriptor instead.
 func (BlockNFSRecovery) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{63}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{64}
 }
 
 // BlockNFSSecurity identifies an NFS RPC security flavor.
@@ -4610,11 +4660,11 @@ func (x BlockNFSSecurity) String() string {
 }
 
 func (BlockNFSSecurity) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[64].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[65].Descriptor()
 }
 
 func (BlockNFSSecurity) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[64]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[65]
 }
 
 func (x BlockNFSSecurity) Number() protoreflect.EnumNumber {
@@ -4623,7 +4673,7 @@ func (x BlockNFSSecurity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockNFSSecurity.Descriptor instead.
 func (BlockNFSSecurity) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{64}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{65}
 }
 
 // BlockNFSTransport identifies an NFS transport protocol.
@@ -4663,11 +4713,11 @@ func (x BlockNFSTransport) String() string {
 }
 
 func (BlockNFSTransport) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[65].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[66].Descriptor()
 }
 
 func (BlockNFSTransport) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[65]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[66]
 }
 
 func (x BlockNFSTransport) Number() protoreflect.EnumNumber {
@@ -4676,7 +4726,7 @@ func (x BlockNFSTransport) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockNFSTransport.Descriptor instead.
 func (BlockNFSTransport) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{65}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{66}
 }
 
 // BlockVolumePhase describes volume phase.
@@ -4728,11 +4778,11 @@ func (x BlockVolumePhase) String() string {
 }
 
 func (BlockVolumePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[66].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[67].Descriptor()
 }
 
 func (BlockVolumePhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[66]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[67]
 }
 
 func (x BlockVolumePhase) Number() protoreflect.EnumNumber {
@@ -4741,7 +4791,7 @@ func (x BlockVolumePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockVolumePhase.Descriptor instead.
 func (BlockVolumePhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{66}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{67}
 }
 
 // BlockVolumeType describes volume type.
@@ -4790,11 +4840,11 @@ func (x BlockVolumeType) String() string {
 }
 
 func (BlockVolumeType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[67].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[68].Descriptor()
 }
 
 func (BlockVolumeType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[67]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[68]
 }
 
 func (x BlockVolumeType) Number() protoreflect.EnumNumber {
@@ -4803,7 +4853,7 @@ func (x BlockVolumeType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockVolumeType.Descriptor instead.
 func (BlockVolumeType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{67}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{68}
 }
 
 // StorageLVMLogicalVolumeType describes the layout of an LVM logical volume.
@@ -4843,11 +4893,11 @@ func (x StorageLVMLogicalVolumeType) String() string {
 }
 
 func (StorageLVMLogicalVolumeType) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[68].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[69].Descriptor()
 }
 
 func (StorageLVMLogicalVolumeType) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[68]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[69]
 }
 
 func (x StorageLVMLogicalVolumeType) Number() protoreflect.EnumNumber {
@@ -4856,7 +4906,7 @@ func (x StorageLVMLogicalVolumeType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageLVMLogicalVolumeType.Descriptor instead.
 func (StorageLVMLogicalVolumeType) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{68}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{69}
 }
 
 // StorageMDArrayPhase describes the provisioning/sync state of an MD array.
@@ -4902,11 +4952,11 @@ func (x StorageMDArrayPhase) String() string {
 }
 
 func (StorageMDArrayPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[69].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[70].Descriptor()
 }
 
 func (StorageMDArrayPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[69]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[70]
 }
 
 func (x StorageMDArrayPhase) Number() protoreflect.EnumNumber {
@@ -4915,7 +4965,7 @@ func (x StorageMDArrayPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageMDArrayPhase.Descriptor instead.
 func (StorageMDArrayPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{69}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{70}
 }
 
 // StorageMDLevel describes the RAID level of an MD (software RAID) array.
@@ -4946,11 +4996,11 @@ func (x StorageMDLevel) String() string {
 }
 
 func (StorageMDLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[70].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[71].Descriptor()
 }
 
 func (StorageMDLevel) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[70]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[71]
 }
 
 func (x StorageMDLevel) Number() protoreflect.EnumNumber {
@@ -4959,7 +5009,7 @@ func (x StorageMDLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageMDLevel.Descriptor instead.
 func (StorageMDLevel) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{70}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{71}
 }
 
 // StorageMDMetadata describes the on-disk metadata format of an MD (software RAID) array.
@@ -4993,11 +5043,11 @@ func (x StorageMDMetadata) String() string {
 }
 
 func (StorageMDMetadata) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[71].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[72].Descriptor()
 }
 
 func (StorageMDMetadata) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[71]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[72]
 }
 
 func (x StorageMDMetadata) Number() protoreflect.EnumNumber {
@@ -5006,7 +5056,7 @@ func (x StorageMDMetadata) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageMDMetadata.Descriptor instead.
 func (StorageMDMetadata) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{71}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{72}
 }
 
 // StorageStoragePoolPhase describes observed pool attachability, not COSI metadata lifecycle.
@@ -5046,11 +5096,11 @@ func (x StorageStoragePoolPhase) String() string {
 }
 
 func (StorageStoragePoolPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[72].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[73].Descriptor()
 }
 
 func (StorageStoragePoolPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[72]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[73]
 }
 
 func (x StorageStoragePoolPhase) Number() protoreflect.EnumNumber {
@@ -5059,7 +5109,7 @@ func (x StorageStoragePoolPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageStoragePoolPhase.Descriptor instead.
 func (StorageStoragePoolPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{72}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{73}
 }
 
 // StorageStoragePoolVolumePhase describes observed volume attachability, not COSI metadata lifecycle.
@@ -5099,11 +5149,11 @@ func (x StorageStoragePoolVolumePhase) String() string {
 }
 
 func (StorageStoragePoolVolumePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[73].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[74].Descriptor()
 }
 
 func (StorageStoragePoolVolumePhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[73]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[74]
 }
 
 func (x StorageStoragePoolVolumePhase) Number() protoreflect.EnumNumber {
@@ -5112,7 +5162,7 @@ func (x StorageStoragePoolVolumePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageStoragePoolVolumePhase.Descriptor instead.
 func (StorageStoragePoolVolumePhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{73}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{74}
 }
 
 // StorageStoragePoolVolumeCopyPhase describes a copy attempt independently of attachability.
@@ -5164,11 +5214,11 @@ func (x StorageStoragePoolVolumeCopyPhase) String() string {
 }
 
 func (StorageStoragePoolVolumeCopyPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[74].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[75].Descriptor()
 }
 
 func (StorageStoragePoolVolumeCopyPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[74]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[75]
 }
 
 func (x StorageStoragePoolVolumeCopyPhase) Number() protoreflect.EnumNumber {
@@ -5177,7 +5227,7 @@ func (x StorageStoragePoolVolumeCopyPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StorageStoragePoolVolumeCopyPhase.Descriptor instead.
 func (StorageStoragePoolVolumeCopyPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{74}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{75}
 }
 
 // HardwarePCIDriverRebindPhase describes the phase of a PCI driver rebind.
@@ -5220,11 +5270,11 @@ func (x HardwarePCIDriverRebindPhase) String() string {
 }
 
 func (HardwarePCIDriverRebindPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[75].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[76].Descriptor()
 }
 
 func (HardwarePCIDriverRebindPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[75]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[76]
 }
 
 func (x HardwarePCIDriverRebindPhase) Number() protoreflect.EnumNumber {
@@ -5233,7 +5283,7 @@ func (x HardwarePCIDriverRebindPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HardwarePCIDriverRebindPhase.Descriptor instead.
 func (HardwarePCIDriverRebindPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{75}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{76}
 }
 
 // NetworkConfigLayer describes network configuration layers, with lowest priority first.
@@ -5276,11 +5326,11 @@ func (x NetworkConfigLayer) String() string {
 }
 
 func (NetworkConfigLayer) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[76].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[77].Descriptor()
 }
 
 func (NetworkConfigLayer) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[76]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[77]
 }
 
 func (x NetworkConfigLayer) Number() protoreflect.EnumNumber {
@@ -5289,7 +5339,7 @@ func (x NetworkConfigLayer) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NetworkConfigLayer.Descriptor instead.
 func (NetworkConfigLayer) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{76}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{77}
 }
 
 // NetworkOperator enumerates Talos network operators.
@@ -5329,11 +5379,11 @@ func (x NetworkOperator) String() string {
 }
 
 func (NetworkOperator) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[77].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[78].Descriptor()
 }
 
 func (NetworkOperator) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[77]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[78]
 }
 
 func (x NetworkOperator) Number() protoreflect.EnumNumber {
@@ -5342,7 +5392,7 @@ func (x NetworkOperator) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NetworkOperator.Descriptor instead.
 func (NetworkOperator) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{77}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{78}
 }
 
 // ContainersContainerState describes where a container is in its lifecycle (internal representation).
@@ -5397,11 +5447,11 @@ func (x ContainersContainerState) String() string {
 }
 
 func (ContainersContainerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[78].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[79].Descriptor()
 }
 
 func (ContainersContainerState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[78]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[79]
 }
 
 func (x ContainersContainerState) Number() protoreflect.EnumNumber {
@@ -5410,7 +5460,7 @@ func (x ContainersContainerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContainersContainerState.Descriptor instead.
 func (ContainersContainerState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{78}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{79}
 }
 
 // ContainersContainerHealth is the coarse user-facing status.
@@ -5450,11 +5500,11 @@ func (x ContainersContainerHealth) String() string {
 }
 
 func (ContainersContainerHealth) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[79].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[80].Descriptor()
 }
 
 func (ContainersContainerHealth) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[79]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[80]
 }
 
 func (x ContainersContainerHealth) Number() protoreflect.EnumNumber {
@@ -5463,7 +5513,7 @@ func (x ContainersContainerHealth) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContainersContainerHealth.Descriptor instead.
 func (ContainersContainerHealth) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{79}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{80}
 }
 
 // ContainersContainerImagePhase describes the state of a container's image pull.
@@ -5503,11 +5553,11 @@ func (x ContainersContainerImagePhase) String() string {
 }
 
 func (ContainersContainerImagePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[80].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[81].Descriptor()
 }
 
 func (ContainersContainerImagePhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[80]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[81]
 }
 
 func (x ContainersContainerImagePhase) Number() protoreflect.EnumNumber {
@@ -5516,7 +5566,7 @@ func (x ContainersContainerImagePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContainersContainerImagePhase.Descriptor instead.
 func (ContainersContainerImagePhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{80}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{81}
 }
 
 // ContainersContainerInstancePhase describes the state of a container instance's execution.
@@ -5556,11 +5606,11 @@ func (x ContainersContainerInstancePhase) String() string {
 }
 
 func (ContainersContainerInstancePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[81].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[82].Descriptor()
 }
 
 func (ContainersContainerInstancePhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[81]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[82]
 }
 
 func (x ContainersContainerInstancePhase) Number() protoreflect.EnumNumber {
@@ -5569,7 +5619,7 @@ func (x ContainersContainerInstancePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContainersContainerInstancePhase.Descriptor instead.
 func (ContainersContainerInstancePhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{81}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{82}
 }
 
 // ContainersContainerDependencyCondition describes what a container waits for in a container it depends on.
@@ -5603,11 +5653,11 @@ func (x ContainersContainerDependencyCondition) String() string {
 }
 
 func (ContainersContainerDependencyCondition) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[82].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[83].Descriptor()
 }
 
 func (ContainersContainerDependencyCondition) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[82]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[83]
 }
 
 func (x ContainersContainerDependencyCondition) Number() protoreflect.EnumNumber {
@@ -5616,7 +5666,7 @@ func (x ContainersContainerDependencyCondition) Number() protoreflect.EnumNumber
 
 // Deprecated: Use ContainersContainerDependencyCondition.Descriptor instead.
 func (ContainersContainerDependencyCondition) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{82}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{83}
 }
 
 // ContainersContainerRestartPolicy describes when a container is restarted after it exits.
@@ -5653,11 +5703,11 @@ func (x ContainersContainerRestartPolicy) String() string {
 }
 
 func (ContainersContainerRestartPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[83].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[84].Descriptor()
 }
 
 func (ContainersContainerRestartPolicy) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[83]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[84]
 }
 
 func (x ContainersContainerRestartPolicy) Number() protoreflect.EnumNumber {
@@ -5666,7 +5716,7 @@ func (x ContainersContainerRestartPolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContainersContainerRestartPolicy.Descriptor instead.
 func (ContainersContainerRestartPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{83}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{84}
 }
 
 // CriImageCacheStatus describes image cache status type.
@@ -5706,11 +5756,11 @@ func (x CriImageCacheStatus) String() string {
 }
 
 func (CriImageCacheStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[84].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[85].Descriptor()
 }
 
 func (CriImageCacheStatus) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[84]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[85]
 }
 
 func (x CriImageCacheStatus) Number() protoreflect.EnumNumber {
@@ -5719,7 +5769,7 @@ func (x CriImageCacheStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CriImageCacheStatus.Descriptor instead.
 func (CriImageCacheStatus) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{84}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{85}
 }
 
 // CriImageCacheCopyStatus describes image cache copy status type.
@@ -5759,11 +5809,11 @@ func (x CriImageCacheCopyStatus) String() string {
 }
 
 func (CriImageCacheCopyStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[85].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[86].Descriptor()
 }
 
 func (CriImageCacheCopyStatus) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[85]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[86]
 }
 
 func (x CriImageCacheCopyStatus) Number() protoreflect.EnumNumber {
@@ -5772,7 +5822,7 @@ func (x CriImageCacheCopyStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CriImageCacheCopyStatus.Descriptor instead.
 func (CriImageCacheCopyStatus) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{85}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{86}
 }
 
 // EtcdMembershipPhase describes the phase of the etcd cluster membership of this machine.
@@ -5829,11 +5879,11 @@ func (x EtcdMembershipPhase) String() string {
 }
 
 func (EtcdMembershipPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[86].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[87].Descriptor()
 }
 
 func (EtcdMembershipPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[86]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[87]
 }
 
 func (x EtcdMembershipPhase) Number() protoreflect.EnumNumber {
@@ -5842,7 +5892,7 @@ func (x EtcdMembershipPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EtcdMembershipPhase.Descriptor instead.
 func (EtcdMembershipPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{86}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{87}
 }
 
 // HypervisorVirtualMachineDiskPhase describes observed disk attachability, not COSI metadata lifecycle.
@@ -5882,11 +5932,11 @@ func (x HypervisorVirtualMachineDiskPhase) String() string {
 }
 
 func (HypervisorVirtualMachineDiskPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[87].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[88].Descriptor()
 }
 
 func (HypervisorVirtualMachineDiskPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[87]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[88]
 }
 
 func (x HypervisorVirtualMachineDiskPhase) Number() protoreflect.EnumNumber {
@@ -5895,7 +5945,7 @@ func (x HypervisorVirtualMachineDiskPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HypervisorVirtualMachineDiskPhase.Descriptor instead.
 func (HypervisorVirtualMachineDiskPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{87}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{88}
 }
 
 // HypervisorContentLibraryPhase describes observed library availability, not COSI metadata lifecycle.
@@ -5932,11 +5982,11 @@ func (x HypervisorContentLibraryPhase) String() string {
 }
 
 func (HypervisorContentLibraryPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[88].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[89].Descriptor()
 }
 
 func (HypervisorContentLibraryPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[88]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[89]
 }
 
 func (x HypervisorContentLibraryPhase) Number() protoreflect.EnumNumber {
@@ -5945,7 +5995,7 @@ func (x HypervisorContentLibraryPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HypervisorContentLibraryPhase.Descriptor instead.
 func (HypervisorContentLibraryPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{88}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{89}
 }
 
 // HypervisorCloudInitPhase describes observed seed availability, not COSI metadata lifecycle.
@@ -5982,11 +6032,11 @@ func (x HypervisorCloudInitPhase) String() string {
 }
 
 func (HypervisorCloudInitPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[89].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[90].Descriptor()
 }
 
 func (HypervisorCloudInitPhase) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[89]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[90]
 }
 
 func (x HypervisorCloudInitPhase) Number() protoreflect.EnumNumber {
@@ -5995,7 +6045,7 @@ func (x HypervisorCloudInitPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HypervisorCloudInitPhase.Descriptor instead.
 func (HypervisorCloudInitPhase) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{89}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{90}
 }
 
 // KubespanPeerState is KubeSpan peer current state.
@@ -6032,11 +6082,11 @@ func (x KubespanPeerState) String() string {
 }
 
 func (KubespanPeerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_resource_definitions_enums_enums_proto_enumTypes[90].Descriptor()
+	return file_resource_definitions_enums_enums_proto_enumTypes[91].Descriptor()
 }
 
 func (KubespanPeerState) Type() protoreflect.EnumType {
-	return &file_resource_definitions_enums_enums_proto_enumTypes[90]
+	return &file_resource_definitions_enums_enums_proto_enumTypes[91]
 }
 
 func (x KubespanPeerState) Number() protoreflect.EnumNumber {
@@ -6045,7 +6095,7 @@ func (x KubespanPeerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use KubespanPeerState.Descriptor instead.
 func (KubespanPeerState) EnumDescriptor() ([]byte, []int) {
-	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{90}
+	return file_resource_definitions_enums_enums_proto_rawDescGZIP(), []int{91}
 }
 
 var File_resource_definitions_enums_enums_proto protoreflect.FileDescriptor
@@ -6083,7 +6133,11 @@ const file_resource_definitions_enums_enums_proto_rawDesc = "" +
 	"\x10RuntimeFIPSState\x12\x17\n" +
 	"\x13FIPS_STATE_DISABLED\x10\x00\x12\x16\n" +
 	"\x12FIPS_STATE_ENABLED\x10\x01\x12\x15\n" +
-	"\x11FIPS_STATE_STRICT\x10\x02*\xec\x01\n" +
+	"\x11FIPS_STATE_STRICT\x10\x02*m\n" +
+	"\x14RuntimeTPMClearState\x12\x18\n" +
+	"\x14TPM_CLEAR_STATE_NONE\x10\x00\x12\x1b\n" +
+	"\x17TPM_CLEAR_STATE_CONFIRM\x10\x01\x12\x1e\n" +
+	"\x1aTPM_CLEAR_STATE_UNATTENDED\x10\x02*\xec\x01\n" +
 	"\x1dRuntimeUnattendedInstallPhase\x12$\n" +
 	" UNATTENDED_INSTALL_PHASE_PENDING\x10\x00\x12'\n" +
 	"#UNATTENDED_INSTALL_PHASE_INSTALLING\x10\x01\x12&\n" +
@@ -6951,7 +7005,7 @@ func file_resource_definitions_enums_enums_proto_rawDescGZIP() []byte {
 	return file_resource_definitions_enums_enums_proto_rawDescData
 }
 
-var file_resource_definitions_enums_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 91)
+var file_resource_definitions_enums_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 92)
 var file_resource_definitions_enums_enums_proto_goTypes = []any{
 	(RuntimeKernelModuleState)(0),                               // 0: talos.resource.definitions.enums.RuntimeKernelModuleState
 	(RuntimeKernelModuleType)(0),                                // 1: talos.resource.definitions.enums.RuntimeKernelModuleType
@@ -6959,91 +7013,92 @@ var file_resource_definitions_enums_enums_proto_goTypes = []any{
 	(RuntimeSELinuxState)(0),                                    // 3: talos.resource.definitions.enums.RuntimeSELinuxState
 	(RuntimeLockdownState)(0),                                   // 4: talos.resource.definitions.enums.RuntimeLockdownState
 	(RuntimeFIPSState)(0),                                       // 5: talos.resource.definitions.enums.RuntimeFIPSState
-	(RuntimeUnattendedInstallPhase)(0),                          // 6: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
-	(MachineType)(0),                                            // 7: talos.resource.definitions.enums.MachineType
-	(HypervisorhelpersPowerState)(0),                            // 8: talos.resource.definitions.enums.HypervisorhelpersPowerState
-	(HypervisorhelpersVirtualMachineDiskBus)(0),                 // 9: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskBus
-	(HypervisorhelpersVirtualMachineDiskFormat)(0),              // 10: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskFormat
-	(HypervisorhelpersVirtualMachineDiskType)(0),                // 11: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskType
-	(HypervisorhelpersVirtualMachineProfileCPUMode)(0),          // 12: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileCPUMode
-	(HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy)(0), // 13: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy
-	(HypervisorhelpersVirtualMachineProfileRTCTickPolicy)(0),    // 14: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileRTCTickPolicy
-	(HypervisorhelpersVirtualMachineProfilePITTickPolicy)(0),    // 15: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfilePITTickPolicy
-	(HypervisorhelpersVirtualMachinePowerState)(0),              // 16: talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerState
-	(HypervisorhelpersVirtualMachineStage)(0),                   // 17: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineStage
-	(HypervisorhelpersVirtualMachineFirmwareType)(0),            // 18: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineFirmwareType
-	(HypervisorhelpersVirtualMachineInterfaceAttachment)(0),     // 19: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineInterfaceAttachment
-	(HypervisorhelpersVirtualMachineNUMAMode)(0),                // 20: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineNUMAMode
-	(NethelpersAddressFlag)(0),                                  // 21: talos.resource.definitions.enums.NethelpersAddressFlag
-	(NethelpersAddressSortAlgorithm)(0),                         // 22: talos.resource.definitions.enums.NethelpersAddressSortAlgorithm
-	(NethelpersADLACPActive)(0),                                 // 23: talos.resource.definitions.enums.NethelpersADLACPActive
-	(NethelpersADSelect)(0),                                     // 24: talos.resource.definitions.enums.NethelpersADSelect
-	(NethelpersARPAllTargets)(0),                                // 25: talos.resource.definitions.enums.NethelpersARPAllTargets
-	(NethelpersARPValidate)(0),                                  // 26: talos.resource.definitions.enums.NethelpersARPValidate
-	(NethelpersAutoHostnameKind)(0),                             // 27: talos.resource.definitions.enums.NethelpersAutoHostnameKind
-	(NethelpersBGPSessionState)(0),                              // 28: talos.resource.definitions.enums.NethelpersBGPSessionState
-	(NethelpersBondMode)(0),                                     // 29: talos.resource.definitions.enums.NethelpersBondMode
-	(NethelpersBondXmitHashPolicy)(0),                           // 30: talos.resource.definitions.enums.NethelpersBondXmitHashPolicy
-	(NethelpersClientIdentifier)(0),                             // 31: talos.resource.definitions.enums.NethelpersClientIdentifier
-	(NethelpersConntrackState)(0),                               // 32: talos.resource.definitions.enums.NethelpersConntrackState
-	(NethelpersDNSProtocol)(0),                                  // 33: talos.resource.definitions.enums.NethelpersDNSProtocol
-	(NethelpersDuplex)(0),                                       // 34: talos.resource.definitions.enums.NethelpersDuplex
-	(NethelpersFailOverMAC)(0),                                  // 35: talos.resource.definitions.enums.NethelpersFailOverMAC
-	(NethelpersFamily)(0),                                       // 36: talos.resource.definitions.enums.NethelpersFamily
-	(NethelpersICMPType)(0),                                     // 37: talos.resource.definitions.enums.NethelpersICMPType
-	(NethelpersLACPRate)(0),                                     // 38: talos.resource.definitions.enums.NethelpersLACPRate
-	(NethelpersLinkType)(0),                                     // 39: talos.resource.definitions.enums.NethelpersLinkType
-	(NethelpersMacvlanMode)(0),                                  // 40: talos.resource.definitions.enums.NethelpersMacvlanMode
-	(NethelpersMatchOperator)(0),                                // 41: talos.resource.definitions.enums.NethelpersMatchOperator
-	(NethelpersNfTablesChainHook)(0),                            // 42: talos.resource.definitions.enums.NethelpersNfTablesChainHook
-	(NethelpersNfTablesChainPriority)(0),                        // 43: talos.resource.definitions.enums.NethelpersNfTablesChainPriority
-	(NethelpersNfTablesVerdict)(0),                              // 44: talos.resource.definitions.enums.NethelpersNfTablesVerdict
-	(NethelpersOperationalState)(0),                             // 45: talos.resource.definitions.enums.NethelpersOperationalState
-	(NethelpersPort)(0),                                         // 46: talos.resource.definitions.enums.NethelpersPort
-	(NethelpersPrimaryReselect)(0),                              // 47: talos.resource.definitions.enums.NethelpersPrimaryReselect
-	(NethelpersProtocol)(0),                                     // 48: talos.resource.definitions.enums.NethelpersProtocol
-	(NethelpersRouteFlag)(0),                                    // 49: talos.resource.definitions.enums.NethelpersRouteFlag
-	(NethelpersRouteProtocol)(0),                                // 50: talos.resource.definitions.enums.NethelpersRouteProtocol
-	(NethelpersRouteType)(0),                                    // 51: talos.resource.definitions.enums.NethelpersRouteType
-	(NethelpersRoutingRuleAction)(0),                            // 52: talos.resource.definitions.enums.NethelpersRoutingRuleAction
-	(NethelpersRoutingTable)(0),                                 // 53: talos.resource.definitions.enums.NethelpersRoutingTable
-	(NethelpersScope)(0),                                        // 54: talos.resource.definitions.enums.NethelpersScope
-	(NethelpersVLANProtocol)(0),                                 // 55: talos.resource.definitions.enums.NethelpersVLANProtocol
-	(NethelpersWOLMode)(0),                                      // 56: talos.resource.definitions.enums.NethelpersWOLMode
-	(BlockEncryptionKeyType)(0),                                 // 57: talos.resource.definitions.enums.BlockEncryptionKeyType
-	(BlockEncryptionProviderType)(0),                            // 58: talos.resource.definitions.enums.BlockEncryptionProviderType
-	(BlockFilesystemType)(0),                                    // 59: talos.resource.definitions.enums.BlockFilesystemType
-	(BlockFSParameterType)(0),                                   // 60: talos.resource.definitions.enums.BlockFSParameterType
-	(BlockNFSVersion)(0),                                        // 61: talos.resource.definitions.enums.BlockNFSVersion
-	(BlockNFSLocking)(0),                                        // 62: talos.resource.definitions.enums.BlockNFSLocking
-	(BlockNFSRecovery)(0),                                       // 63: talos.resource.definitions.enums.BlockNFSRecovery
-	(BlockNFSSecurity)(0),                                       // 64: talos.resource.definitions.enums.BlockNFSSecurity
-	(BlockNFSTransport)(0),                                      // 65: talos.resource.definitions.enums.BlockNFSTransport
-	(BlockVolumePhase)(0),                                       // 66: talos.resource.definitions.enums.BlockVolumePhase
-	(BlockVolumeType)(0),                                        // 67: talos.resource.definitions.enums.BlockVolumeType
-	(StorageLVMLogicalVolumeType)(0),                            // 68: talos.resource.definitions.enums.StorageLVMLogicalVolumeType
-	(StorageMDArrayPhase)(0),                                    // 69: talos.resource.definitions.enums.StorageMDArrayPhase
-	(StorageMDLevel)(0),                                         // 70: talos.resource.definitions.enums.StorageMDLevel
-	(StorageMDMetadata)(0),                                      // 71: talos.resource.definitions.enums.StorageMDMetadata
-	(StorageStoragePoolPhase)(0),                                // 72: talos.resource.definitions.enums.StorageStoragePoolPhase
-	(StorageStoragePoolVolumePhase)(0),                          // 73: talos.resource.definitions.enums.StorageStoragePoolVolumePhase
-	(StorageStoragePoolVolumeCopyPhase)(0),                      // 74: talos.resource.definitions.enums.StorageStoragePoolVolumeCopyPhase
-	(HardwarePCIDriverRebindPhase)(0),                           // 75: talos.resource.definitions.enums.HardwarePCIDriverRebindPhase
-	(NetworkConfigLayer)(0),                                     // 76: talos.resource.definitions.enums.NetworkConfigLayer
-	(NetworkOperator)(0),                                        // 77: talos.resource.definitions.enums.NetworkOperator
-	(ContainersContainerState)(0),                               // 78: talos.resource.definitions.enums.ContainersContainerState
-	(ContainersContainerHealth)(0),                              // 79: talos.resource.definitions.enums.ContainersContainerHealth
-	(ContainersContainerImagePhase)(0),                          // 80: talos.resource.definitions.enums.ContainersContainerImagePhase
-	(ContainersContainerInstancePhase)(0),                       // 81: talos.resource.definitions.enums.ContainersContainerInstancePhase
-	(ContainersContainerDependencyCondition)(0),                 // 82: talos.resource.definitions.enums.ContainersContainerDependencyCondition
-	(ContainersContainerRestartPolicy)(0),                       // 83: talos.resource.definitions.enums.ContainersContainerRestartPolicy
-	(CriImageCacheStatus)(0),                                    // 84: talos.resource.definitions.enums.CriImageCacheStatus
-	(CriImageCacheCopyStatus)(0),                                // 85: talos.resource.definitions.enums.CriImageCacheCopyStatus
-	(EtcdMembershipPhase)(0),                                    // 86: talos.resource.definitions.enums.EtcdMembershipPhase
-	(HypervisorVirtualMachineDiskPhase)(0),                      // 87: talos.resource.definitions.enums.HypervisorVirtualMachineDiskPhase
-	(HypervisorContentLibraryPhase)(0),                          // 88: talos.resource.definitions.enums.HypervisorContentLibraryPhase
-	(HypervisorCloudInitPhase)(0),                               // 89: talos.resource.definitions.enums.HypervisorCloudInitPhase
-	(KubespanPeerState)(0),                                      // 90: talos.resource.definitions.enums.KubespanPeerState
+	(RuntimeTPMClearState)(0),                                   // 6: talos.resource.definitions.enums.RuntimeTPMClearState
+	(RuntimeUnattendedInstallPhase)(0),                          // 7: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
+	(MachineType)(0),                                            // 8: talos.resource.definitions.enums.MachineType
+	(HypervisorhelpersPowerState)(0),                            // 9: talos.resource.definitions.enums.HypervisorhelpersPowerState
+	(HypervisorhelpersVirtualMachineDiskBus)(0),                 // 10: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskBus
+	(HypervisorhelpersVirtualMachineDiskFormat)(0),              // 11: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskFormat
+	(HypervisorhelpersVirtualMachineDiskType)(0),                // 12: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineDiskType
+	(HypervisorhelpersVirtualMachineProfileCPUMode)(0),          // 13: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileCPUMode
+	(HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy)(0), // 14: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileCPUFeaturePolicy
+	(HypervisorhelpersVirtualMachineProfileRTCTickPolicy)(0),    // 15: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfileRTCTickPolicy
+	(HypervisorhelpersVirtualMachineProfilePITTickPolicy)(0),    // 16: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineProfilePITTickPolicy
+	(HypervisorhelpersVirtualMachinePowerState)(0),              // 17: talos.resource.definitions.enums.HypervisorhelpersVirtualMachinePowerState
+	(HypervisorhelpersVirtualMachineStage)(0),                   // 18: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineStage
+	(HypervisorhelpersVirtualMachineFirmwareType)(0),            // 19: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineFirmwareType
+	(HypervisorhelpersVirtualMachineInterfaceAttachment)(0),     // 20: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineInterfaceAttachment
+	(HypervisorhelpersVirtualMachineNUMAMode)(0),                // 21: talos.resource.definitions.enums.HypervisorhelpersVirtualMachineNUMAMode
+	(NethelpersAddressFlag)(0),                                  // 22: talos.resource.definitions.enums.NethelpersAddressFlag
+	(NethelpersAddressSortAlgorithm)(0),                         // 23: talos.resource.definitions.enums.NethelpersAddressSortAlgorithm
+	(NethelpersADLACPActive)(0),                                 // 24: talos.resource.definitions.enums.NethelpersADLACPActive
+	(NethelpersADSelect)(0),                                     // 25: talos.resource.definitions.enums.NethelpersADSelect
+	(NethelpersARPAllTargets)(0),                                // 26: talos.resource.definitions.enums.NethelpersARPAllTargets
+	(NethelpersARPValidate)(0),                                  // 27: talos.resource.definitions.enums.NethelpersARPValidate
+	(NethelpersAutoHostnameKind)(0),                             // 28: talos.resource.definitions.enums.NethelpersAutoHostnameKind
+	(NethelpersBGPSessionState)(0),                              // 29: talos.resource.definitions.enums.NethelpersBGPSessionState
+	(NethelpersBondMode)(0),                                     // 30: talos.resource.definitions.enums.NethelpersBondMode
+	(NethelpersBondXmitHashPolicy)(0),                           // 31: talos.resource.definitions.enums.NethelpersBondXmitHashPolicy
+	(NethelpersClientIdentifier)(0),                             // 32: talos.resource.definitions.enums.NethelpersClientIdentifier
+	(NethelpersConntrackState)(0),                               // 33: talos.resource.definitions.enums.NethelpersConntrackState
+	(NethelpersDNSProtocol)(0),                                  // 34: talos.resource.definitions.enums.NethelpersDNSProtocol
+	(NethelpersDuplex)(0),                                       // 35: talos.resource.definitions.enums.NethelpersDuplex
+	(NethelpersFailOverMAC)(0),                                  // 36: talos.resource.definitions.enums.NethelpersFailOverMAC
+	(NethelpersFamily)(0),                                       // 37: talos.resource.definitions.enums.NethelpersFamily
+	(NethelpersICMPType)(0),                                     // 38: talos.resource.definitions.enums.NethelpersICMPType
+	(NethelpersLACPRate)(0),                                     // 39: talos.resource.definitions.enums.NethelpersLACPRate
+	(NethelpersLinkType)(0),                                     // 40: talos.resource.definitions.enums.NethelpersLinkType
+	(NethelpersMacvlanMode)(0),                                  // 41: talos.resource.definitions.enums.NethelpersMacvlanMode
+	(NethelpersMatchOperator)(0),                                // 42: talos.resource.definitions.enums.NethelpersMatchOperator
+	(NethelpersNfTablesChainHook)(0),                            // 43: talos.resource.definitions.enums.NethelpersNfTablesChainHook
+	(NethelpersNfTablesChainPriority)(0),                        // 44: talos.resource.definitions.enums.NethelpersNfTablesChainPriority
+	(NethelpersNfTablesVerdict)(0),                              // 45: talos.resource.definitions.enums.NethelpersNfTablesVerdict
+	(NethelpersOperationalState)(0),                             // 46: talos.resource.definitions.enums.NethelpersOperationalState
+	(NethelpersPort)(0),                                         // 47: talos.resource.definitions.enums.NethelpersPort
+	(NethelpersPrimaryReselect)(0),                              // 48: talos.resource.definitions.enums.NethelpersPrimaryReselect
+	(NethelpersProtocol)(0),                                     // 49: talos.resource.definitions.enums.NethelpersProtocol
+	(NethelpersRouteFlag)(0),                                    // 50: talos.resource.definitions.enums.NethelpersRouteFlag
+	(NethelpersRouteProtocol)(0),                                // 51: talos.resource.definitions.enums.NethelpersRouteProtocol
+	(NethelpersRouteType)(0),                                    // 52: talos.resource.definitions.enums.NethelpersRouteType
+	(NethelpersRoutingRuleAction)(0),                            // 53: talos.resource.definitions.enums.NethelpersRoutingRuleAction
+	(NethelpersRoutingTable)(0),                                 // 54: talos.resource.definitions.enums.NethelpersRoutingTable
+	(NethelpersScope)(0),                                        // 55: talos.resource.definitions.enums.NethelpersScope
+	(NethelpersVLANProtocol)(0),                                 // 56: talos.resource.definitions.enums.NethelpersVLANProtocol
+	(NethelpersWOLMode)(0),                                      // 57: talos.resource.definitions.enums.NethelpersWOLMode
+	(BlockEncryptionKeyType)(0),                                 // 58: talos.resource.definitions.enums.BlockEncryptionKeyType
+	(BlockEncryptionProviderType)(0),                            // 59: talos.resource.definitions.enums.BlockEncryptionProviderType
+	(BlockFilesystemType)(0),                                    // 60: talos.resource.definitions.enums.BlockFilesystemType
+	(BlockFSParameterType)(0),                                   // 61: talos.resource.definitions.enums.BlockFSParameterType
+	(BlockNFSVersion)(0),                                        // 62: talos.resource.definitions.enums.BlockNFSVersion
+	(BlockNFSLocking)(0),                                        // 63: talos.resource.definitions.enums.BlockNFSLocking
+	(BlockNFSRecovery)(0),                                       // 64: talos.resource.definitions.enums.BlockNFSRecovery
+	(BlockNFSSecurity)(0),                                       // 65: talos.resource.definitions.enums.BlockNFSSecurity
+	(BlockNFSTransport)(0),                                      // 66: talos.resource.definitions.enums.BlockNFSTransport
+	(BlockVolumePhase)(0),                                       // 67: talos.resource.definitions.enums.BlockVolumePhase
+	(BlockVolumeType)(0),                                        // 68: talos.resource.definitions.enums.BlockVolumeType
+	(StorageLVMLogicalVolumeType)(0),                            // 69: talos.resource.definitions.enums.StorageLVMLogicalVolumeType
+	(StorageMDArrayPhase)(0),                                    // 70: talos.resource.definitions.enums.StorageMDArrayPhase
+	(StorageMDLevel)(0),                                         // 71: talos.resource.definitions.enums.StorageMDLevel
+	(StorageMDMetadata)(0),                                      // 72: talos.resource.definitions.enums.StorageMDMetadata
+	(StorageStoragePoolPhase)(0),                                // 73: talos.resource.definitions.enums.StorageStoragePoolPhase
+	(StorageStoragePoolVolumePhase)(0),                          // 74: talos.resource.definitions.enums.StorageStoragePoolVolumePhase
+	(StorageStoragePoolVolumeCopyPhase)(0),                      // 75: talos.resource.definitions.enums.StorageStoragePoolVolumeCopyPhase
+	(HardwarePCIDriverRebindPhase)(0),                           // 76: talos.resource.definitions.enums.HardwarePCIDriverRebindPhase
+	(NetworkConfigLayer)(0),                                     // 77: talos.resource.definitions.enums.NetworkConfigLayer
+	(NetworkOperator)(0),                                        // 78: talos.resource.definitions.enums.NetworkOperator
+	(ContainersContainerState)(0),                               // 79: talos.resource.definitions.enums.ContainersContainerState
+	(ContainersContainerHealth)(0),                              // 80: talos.resource.definitions.enums.ContainersContainerHealth
+	(ContainersContainerImagePhase)(0),                          // 81: talos.resource.definitions.enums.ContainersContainerImagePhase
+	(ContainersContainerInstancePhase)(0),                       // 82: talos.resource.definitions.enums.ContainersContainerInstancePhase
+	(ContainersContainerDependencyCondition)(0),                 // 83: talos.resource.definitions.enums.ContainersContainerDependencyCondition
+	(ContainersContainerRestartPolicy)(0),                       // 84: talos.resource.definitions.enums.ContainersContainerRestartPolicy
+	(CriImageCacheStatus)(0),                                    // 85: talos.resource.definitions.enums.CriImageCacheStatus
+	(CriImageCacheCopyStatus)(0),                                // 86: talos.resource.definitions.enums.CriImageCacheCopyStatus
+	(EtcdMembershipPhase)(0),                                    // 87: talos.resource.definitions.enums.EtcdMembershipPhase
+	(HypervisorVirtualMachineDiskPhase)(0),                      // 88: talos.resource.definitions.enums.HypervisorVirtualMachineDiskPhase
+	(HypervisorContentLibraryPhase)(0),                          // 89: talos.resource.definitions.enums.HypervisorContentLibraryPhase
+	(HypervisorCloudInitPhase)(0),                               // 90: talos.resource.definitions.enums.HypervisorCloudInitPhase
+	(KubespanPeerState)(0),                                      // 91: talos.resource.definitions.enums.KubespanPeerState
 }
 var file_resource_definitions_enums_enums_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -7063,7 +7118,7 @@ func file_resource_definitions_enums_enums_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resource_definitions_enums_enums_proto_rawDesc), len(file_resource_definitions_enums_enums_proto_rawDesc)),
-			NumEnums:      91,
+			NumEnums:      92,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,
