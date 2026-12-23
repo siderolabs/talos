@@ -36,7 +36,8 @@ type fakeMDProvisioner struct {
 	// md.ErrNotFound, matching the real FindDeviceByMember contract.
 	findByMember map[string]string
 	// details maps md node -> Detail returned by DetailDevice.
-	details map[string]md.Detail
+	details      map[string]md.Detail
+	detailMisses int
 	// syncAction maps md node -> current sync action (default idle).
 	syncAction map[string]md.SyncAction
 	// syncActionErr maps md node -> error returned when reading its sync action.
@@ -142,6 +143,8 @@ func (f *fakeMDProvisioner) DetailDevice(_ context.Context, device string) (md.D
 	if d, ok := f.details[device]; ok {
 		return d, nil
 	}
+
+	f.detailMisses++
 
 	return md.Detail{}, md.ErrNotFound
 }
@@ -255,6 +258,7 @@ func (f *fakeMDProvisioner) reset() {
 
 	f.findByMember = map[string]string{}
 	f.details = map[string]md.Detail{}
+	f.detailMisses = 0
 	f.syncAction = map[string]md.SyncAction{}
 	f.syncActionErr = map[string]error{}
 	f.inSync = map[string][]string{}
@@ -924,6 +928,72 @@ func (suite *MDArrayReconcileSuite) TestUnmanagedArrayNotSuppressedBySpecNameCol
 
 	ctest.AssertResource(suite, "md127", func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
 		asrt.False(status.TypedSpec().Unmanaged)
+	})
+}
+
+func (suite *MDArrayReconcileSuite) TestUnmanagedDetailFailureDoesNotStarveHealthyOrKeepRemoved() {
+	suite.md.with(func(f *fakeMDProvisioner) {
+		f.arrays = []string{"/dev/md120", "/dev/md121", "/dev/md122"}
+		for i, dev := range f.arrays {
+			member := fmt.Sprintf("/dev/test-member-%d", i)
+			f.details[dev] = md.Detail{Level: "raid1", Name: fmt.Sprintf("talos:test%d", i), UUID: fmt.Sprintf("test-uuid-%d", i), Members: []string{member}}
+			f.findByMember[member] = dev
+		}
+	})
+
+	createDisk(&suite.DefaultSuite, "nvme0n1", "/dev/nvme0n1", "nvme")
+
+	for _, id := range []string{"md-name-talos:test0", "md-name-talos:test1", "md-name-talos:test2"} {
+		ctest.AssertResource(suite, id, func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
+			asrt.True(status.TypedSpec().Unmanaged)
+		})
+	}
+
+	suite.md.with(func(f *fakeMDProvisioner) {
+		delete(f.details, "/dev/md120")
+		f.arrays = []string{"/dev/md120", "/dev/md121", "/dev/md123"}
+		f.details["/dev/md123"] = md.Detail{Level: "raid1", Name: "talos:new", UUID: "new-uuid", Members: []string{"/dev/test-member-new"}}
+	})
+
+	refresh := storageres.NewMDRefreshRequest(storageres.NamespaceName, storageres.RefreshID)
+	suite.Create(refresh)
+	ctest.AssertResource(suite, "md-name-talos:new", func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Unmanaged)
+	})
+	ctest.AssertResource(suite, "md-name-talos:test0", func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Unmanaged)
+	})
+	ctest.AssertNoResource[*storageres.MDArrayStatus](suite, "md-name-talos:test2")
+}
+
+func (suite *MDArrayReconcileSuite) TestUnmanagedDetailFailurePreservesStatus() {
+	suite.md.with(func(f *fakeMDProvisioner) {
+		f.details["/dev/md127"] = md.Detail{
+			Level: "raid1", Name: "talos:boot", UUID: "1234-uuid", Members: []string{"/dev/nvme0n1"},
+		}
+		f.arrays = []string{"/dev/md127"}
+	})
+	createDisk(&suite.DefaultSuite, "nvme0n1", "/dev/nvme0n1", "nvme")
+	ctest.AssertResource(suite, "md-name-talos:boot", func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Unmanaged)
+	})
+
+	suite.md.with(func(f *fakeMDProvisioner) {
+		delete(f.details, "/dev/md127")
+		f.findByMember["/dev/nvme0n1"] = "/dev/md127"
+	})
+
+	refresh := storageres.NewMDRefreshRequest(storageres.NamespaceName, storageres.RefreshID)
+	suite.Create(refresh)
+	suite.eventually(func() bool {
+		misses := 0
+
+		suite.md.with(func(f *fakeMDProvisioner) { misses = f.detailMisses })
+
+		return misses > 0
+	})
+	ctest.AssertResource(suite, "md-name-talos:boot", func(status *storageres.MDArrayStatus, asrt *assert.Assertions) {
+		asrt.True(status.TypedSpec().Unmanaged)
 	})
 }
 
