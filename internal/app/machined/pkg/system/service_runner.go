@@ -227,7 +227,7 @@ func (svcrunner *ServiceRunner) Run(notifyChannels ...chan<- struct{}) error {
 
 	if dependencies := svcrunner.service.DependsOn(svcrunner.runtime); len(dependencies) > 0 {
 		serviceConditions := xslices.Map(dependencies, func(dep string) conditions.Condition {
-			return waitForService(instance, []StateEvent{StateEventUp}, dep)
+			return waitForService(svcrunner.instance, []StateEvent{StateEventUp}, dep)
 		})
 		serviceDependencies := conditions.WaitForAll(serviceConditions...)
 

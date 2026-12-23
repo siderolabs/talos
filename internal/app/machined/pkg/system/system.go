@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/go-multierror"
 	"github.com/siderolabs/gen/maps"
 	"github.com/siderolabs/gen/xslices"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/events"
@@ -185,30 +186,9 @@ func (s *singleton) Start(serviceIDs ...string) error {
 		s.wg.Add(1)
 
 		go func(id string, svcrunner *ServiceRunner) {
-			err := func() error {
-				defer func() {
-					s.runningMu.Lock()
-					delete(s.running, id)
-					s.runningMu.Unlock()
-				}()
-				defer s.wg.Done()
+			defer s.wg.Done()
 
-				return svcrunner.Run(runNotify)
-			}()
-
-			switch {
-			case err == nil:
-				svcrunner.UpdateState(context.Background(), events.StateFinished, "Service finished successfully")
-			case errors.Is(err, ErrSkip):
-				svcrunner.UpdateState(context.Background(), events.StateSkipped, "Service skipped")
-			default:
-				msg := err.Error()
-				if len(msg) > 0 {
-					msg = strings.ToUpper(msg[:1]) + msg[1:]
-				}
-
-				svcrunner.UpdateState(context.Background(), events.StateFailed, "%s", msg)
-			}
+			s.finishRun(id, svcrunner, svcrunner.Run(runNotify))
 		}(id, svcrunner)
 
 		// wait for svcrunner.Run to enter the running phase, and then return
@@ -216,6 +196,41 @@ func (s *singleton) Start(serviceIDs ...string) error {
 	}
 
 	return multiErr.ErrorOrNil()
+}
+
+// finishRun records the result of the service run which has just ended.
+//
+// The service is removed from the running list and moved to the terminal state under the same lock, so a service
+// which is not in the running list has no state updates pending from its previous run.
+func (s *singleton) finishRun(id string, svcrunner *ServiceRunner, err error) {
+	s.runningMu.Lock()
+	defer s.runningMu.Unlock()
+
+	delete(s.running, id)
+
+	switch {
+	case err == nil:
+		svcrunner.UpdateState(context.Background(), events.StateFinished, "Service finished successfully")
+	case errors.Is(err, ErrSkip):
+		svcrunner.UpdateState(context.Background(), events.StateSkipped, "Service skipped")
+	default:
+		msg := err.Error()
+		if len(msg) > 0 {
+			msg = strings.ToUpper(msg[:1]) + msg[1:]
+		}
+
+		svcrunner.UpdateState(context.Background(), events.StateFailed, "%s", msg)
+	}
+}
+
+// isRunning checks if the service is in the running list.
+func (s *singleton) isRunning(id string) bool {
+	s.runningMu.Lock()
+	defer s.runningMu.Unlock()
+
+	_, running := s.running[id]
+
+	return running
 }
 
 // StartAll starts all the services.
@@ -274,7 +289,9 @@ func (s *singleton) PreShutdown(ctx context.Context) error {
 	return multiErr.ErrorOrNil()
 }
 
-// Stop will initiate a shutdown of the specified service.
+// Stop will initiate a shutdown of the specified service, and wait for it to stop.
+//
+// Services which are not running are skipped: Stop doesn't prevent them from being started later.
 func (s *singleton) Stop(ctx context.Context, serviceIDs ...string) (err error) {
 	if len(serviceIDs) == 0 {
 		return err
@@ -373,6 +390,11 @@ func (s *singleton) stopServices(ctx context.Context, services []string, waitFor
 
 		// build a list of dependencies to wait for before stopping each of the services
 		for name, svcrunner := range servicesToStop {
+			if !s.isRunning(name) {
+				// nothing to wait for, and if the service was never started, it is not going to be 'down'
+				continue
+			}
+
 			for _, dependency := range svcrunner.service.DependsOn(s.runtime) {
 				reverseDependencies[dependency] = append(reverseDependencies[dependency], name)
 			}
@@ -382,36 +404,61 @@ func (s *singleton) stopServices(ctx context.Context, services []string, waitFor
 	s.mu.Unlock()
 
 	// shutdown all the services waiting for rev deps
-	var shutdownWg sync.WaitGroup
+	var eg errgroup.Group
 
 	// wait max 30 seconds for reverse deps to shut down
 	shutdownCtx, shutdownCtxCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer shutdownCtxCancel()
 
-	stoppedConds := make([]conditions.Condition, 0, len(servicesToStop))
+	for name := range servicesToStop {
+		reverseDeps := reverseDependencies[name]
 
-	for name, svcrunner := range servicesToStop {
-		shutdownWg.Add(1)
-
-		stoppedConds = append(stoppedConds, waitForService(s, []StateEvent{StateEventDown}, name))
-
-		go func(svcrunner *ServiceRunner, reverseDeps []string) {
-			defer shutdownWg.Done()
-
+		eg.Go(func() error {
 			conds := xslices.Map(reverseDeps, func(dep string) conditions.Condition { return waitForService(s, []StateEvent{StateEventDown}, dep) })
 			allDeps := conditions.WaitForAll(conds...)
 
 			if err := allDeps.Wait(shutdownCtx); err != nil {
-				log.Printf("gave up on %s while stopping %q", allDeps, svcrunner.id)
+				log.Printf("gave up on %s while stopping %q", allDeps, name)
 			}
 
-			svcrunner.Shutdown()
-		}(svcrunner, reverseDependencies[name])
+			return s.stopService(ctx, name)
+		})
 	}
 
-	shutdownWg.Wait()
+	return eg.Wait()
+}
 
-	return conditions.WaitForAll(stoppedConds...).Wait(ctx)
+// stopService stops the current run of the service, and waits for it to be down.
+//
+// If the service is not running, there is nothing to stop.
+func (s *singleton) stopService(ctx context.Context, id string) error {
+	downCh := make(chan struct{}, 1)
+
+	// Start() holds the same lock, so the service can't be (re)started between the check, the subscription and
+	// the shutdown request. Otherwise Start() might drop the shutdown request as a stale one, and the service would
+	// never go down.
+	s.mu.Lock()
+
+	svcrunner := s.state[id]
+	if svcrunner == nil || !s.isRunning(id) {
+		s.mu.Unlock()
+
+		return nil
+	}
+
+	svcrunner.Subscribe(StateEventDown, downCh)
+	defer svcrunner.Unsubscribe(StateEventDown, downCh)
+
+	svcrunner.Shutdown()
+
+	s.mu.Unlock()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-downCh:
+		return nil
+	}
 }
 
 // List returns snapshot of ServiceRunner instances.
@@ -441,11 +488,7 @@ func (s *singleton) IsRunning(id string) (Service, bool, error) {
 		return nil, false, fmt.Errorf("service %q not defined", id)
 	}
 
-	s.runningMu.Lock()
-	_, running := s.running[id]
-	s.runningMu.Unlock()
-
-	return runner.service, running, nil
+	return runner.service, s.isRunning(id), nil
 }
 
 // GetState returns the state of the service.
