@@ -58,6 +58,18 @@ const (
 	FIPSStateStrict                    // enabled, strict
 )
 
+// TPMClearState describes whether a reset which wipes the whole system disk clears the TPM.
+type TPMClearState int
+
+// TPM clear on reset.
+//
+//structprotogen:gen_enum
+const (
+	TPMClearStateNone       TPMClearState = iota // none
+	TPMClearStateConfirm                         // confirm
+	TPMClearStateUnattended                      // unattended
+)
+
 // SecurityStateSpec describes the security state resource properties.
 //
 //gotagsrewrite:gen
@@ -75,6 +87,9 @@ type SecurityStateSpec struct {
 	SecureBootAuthorityFingerprints []string `yaml:"secureBootAuthorityFingerprints,omitempty" protobuf:"9"`
 	// SELinuxCategories is set when SELinux is enabled and workloads are labeled with MCS categories.
 	SELinuxCategories bool `yaml:"selinuxCategories,omitempty" protobuf:"10"`
+	// TPMClearUserAction is set when a reset which wipes the whole system disk asks the firmware to clear the TPM,
+	// and says whether the firmware asks for confirmation at the console before clearing it.
+	TPMClearUserAction TPMClearState `yaml:"tpmClearUserAction,omitempty" protobuf:"11"`
 }
 
 // NewSecurityStateSpec initializes a security state resource.
