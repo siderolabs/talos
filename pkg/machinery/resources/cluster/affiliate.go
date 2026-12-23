@@ -18,7 +18,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/proto"
 )
 
-//go:generate go tool github.com/siderolabs/deep-copy -type AffiliateSpec -type ConfigSpec -type IdentitySpec -type MemberSpec -type InfoSpec -header-file ../../../../hack/boilerplate.txt -o deep_copy.generated.go .
+//go:generate go tool github.com/siderolabs/deep-copy -type AffiliateSpec -type ConfigSpec -type IdentitySpec -type MemberSpec -type InfoSpec -type NodeTopologySpec -header-file ../../../../hack/boilerplate.txt -o deep_copy.generated.go .
 
 //go:generate go tool github.com/siderolabs/talos/tools/redactgen -header-file ../../../../hack/boilerplate.txt -o redact.generated.go .
 
@@ -87,6 +87,7 @@ type AffiliateSpec struct {
 	MachineType     machine.Type          `yaml:"machineType" protobuf:"6"`
 	KubeSpan        KubeSpanAffiliateSpec `yaml:"kubespan,omitempty" protobuf:"7"`
 	ControlPlane    *ControlPlane         `yaml:"controlPlane,omitempty" protobuf:"8"`
+	Topology        *TopologySpec         `yaml:"topology,omitempty" protobuf:"9"`
 }
 
 // ControlPlane describes ControlPlane data if any.
@@ -94,6 +95,15 @@ type AffiliateSpec struct {
 //gotagsrewrite:gen
 type ControlPlane struct {
 	APIServerPort int `yaml:"port" protobuf:"1"`
+}
+
+// TopologySpec describes topology data if any.
+//
+//gotagsrewrite:gen
+type TopologySpec struct {
+	Provider string `yaml:"provider,omitempty" protobuf:"1"`
+	Region   string `yaml:"region,omitempty" protobuf:"2"`
+	Zone     string `yaml:"zone,omitempty" protobuf:"3"`
 }
 
 // Merge two AffiliateSpecs.
@@ -110,6 +120,10 @@ func (spec *AffiliateSpec) Merge(other *AffiliateSpec) {
 
 	if other.ControlPlane != nil {
 		spec.ControlPlane = other.ControlPlane
+	}
+
+	if other.Topology != nil {
+		spec.Topology = other.Topology
 	}
 
 	if other.Hostname != "" {

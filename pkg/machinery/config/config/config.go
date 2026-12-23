@@ -41,6 +41,7 @@ type Config interface { //nolint:interfacebloat
 	DiscoveryServiceConfigs() []DiscoveryServiceConfig
 	DiscoveryIdentityConfig() DiscoveryIdentityConfig
 	StaticEndpointsConfig() StaticEndpointsConfig
+	TopologyConfig() TopologyConfig
 
 	// - k8s:
 	K8sAPIServerCAConfig() K8sAPIServerCAConfig

@@ -27,6 +27,7 @@ func TestRegisterResource(t *testing.T) {
 		&cluster.Config{},
 		&cluster.Identity{},
 		&cluster.Member{},
+		&cluster.NodeTopology{},
 	} {
 		assert.NoError(t, resourceRegistry.Register(ctx, resource))
 	}
