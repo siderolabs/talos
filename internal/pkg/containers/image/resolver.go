@@ -130,7 +130,7 @@ func RegistryHosts(reg cri.Registries) docker.RegistryHosts {
 			registries = append(registries, docker.RegistryHost{
 				Client: client,
 				Authorizer: docker.NewDockerAuthorizer(
-					docker.WithAuthClient(client),
+					docker.WithAuthClient(newAuthClient(client)),
 					docker.WithAuthCreds(func(host string) (string, string, error) {
 						if registryAuthConfig == nil {
 							return "", "", nil

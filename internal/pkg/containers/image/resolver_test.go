@@ -6,9 +6,11 @@ package image_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
@@ -609,6 +611,89 @@ func TestRegistryHostsResponseHeaderLimit(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, resp.Body.Close())
 			assert.Len(t, resp.Header, test.headerCount+2) // Date and Content-Length
+		})
+	}
+}
+
+// TestRegistryHostsTokenResponseLimit verifies that the registry authorizer refuses
+// an oversized token response, and still accepts ordinary ones.
+//
+// The registry names the token server in its WWW-Authenticate header, and containerd
+// decodes the token server's JSON reply without a limit of its own.
+func TestRegistryHostsTokenResponseLimit(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name      string
+		tokenSize int
+
+		expectedError string
+	}{
+		{
+			name:      "sane token",
+			tokenSize: 4 * 1024,
+		},
+		{
+			name:      "huge token",
+			tokenSize: 2 * 1024 * 1024,
+
+			// the text of http.MaxBytesError, which says "request" for the response bodies as well
+			expectedError: "http: request body too large",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			token := strings.Repeat("a", test.tokenSize)
+
+			var server *httptest.Server
+
+			server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/token" {
+					assert.NoError(t, json.NewEncoder(w).Encode(map[string]string{"token": token}))
+
+					return
+				}
+
+				w.Header().Set("WWW-Authenticate", `Bearer realm="`+server.URL+`/token",service="test"`)
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			t.Cleanup(server.Close)
+
+			hosts, err := image.RegistryHosts(&mockConfig{
+				mirrors: map[string]*cri.RegistryMirrorConfig{
+					"docker.io": {
+						MirrorEndpoints:    []cri.RegistryEndpointConfig{{EndpointEndpoint: server.URL}},
+						MirrorSkipFallback: true,
+					},
+				},
+			})("docker.io")
+			require.NoError(t, err)
+			require.Len(t, hosts, 1)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/v2/", nil)
+			require.NoError(t, err)
+
+			resp, err := hosts[0].Client.Do(req)
+			require.NoError(t, err)
+			require.NoError(t, resp.Body.Close())
+			require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+			require.NoError(t, hosts[0].Authorizer.AddResponses(t.Context(), []*http.Response{resp}))
+
+			req, err = http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/v2/", nil)
+			require.NoError(t, err)
+
+			err = hosts[0].Authorizer.Authorize(t.Context(), req)
+
+			if test.expectedError != "" {
+				require.ErrorContains(t, err, test.expectedError)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, "Bearer "+token, req.Header.Get("Authorization"))
 		})
 	}
 }

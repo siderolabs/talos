@@ -68,6 +68,42 @@ func newScreenedClient(transport *http.Transport, target string, reportOnly bool
 	}, nil
 }
 
+// maxTokenResponseSize caps the body of one auth token response.
+//
+// A registry names any token server in its WWW-Authenticate header, and containerd
+// decodes that server's JSON reply without a limit. Real token responses are a few KiB.
+const maxTokenResponseSize = 256 * 1024
+
+// newAuthClient derives a client for the auth token requests, which caps the response bodies.
+//
+// It wraps the transport of the registry client, so the token requests are still subject to
+// the destination policy (with the address class recorded for the endpoint) and the stall guard.
+func newAuthClient(client *http.Client) *http.Client {
+	authClient := *client
+	authClient.Transport = maxBytesRoundTripper{next: client.Transport, limit: maxTokenResponseSize}
+
+	return &authClient
+}
+
+// maxBytesRoundTripper fails reading a response body past the limit with [http.MaxBytesError].
+type maxBytesRoundTripper struct {
+	next  http.RoundTripper
+	limit int64
+}
+
+// RoundTrip implements http.RoundTripper.
+func (rt maxBytesRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := rt.next.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+
+	// the ResponseWriter is only used on the server side
+	resp.Body = http.MaxBytesReader(nil, resp.Body, rt.limit)
+
+	return resp, nil
+}
+
 // failingRoundTripper fails every request with a fixed error.
 type failingRoundTripper struct {
 	err error
