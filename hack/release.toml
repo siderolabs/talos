@@ -68,6 +68,30 @@ The system disk (`talosctl get systemdisk`) is now the disk of the META volume T
 Volume selectors (e.g. `volumeSelector` of `ExistingVolumeConfig`) can use the `system_disk` and `boot_disk` variables.
 """
 
+    [notes.03_image_pull_destination_policy]
+        title = "Image Pull Destination Policy"
+        description = """\
+Image pulls and image signature verification done by Talos itself (e.g. `etcd`, `kubelet`, the installer, `ContainerConfig`, `talosctl image pull`)
+now restrict where a registry can send Talos to with redirects, token realms and layer URLs (GHSA-f8w3-6xjc-xvf6):
+
+* only public IPs and IPs of the same class (private, loopback, link-local, etc.) as the registry (or mirror) endpoint itself are allowed;
+* a registry accessed over HTTPS can't redirect to plain HTTP;
+* layer URLs in the image manifest which point to other hosts should use HTTPS and public IPs.
+
+This affects registries which e.g. have a public IP, but keep the token server or the blob storage on a private one.
+Requests sent through a proxy are only checked for the HTTPS to HTTP downgrade.
+
+The policy is enforced by default. To log the violations instead of blocking the requests, use the new `ImagePullConfig` document:
+
+```yaml
+apiVersion: v1alpha1
+kind: ImagePullConfig
+enforceDestinationPolicy: false
+```
+
+The document doesn't apply to the images pulled by CRI (Kubernetes pods).
+"""
+
     [notes.20_trustd_listen_addresses]
         title = "trustd Listen Addresses"
         description = """\

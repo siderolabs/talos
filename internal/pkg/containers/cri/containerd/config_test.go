@@ -58,6 +58,10 @@ func (c *mockConfig) TLSs() map[string]cri.RegistryTLSConfigExtended {
 	return tlses
 }
 
+func (*mockConfig) DestinationPolicyReportOnly() bool {
+	return false
+}
+
 type ConfigSuite struct {
 	suite.Suite
 }

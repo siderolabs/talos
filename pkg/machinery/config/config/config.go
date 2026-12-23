@@ -103,6 +103,7 @@ type Config interface { //nolint:interfacebloat
 	RegistryAuthConfigs() map[string]RegistryAuthConfig
 	RegistryTLSConfigs() map[string]RegistryTLSConfig
 	ImageCacheConfig() ImageCacheConfig
+	ImagePullConfig() ImagePullConfig
 	CRIBaseRuntimeSpecConfig() CRIBaseRuntimeSpecConfig
 	CRICustomizationConfigs() []CRICustomizationConfig
 	SeccompProfiles() []SeccompProfile

@@ -117,6 +117,31 @@ func (LocalImageCacheConfig) Doc() *encoder.Doc {
 	return doc
 }
 
+func (ImagePullConfigV1Alpha1) Doc() *encoder.Doc {
+	doc := &encoder.Doc{
+		Type:        "ImagePullConfig",
+		Comments:    [3]string{"" /* encoder.HeadComment */, "ImagePullConfig configures image pulls done by Talos." /* encoder.LineComment */, "" /* encoder.FootComment */},
+		Description: "ImagePullConfig configures image pulls done by Talos.\nImagePullConfig applies to the images pulled by Talos itself (e.g. etcd, kubelet, installer,\nTalos containers, and images pulled via the Talos API), and to image signature verification.\n\nIt doesn't apply to the images pulled by CRI (Kubernetes pods).\n",
+		Fields: []encoder.Doc{
+			{
+				Type:   "Meta",
+				Inline: true,
+			},
+			{
+				Name:        "enforceDestinationPolicy",
+				Type:        "bool",
+				Note:        "",
+				Description: "Enforce the destination policy on the requests sent during image pulls.\n\nThe policy restricts where a registry can send Talos to with redirects, token realms and\nlayer URLs: only public IPs, and IPs of the same class (e.g. private) as the registry\nendpoint itself are allowed, and HTTPS can't be downgraded to HTTP.\n\nIf set to `false`, the requests which violate the policy are allowed, and a warning is logged.\n\nDefaults to `true`.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Enforce the destination policy on the requests sent during image pulls." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
+		},
+	}
+
+	doc.AddExample("", exampleImagePullConfigV1Alpha1())
+
+	return doc
+}
+
 func (RegistryAuthConfigV1Alpha1) Doc() *encoder.Doc {
 	doc := &encoder.Doc{
 		Type:        "RegistryAuthConfig",
@@ -335,6 +360,7 @@ func GetFileDoc() *encoder.FileDoc {
 			CRICustomizationConfigV1Alpha1{}.Doc(),
 			ImageCacheConfigV1Alpha1{}.Doc(),
 			LocalImageCacheConfig{}.Doc(),
+			ImagePullConfigV1Alpha1{}.Doc(),
 			RegistryAuthConfigV1Alpha1{}.Doc(),
 			RegistryMirrorConfigV1Alpha1{}.Doc(),
 			RegistryEndpoint{}.Doc(),

@@ -100,6 +100,38 @@ func (suite *ConfigSuite) TestRegistry() {
 	})
 }
 
+func (suite *ConfigSuite) TestDestinationPolicy() {
+	assertReportOnly := func(expected bool) {
+		ctest.AssertResource(suite, crires.RegistriesConfigID, func(r *crires.RegistriesConfig, a *assert.Assertions) {
+			a.Equal(expected, r.TypedSpec().DestinationPolicyReportOnly())
+		})
+	}
+
+	// enforced without any machine config
+	assertReportOnly(false)
+
+	doc := criconfig.NewImagePullConfigV1Alpha1()
+	doc.ConfigEnforceDestinationPolicy = new(false)
+
+	ctr, err := container.New(doc)
+	suite.Require().NoError(err)
+
+	cfg := config.NewMachineConfig(ctr)
+	suite.Create(cfg)
+
+	assertReportOnly(true)
+
+	// the document without the setting enforces the policy
+	ctr, err = container.New(criconfig.NewImagePullConfigV1Alpha1())
+	suite.Require().NoError(err)
+
+	newCfg := config.NewMachineConfig(ctr)
+	newCfg.Metadata().SetVersion(cfg.Metadata().Version())
+	suite.Update(newCfg)
+
+	assertReportOnly(false)
+}
+
 func (suite *ConfigSuite) TestRegistryAuth() {
 	cfg := config.NewMachineConfig(container.NewV1Alpha1(&v1alpha1.Config{
 		ConfigVersion: "v1alpha1",

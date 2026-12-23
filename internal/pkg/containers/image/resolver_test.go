@@ -26,6 +26,12 @@ type mockConfig struct {
 	mirrors map[string]*cri.RegistryMirrorConfig
 	auths   map[string]*cri.RegistryAuthConfig
 	tlses   map[string]*cri.RegistryTLSConfig
+
+	reportOnly bool
+}
+
+func (c *mockConfig) DestinationPolicyReportOnly() bool {
+	return c.reportOnly
 }
 
 func (c *mockConfig) Mirrors() map[string]config.RegistryMirrorConfig {
@@ -374,7 +380,6 @@ func (suite *ResolverSuite) TestRegistryHosts() {
 	suite.Assert().Equal("https", registryHosts[0].Scheme)
 	suite.Assert().Equal("registry-1.docker.io", registryHosts[0].Host)
 	suite.Assert().Equal("/v2", registryHosts[0].Path)
-	suite.Assert().Nil(registryHosts[0].Client.Transport.(*http.Transport).TLSClientConfig.Certificates)
 
 	cfg := &mockConfig{
 		mirrors: map[string]*cri.RegistryMirrorConfig{
@@ -403,11 +408,9 @@ func (suite *ResolverSuite) TestRegistryHosts() {
 	suite.Assert().Equal("http", registryHosts[0].Scheme)
 	suite.Assert().Equal("127.0.0.1:5000", registryHosts[0].Host)
 	suite.Assert().Equal("/docker.io/v2", registryHosts[0].Path)
-	suite.Assert().Nil(registryHosts[0].Client.Transport.(*http.Transport).TLSClientConfig.Certificates)
 	suite.Assert().Equal("https", registryHosts[1].Scheme)
 	suite.Assert().Equal("some.host", registryHosts[1].Host)
 	suite.Assert().Equal("/v2", registryHosts[1].Path)
-	suite.Assert().Nil(registryHosts[1].Client.Transport.(*http.Transport).TLSClientConfig.Certificates)
 
 	registryHosts, err = image.RegistryHosts(cfg)("ghcr.io")
 	suite.Require().NoError(err)
@@ -442,11 +445,6 @@ func (suite *ResolverSuite) TestRegistryHosts() {
 	suite.Assert().Equal("https", registryHosts[0].Scheme)
 	suite.Assert().Equal("some.host:123", registryHosts[0].Host)
 	suite.Assert().Equal("/v2", registryHosts[0].Path)
-
-	tlsClientConfig := registryHosts[0].Client.Transport.(*http.Transport).TLSClientConfig
-	suite.Require().NotNil(tlsClientConfig)
-	suite.Require().NotNil(tlsClientConfig.RootCAs)
-	suite.Require().Empty(tlsClientConfig.Certificates)
 
 	suite.Require().NotNil(registryHosts[0].Authorizer)
 
@@ -534,14 +532,10 @@ func TestRegistryHostsHTTP1(t *testing.T) {
 				MirrorSkipFallback: true,
 			},
 		},
+		tlses: trustServer(server),
 	})("docker.io")
 	require.NoError(t, err)
 	require.Len(t, hosts, 1)
-
-	transport, ok := hosts[0].Client.Transport.(*http.Transport)
-	require.True(t, ok)
-
-	transport.TLSClientConfig.RootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs //nolint:errcheck,forcetypeassert
 
 	req, err = http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
 	require.NoError(t, err)

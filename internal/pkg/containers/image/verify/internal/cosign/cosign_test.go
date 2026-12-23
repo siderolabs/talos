@@ -37,6 +37,10 @@ func (mockRegistriesConfig) TLSs() map[string]cri.RegistryTLSConfigExtended {
 	return nil
 }
 
+func (mockRegistriesConfig) DestinationPolicyReportOnly() bool {
+	return false
+}
+
 //go:embed testdata/cosign.pub
 var staticSigningPubKey []byte
 

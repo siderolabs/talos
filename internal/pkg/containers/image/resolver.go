@@ -5,14 +5,13 @@
 package image
 
 import (
-	"context"
 	"encoding/base64"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/containerd/containerd/v2/core/remotes"
@@ -20,7 +19,6 @@ import (
 	"github.com/hashicorp/go-cleanhttp"
 	"github.com/siderolabs/gen/xslices"
 
-	"github.com/siderolabs/talos/internal/pkg/containers/image/stallguard"
 	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/redactable"
@@ -30,14 +28,66 @@ import (
 // NewResolver builds registry resolver based on Talos configuration.
 func NewResolver(reg cri.Registries) remotes.Resolver {
 	return docker.NewResolver(docker.ResolverOptions{
-		Hosts: RegistryHosts(reg),
+		Hosts:               RegistryHosts(reg),
+		DescriptorURLClient: newDescriptorURLClient(reg.DestinationPolicyReportOnly()),
 	})
 }
 
 // RegistryHosts returns host configuration per registry.
 //
+// The clients enforce the destination policy: a registry endpoint can only send Talos (via redirects,
+// token realms, etc.) to public IPs, or to IPs of the same class as its own, and never from HTTPS to HTTP.
+// If the policy is in the report-only mode, violations are logged and allowed.
+//
+// The returned function remembers the address class of each endpoint, so it should be used for a single
+// image pull, and not shared across pulls.
+//
 //nolint:gocyclo
 func RegistryHosts(reg cri.Registries) docker.RegistryHosts {
+	var (
+		clientsMu sync.Mutex
+		clients   = map[string]*http.Client{}
+	)
+
+	// containerd asks for the hosts several times during a pull, reuse the clients
+	// to keep the address class recorded for the endpoint
+	getClient := func(u *url.URL) (*http.Client, error) {
+		clientsMu.Lock()
+		defer clientsMu.Unlock()
+
+		target := u.Scheme + "://" + u.Host
+
+		if client, ok := clients[target]; ok {
+			return client, nil
+		}
+
+		transport := newTransport()
+
+		if registryTLSConfig := reg.TLSs()[u.Host]; registryTLSConfig != nil {
+			var err error
+
+			transport.TLSClientConfig, err = registryTLSConfig.GetTLSConfig()
+			if err != nil {
+				return nil, fmt.Errorf("error preparing TLS config for %q: %w", u.Host, err)
+			}
+
+			// set up refreshing Root CAs if none were provided
+			if transport.TLSClientConfig.RootCAs == nil {
+				transport.TLSClientConfig.RootCAs = httpdefaults.RootCAs()
+			}
+		}
+
+		client, err := newScreenedClient(transport, target, reg.DestinationPolicyReportOnly())
+		if err != nil {
+			// e.g. unsupported URL scheme: fail the requests to this endpoint, but let the other endpoints work
+			client = &http.Client{Transport: failingRoundTripper{err: err}}
+		}
+
+		clients[target] = client
+
+		return client, nil
+	}
+
 	return func(host string) ([]docker.RegistryHost, error) {
 		var registries []docker.RegistryHost
 
@@ -52,26 +102,15 @@ func RegistryHosts(reg cri.Registries) docker.RegistryHosts {
 				return nil, fmt.Errorf("error parsing endpoint for host %q: %w", host, redactable.RedactURLError(err))
 			}
 
-			transport := newTransport()
-			client := &http.Client{Transport: transport}
-
-			registryTLSConfig := reg.TLSs()[u.Host]
 			registryAuthConfig := reg.Auths()[u.Host]
 
-			if u.Scheme != "https" && registryTLSConfig != nil {
+			if u.Scheme != "https" && reg.TLSs()[u.Host] != nil {
 				return nil, fmt.Errorf("TLS config specified for non-HTTPS registry: %q", u.Host)
 			}
 
-			if registryTLSConfig != nil {
-				transport.TLSClientConfig, err = registryTLSConfig.GetTLSConfig()
-				if err != nil {
-					return nil, fmt.Errorf("error preparing TLS config for %q: %w", u.Host, err)
-				}
-
-				// set up refreshing Root CAs if none were provided
-				if transport.TLSClientConfig.RootCAs == nil {
-					transport.TLSClientConfig.RootCAs = httpdefaults.RootCAs()
-				}
+			client, err := getClient(u)
+			if err != nil {
+				return nil, err
 			}
 
 			if u.Path == "" {
@@ -205,14 +244,15 @@ func PrepareAuth(auth config.RegistryAuthConfig, host, expectedHost string) (str
 	return "", "", fmt.Errorf("invalid auth config for %q", host)
 }
 
-// PullConnIdleTimeout is the maximum time a pull connection is allowed to make
-// no progress (read no bytes) before it is considered stalled and aborted.
+// PullIdleTimeout is the maximum time a pull request is allowed to make no progress
+// (wait for the response headers, or read no bytes of the body) before it is considered
+// stalled and aborted.
 //
 // This guards against connections which are silently black-holed (e.g. after a
 // network reconfiguration) and would otherwise hang until the global pull
-// timeout. It does not penalize slow-but-progressing pulls, as the deadline is
+// timeout. It does not penalize slow-but-progressing pulls, as the timeout is
 // reset on every successful read.
-const PullConnIdleTimeout = 90 * time.Second
+const PullIdleTimeout = 90 * time.Second
 
 // newTransport creates HTTP transport with default settings.
 //
@@ -230,19 +270,8 @@ func newTransport() *http.Transport {
 	// Registry pulls are large sequential downloads, so HTTP/2 multiplexing buys nothing.
 	transport.ForceAttemptHTTP2 = false
 
-	baseDialContext := transport.DialContext
-	if baseDialContext == nil {
-		baseDialContext = (&net.Dialer{}).DialContext
-	}
-
-	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := baseDialContext(ctx, network, addr)
-		if err != nil {
-			return nil, err
-		}
-
-		return stallguard.NewConn(conn, PullConnIdleTimeout), nil
-	}
+	// the stall guard only covers the response body
+	transport.ResponseHeaderTimeout = PullIdleTimeout
 
 	return transport
 }

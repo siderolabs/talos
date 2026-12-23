@@ -1211,6 +1211,16 @@ func (container *Container) RegistryTLSConfigs() map[string]config.RegistryTLSCo
 	return cfg
 }
 
+// ImagePullConfig implements config.Config interface.
+func (container *Container) ImagePullConfig() config.ImagePullConfig {
+	matching := findMatchingDocs[config.ImagePullConfig](container.documents)
+	if len(matching) == 0 {
+		return nil
+	}
+
+	return matching[0]
+}
+
 // ImageCacheConfig implements config.Config interface.
 func (container *Container) ImageCacheConfig() config.ImageCacheConfig {
 	// first check if we have a dedicated document

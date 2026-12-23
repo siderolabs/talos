@@ -37,6 +37,9 @@ type Registries interface {
 	Mirrors() map[string]config2.RegistryMirrorConfig
 	Auths() map[string]config2.RegistryAuthConfig
 	TLSs() map[string]RegistryTLSConfigExtended
+	// DestinationPolicyReportOnly returns true if the violations of the image pull
+	// destination policy should be logged, but not blocked.
+	DestinationPolicyReportOnly() bool
 }
 
 // RegistryBuilder implements image.RegistriesBuilder.

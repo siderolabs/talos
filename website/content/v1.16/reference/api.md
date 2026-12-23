@@ -9094,6 +9094,7 @@ RegistriesConfigSpec describes status of rendered secrets.
 | registry_mirrors | [RegistriesConfigSpec.RegistryMirrorsEntry](#talos.resource.definitions.cri.RegistriesConfigSpec.RegistryMirrorsEntry) | repeated |  |
 | registry_auths | [RegistriesConfigSpec.RegistryAuthsEntry](#talos.resource.definitions.cri.RegistriesConfigSpec.RegistryAuthsEntry) | repeated |  |
 | registry_tl_ss | [RegistriesConfigSpec.RegistryTlSsEntry](#talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntry) | repeated |  |
+| image_pull_destination_policy_report_only | [bool](#bool) |  | ImagePullDestinationPolicyReportOnly disables the enforcement of the destination policy, so the zero value is the strict mode. |
 
 
 

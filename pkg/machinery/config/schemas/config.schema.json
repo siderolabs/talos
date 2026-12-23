@@ -2431,6 +2431,42 @@
       ],
       "description": "ImageCacheConfig configures Image Cache feature."
     },
+    "cri.ImagePullConfigV1Alpha1": {
+      "properties": {
+        "apiVersion": {
+          "enum": [
+            "v1alpha1"
+          ],
+          "title": "apiVersion",
+          "description": "apiVersion is the API version of the resource.\n",
+          "markdownDescription": "apiVersion is the API version of the resource.",
+          "x-intellij-html-description": "\u003cp\u003eapiVersion is the API version of the resource.\u003c/p\u003e\n"
+        },
+        "kind": {
+          "enum": [
+            "ImagePullConfig"
+          ],
+          "title": "kind",
+          "description": "kind is the kind of the resource.\n",
+          "markdownDescription": "kind is the kind of the resource.",
+          "x-intellij-html-description": "\u003cp\u003ekind is the kind of the resource.\u003c/p\u003e\n"
+        },
+        "enforceDestinationPolicy": {
+          "type": "boolean",
+          "title": "enforceDestinationPolicy",
+          "description": "Enforce the destination policy on the requests sent during image pulls.\n\nThe policy restricts where a registry can send Talos to with redirects, token realms and\nlayer URLs: only public IPs, and IPs of the same class (e.g. private) as the registry\nendpoint itself are allowed, and HTTPS can’t be downgraded to HTTP.\n\nIf set to false, the requests which violate the policy are allowed, and a warning is logged.\n\nDefaults to true.\n",
+          "markdownDescription": "Enforce the destination policy on the requests sent during image pulls.\n\nThe policy restricts where a registry can send Talos to with redirects, token realms and\nlayer URLs: only public IPs, and IPs of the same class (e.g. private) as the registry\nendpoint itself are allowed, and HTTPS can't be downgraded to HTTP.\n\nIf set to `false`, the requests which violate the policy are allowed, and a warning is logged.\n\nDefaults to `true`.",
+          "x-intellij-html-description": "\u003cp\u003eEnforce the destination policy on the requests sent during image pulls.\u003c/p\u003e\n\n\u003cp\u003eThe policy restricts where a registry can send Talos to with redirects, token realms and\nlayer URLs: only public IPs, and IPs of the same class (e.g. private) as the registry\nendpoint itself are allowed, and HTTPS can\u0026rsquo;t be downgraded to HTTP.\u003c/p\u003e\n\n\u003cp\u003eIf set to \u003ccode\u003efalse\u003c/code\u003e, the requests which violate the policy are allowed, and a warning is logged.\u003c/p\u003e\n\n\u003cp\u003eDefaults to \u003ccode\u003etrue\u003c/code\u003e.\u003c/p\u003e\n"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "apiVersion",
+        "kind"
+      ],
+      "description": "ImagePullConfig configures image pulls done by Talos.\\nImagePullConfig applies to the images pulled by Talos itself (e.g. etcd, kubelet, installer,\\nTalos containers, and images pulled via the Talos API), and to image signature verification.\\n\\nIt doesn't apply to the images pulled by CRI (Kubernetes pods).\\n"
+    },
     "cri.LocalImageCacheConfig": {
       "properties": {
         "enabled": {
@@ -10534,6 +10570,9 @@
     },
     {
       "$ref": "#/$defs/cri.ImageCacheConfigV1Alpha1"
+    },
+    {
+      "$ref": "#/$defs/cri.ImagePullConfigV1Alpha1"
     },
     {
       "$ref": "#/$defs/cri.RegistryAuthConfigV1Alpha1"

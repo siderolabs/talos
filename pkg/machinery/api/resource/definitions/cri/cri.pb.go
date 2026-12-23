@@ -183,8 +183,10 @@ type RegistriesConfigSpec struct {
 	RegistryMirrors map[string]*RegistryMirrorConfig `protobuf:"bytes,1,rep,name=registry_mirrors,json=registryMirrors,proto3" json:"registry_mirrors,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	RegistryAuths   map[string]*RegistryAuthConfig   `protobuf:"bytes,2,rep,name=registry_auths,json=registryAuths,proto3" json:"registry_auths,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	RegistryTlSs    map[string]*RegistryTLSConfig    `protobuf:"bytes,3,rep,name=registry_tl_ss,json=registryTlSs,proto3" json:"registry_tl_ss,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// ImagePullDestinationPolicyReportOnly disables the enforcement of the destination policy, so the zero value is the strict mode.
+	ImagePullDestinationPolicyReportOnly bool `protobuf:"varint,4,opt,name=image_pull_destination_policy_report_only,json=imagePullDestinationPolicyReportOnly,proto3" json:"image_pull_destination_policy_report_only,omitempty"`
+	unknownFields                        protoimpl.UnknownFields
+	sizeCache                            protoimpl.SizeCache
 }
 
 func (x *RegistriesConfigSpec) Reset() {
@@ -236,6 +238,13 @@ func (x *RegistriesConfigSpec) GetRegistryTlSs() map[string]*RegistryTLSConfig {
 		return x.RegistryTlSs
 	}
 	return nil
+}
+
+func (x *RegistriesConfigSpec) GetImagePullDestinationPolicyReportOnly() bool {
+	if x != nil {
+		return x.ImagePullDestinationPolicyReportOnly
+	}
+	return false
 }
 
 // RegistryAuthConfig specifies authentication configuration for a registry.
@@ -540,11 +549,12 @@ const file_resource_definitions_cri_cri_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\x0e25.talos.resource.definitions.enums.CriImageCacheStatusR\x06status\x12\x14\n" +
 	"\x05roots\x18\x02 \x03(\tR\x05roots\x12Z\n" +
 	"\vcopy_status\x18\x03 \x01(\x0e29.talos.resource.definitions.enums.CriImageCacheCopyStatusR\n" +
-	"copyStatus\"\xce\x05\n" +
+	"copyStatus\"\xa7\x06\n" +
 	"\x14RegistriesConfigSpec\x12t\n" +
 	"\x10registry_mirrors\x18\x01 \x03(\v2I.talos.resource.definitions.cri.RegistriesConfigSpec.RegistryMirrorsEntryR\x0fregistryMirrors\x12n\n" +
 	"\x0eregistry_auths\x18\x02 \x03(\v2G.talos.resource.definitions.cri.RegistriesConfigSpec.RegistryAuthsEntryR\rregistryAuths\x12l\n" +
-	"\x0eregistry_tl_ss\x18\x03 \x03(\v2F.talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntryR\fregistryTlSs\x1ax\n" +
+	"\x0eregistry_tl_ss\x18\x03 \x03(\v2F.talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntryR\fregistryTlSs\x12W\n" +
+	")image_pull_destination_policy_report_only\x18\x04 \x01(\bR$imagePullDestinationPolicyReportOnly\x1ax\n" +
 	"\x14RegistryMirrorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12J\n" +
 	"\x05value\x18\x02 \x01(\v24.talos.resource.definitions.cri.RegistryMirrorConfigR\x05value:\x028\x01\x1at\n" +

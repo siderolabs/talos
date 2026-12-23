@@ -39,6 +39,9 @@ type RegistriesConfigSpec struct {
 	RegistryMirrors map[string]*RegistryMirrorConfig `yaml:"mirrors,omitempty" protobuf:"1"`
 	RegistryAuths   map[string]*RegistryAuthConfig   `yaml:"auths,omitempty" protobuf:"2"`
 	RegistryTLSs    map[string]*RegistryTLSConfig    `yaml:"tls,omitempty" protobuf:"3"`
+
+	// ImagePullDestinationPolicyReportOnly disables the enforcement of the destination policy, so the zero value is the strict mode.
+	ImagePullDestinationPolicyReportOnly bool `yaml:"destinationPolicyReportOnly,omitempty" protobuf:"4"`
 }
 
 // Mirrors implements the Registries interface.
@@ -72,6 +75,11 @@ func (r RegistriesConfigSpec) TLSs() map[string]RegistryTLSConfigExtended {
 	}
 
 	return tlss
+}
+
+// DestinationPolicyReportOnly implements the Registries interface.
+func (r RegistriesConfigSpec) DestinationPolicyReportOnly() bool {
+	return r.ImagePullDestinationPolicyReportOnly
 }
 
 // RegistryMirrorConfig represents mirror configuration for a registry.

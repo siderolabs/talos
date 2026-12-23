@@ -85,8 +85,13 @@ func (ctrl *RegistriesConfigController) Run(ctx context.Context, r controller.Ru
 			spec.RegistryAuths = clearInit(spec.RegistryAuths)
 			spec.RegistryMirrors = clearInit(spec.RegistryMirrors)
 			spec.RegistryTLSs = clearInit(spec.RegistryTLSs)
+			spec.ImagePullDestinationPolicyReportOnly = false
 
 			if cfg != nil {
+				if imagePullConfig := cfg.Config().ImagePullConfig(); imagePullConfig != nil {
+					spec.ImagePullDestinationPolicyReportOnly = !imagePullConfig.EnforceDestinationPolicy()
+				}
+
 				for k, v := range cfg.Config().RegistryMirrorConfigs() {
 					spec.RegistryMirrors[k] = &cri.RegistryMirrorConfig{
 						MirrorEndpoints: xslices.Map(

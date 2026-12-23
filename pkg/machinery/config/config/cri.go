@@ -73,3 +73,11 @@ type RegistryTLSConfig interface {
 type ImageCacheConfig interface {
 	LocalEnabled() bool
 }
+
+// ImagePullConfig configures image pulls done by Talos itself (not by CRI).
+type ImagePullConfig interface {
+	ImagePullConfigSignal()
+	// EnforceDestinationPolicy returns false if the requests which violate the destination policy
+	// should be logged, but not blocked.
+	EnforceDestinationPolicy() bool
+}

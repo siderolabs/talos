@@ -31,6 +31,8 @@ message RegistriesConfigSpec {
   map<string, RegistryMirrorConfig> registry_mirrors = 1;
   map<string, RegistryAuthConfig> registry_auths = 2;
   map<string, RegistryTLSConfig> registry_tl_ss = 3;
+  // ImagePullDestinationPolicyReportOnly disables the enforcement of the destination policy, so the zero value is the strict mode.
+  bool image_pull_destination_policy_report_only = 4;
 }
 
 // RegistryAuthConfig specifies authentication configuration for a registry.

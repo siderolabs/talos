@@ -5,7 +5,10 @@
 package stallguard_test
 
 import (
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -15,100 +18,89 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/containers/image/stallguard"
 )
 
-func TestConnReadStalls(t *testing.T) {
+func get(t *testing.T, idleTimeout time.Duration, handler http.HandlerFunc) io.Reader {
+	t.Helper()
+
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+
+	client := &http.Client{
+		Transport: stallguard.NewRoundTripper(&http.Transport{DisableKeepAlives: true}, idleTimeout),
+	}
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+	require.NoError(t, err)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { resp.Body.Close() }) //nolint:errcheck
+
+	return resp.Body
+}
+
+func TestBodyReadStalls(t *testing.T) {
 	t.Parallel()
 
-	client, server := net.Pipe()
+	body := get(t, 100*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("partial")) //nolint:errcheck
+		w.(http.Flusher).Flush()   //nolint:errcheck,forcetypeassert
 
-	t.Cleanup(func() {
-		assert.NoError(t, client.Close())
-		assert.NoError(t, server.Close())
+		// go silent until the client gives up
+		<-r.Context().Done()
 	})
 
-	conn := stallguard.NewConn(client, 50*time.Millisecond)
-
-	// nothing is ever written to the server side, so the read should trip the
-	// idle deadline rather than blocking forever.
-	_, err := conn.Read(make([]byte, 16))
+	data, err := io.ReadAll(body)
 
 	var netErr net.Error
 
 	require.ErrorAs(t, err, &netErr)
 	assert.True(t, netErr.Timeout(), "expected a timeout error, got %v", err)
+	assert.Equal(t, "partial", string(data))
 }
 
-func TestConnReadProgressResetsDeadline(t *testing.T) {
+func TestBodyReadProgressResetsTimeout(t *testing.T) {
 	t.Parallel()
 
-	client, server := net.Pipe()
-
-	t.Cleanup(func() {
-		assert.NoError(t, client.Close())
-		assert.NoError(t, server.Close())
-	})
-
 	const (
-		idleTimeout = 100 * time.Millisecond
+		idleTimeout = 500 * time.Millisecond
 		interval    = idleTimeout / 5
 		writes      = 10
 	)
 
-	conn := stallguard.NewConn(client, idleTimeout)
-
-	errCh := make(chan error, 1)
-
-	// trickle bytes at an interval well below idleTimeout: each successful read
-	// resets the deadline, so the total transfer (interval*writes) outlasts a
-	// single idle window without ever tripping it.
-	go func() {
+	// the whole transfer outlasts a single idle window without ever tripping it
+	body := get(t, idleTimeout, func(w http.ResponseWriter, _ *http.Request) {
 		for range writes {
 			time.Sleep(interval)
 
-			if _, err := server.Write([]byte{0}); err != nil {
-				errCh <- err
-
-				return
-			}
+			w.Write([]byte("x"))     //nolint:errcheck
+			w.(http.Flusher).Flush() //nolint:errcheck,forcetypeassert
 		}
+	})
 
-		errCh <- nil
-	}()
+	data, err := io.ReadAll(body)
+	require.NoError(t, err)
+	assert.Len(t, data, writes)
+}
+
+func TestBodySlowConsumer(t *testing.T) {
+	t.Parallel()
+
+	const idleTimeout = 100 * time.Millisecond
+
+	body := get(t, idleTimeout, func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("hello")) //nolint:errcheck
+	})
 
 	buf := make([]byte, 1)
 
-	for range writes {
-		n, err := conn.Read(buf)
-		require.NoError(t, err)
-		require.Equal(t, 1, n)
-	}
+	_, err := io.ReadFull(body, buf)
+	require.NoError(t, err)
 
-	require.NoError(t, <-errCh)
-}
+	// time spent between the reads doesn't count as a stall
+	time.Sleep(3 * idleTimeout)
 
-func TestConnHonorsShorterExternalDeadline(t *testing.T) {
-	t.Parallel()
-
-	client, server := net.Pipe()
-
-	t.Cleanup(func() {
-		assert.NoError(t, client.Close())
-		assert.NoError(t, server.Close())
-	})
-
-	// idle timeout is large; the caller sets a much shorter read deadline, which
-	// must win so the guard does not relax a stricter timeout the caller asked
-	// for.
-	conn := stallguard.NewConn(client, time.Hour)
-
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(50*time.Millisecond)))
-
-	start := time.Now()
-
-	_, err := conn.Read(make([]byte, 16))
-
-	var netErr net.Error
-
-	require.ErrorAs(t, err, &netErr)
-	assert.True(t, netErr.Timeout(), "expected a timeout error, got %v", err)
-	assert.Less(t, time.Since(start), time.Minute, "read should honor the shorter caller deadline, not the idle timeout")
+	data, err := io.ReadAll(body)
+	require.NoError(t, err)
+	assert.Equal(t, "ello", string(data))
 }
