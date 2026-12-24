@@ -144,24 +144,39 @@ func (ctrl *SeccompProfileFileController) Run(ctx context.Context, r controller.
 		}
 
 		// cleanup
-		if err := filepath.WalkDir(ctrl.SeccompProfilesDirectory, func(path string, d fs.DirEntry, err error) error {
-			fileName, errRel := filepath.Rel(ctrl.SeccompProfilesDirectory, path)
-			if errRel != nil {
-				return errRel
+		root, err := os.OpenRoot(ctrl.SeccompProfilesDirectory)
+		if err != nil {
+			return fmt.Errorf("error opening seccomp profiles directory %q: %w", ctrl.SeccompProfilesDirectory, err)
+		}
+
+		walkErr := fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
 			}
 
 			// ignore current folder
-			if fileName != "." {
-				if _, ok := touchedIDs[fileName]; !ok {
-					if err := os.RemoveAll(path); err != nil {
+			if path != "." {
+				if _, ok := touchedIDs[path]; !ok {
+					if err := root.RemoveAll(path); err != nil {
 						return err
+					}
+
+					// nothing left to descend into
+					if d.IsDir() {
+						return fs.SkipDir
 					}
 				}
 			}
 
 			return nil
-		}); err != nil {
-			return err
+		})
+
+		if err := root.Close(); err != nil {
+			return fmt.Errorf("error closing seccomp profiles directory root: %w", err)
+		}
+
+		if walkErr != nil {
+			return walkErr
 		}
 
 		r.ResetRestartBackoff()
