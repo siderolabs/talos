@@ -5,25 +5,30 @@
 package block_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource/rtestutils"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/google/uuid"
+	"github.com/siderolabs/go-blockdevice/v2/blkid"
 	blkdev "github.com/siderolabs/go-blockdevice/v2/block"
 	"github.com/siderolabs/go-blockdevice/v2/partitioning/gpt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"go.uber.org/zap"
 
 	blockctrls "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block"
+	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/deviceprobe"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
@@ -125,6 +130,296 @@ func (suite *DiscoverySuite) TestDeviceGone() {
 	// the volume previously discovered for the device is dropped, which the controller only gets to if it
 	// carries on with the device gone
 	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), goneID)
+}
+
+// TestLockedDevice checks that a locked device neither blocks the discovery of other devices, nor is
+// reported as refreshed until it is unlocked and probed.
+func (suite *DiscoverySuite) TestLockedDevice() {
+	// use images instead of the block devices, so that the test doesn't need root: locking and probing
+	// work the same way, and the IDs are relative to /dev
+	lockedPath := createRawImage(suite.T(), 16*1024*1024)
+
+	lockedID, err := filepath.Rel("/dev", lockedPath)
+	suite.Require().NoError(err)
+
+	unlockedID, err := filepath.Rel("/dev", createRawImage(suite.T(), 16*1024*1024))
+	suite.Require().NoError(err)
+
+	dev, err := blkdev.NewFromPath(lockedPath)
+	suite.Require().NoError(err)
+
+	defer dev.Close() //nolint:errcheck
+
+	suite.Require().NoError(dev.TryLock(true))
+
+	suite.requestRefresh()
+	suite.Create(newDiskDevice(lockedID, 1))
+	suite.Create(newDiskDevice(unlockedID, 1))
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{}))
+
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), unlockedID, func(*block.DiscoveredVolume, *assert.Assertions) {})
+
+	// give the controller time to retry the locked device a few times
+	suite.assertNotRefreshed()
+
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), lockedID)
+
+	suite.Require().NoError(dev.Unlock())
+
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), lockedID, func(*block.DiscoveredVolume, *assert.Assertions) {})
+	suite.assertRefreshed()
+}
+
+// fakeDeviceProber reports the probed devices, and blocks the probes of the devices which don't respond.
+type fakeDeviceProber struct {
+	mu      sync.Mutex
+	blocked map[string]chan struct{}
+	errs    map[string]error
+	probes  map[string]int
+}
+
+func newFakeDeviceProber(t *testing.T, blockedIDs ...string) *fakeDeviceProber {
+	p := &fakeDeviceProber{
+		blocked: map[string]chan struct{}{},
+		errs:    map[string]error{},
+		probes:  map[string]int{},
+	}
+
+	for _, id := range blockedIDs {
+		p.block(t, id)
+	}
+
+	return p
+}
+
+// block new probes of the device, the probes which are already blocked have to be released separately.
+func (p *fakeDeviceProber) block(t *testing.T, id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	ch := make(chan struct{})
+	p.blocked[id] = ch
+
+	t.Cleanup(func() { p.release(id, ch) })
+}
+
+// release the probes blocked on the channel, new probes of the device are not blocked anymore.
+func (p *fakeDeviceProber) release(id string, ch chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.blocked[id] == ch {
+		delete(p.blocked, id)
+		close(ch)
+	}
+}
+
+func (p *fakeDeviceProber) unblock(id string) {
+	p.mu.Lock()
+	ch := p.blocked[id]
+	p.mu.Unlock()
+
+	p.release(id, ch)
+}
+
+func (p *fakeDeviceProber) setError(id string, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.errs[id] = err
+}
+
+func (p *fakeDeviceProber) count(id string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.probes[id]
+}
+
+func (p *fakeDeviceProber) Probe(_ *zap.Logger, id string) (*deviceprobe.Result, error) {
+	p.mu.Lock()
+	p.probes[id]++
+	probe, ch, err := p.probes[id], p.blocked[id], p.errs[id]
+	p.mu.Unlock()
+
+	if ch != nil {
+		<-ch
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	// the size tells which probe the volume comes from
+	return &deviceprobe.Result{Info: &blkid.Info{Size: uint64(probe)}}, nil
+}
+
+func (suite *DiscoverySuite) assertProbe(id string, probe int) {
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), id, func(dv *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.EqualValues(probe, dv.TypedSpec().Size)
+	})
+}
+
+func (suite *DiscoverySuite) requestRefresh() {
+	refreshRequest := block.NewDiscoveryRefreshRequest(block.NamespaceName, block.RefreshID)
+	refreshRequest.TypedSpec().Request = 1
+
+	suite.Create(refreshRequest)
+}
+
+func (suite *DiscoverySuite) assertRefreshed() {
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), block.RefreshID, func(status *block.DiscoveryRefreshStatus, asrt *assert.Assertions) {
+		asrt.Equal(1, status.TypedSpec().Request)
+	})
+}
+
+func (suite *DiscoverySuite) assertNotRefreshed() {
+	suite.Require().Never(func() bool {
+		_, err := suite.State().Get(suite.Ctx(), block.NewDiscoveryRefreshStatus(block.NamespaceName, block.RefreshID).Metadata())
+
+		return err == nil
+	}, 500*time.Millisecond, 50*time.Millisecond)
+}
+
+// TestUnresponsiveDevice checks that a device which never responds doesn't affect the other devices, and that
+// it is not probed over and over again.
+func (suite *DiscoverySuite) TestUnresponsiveDevice() {
+	prober := newFakeDeviceProber(suite.T(), "stuck")
+
+	stuck, healthy := newDiskDevice("stuck", 1), newDiskDevice("healthy", 1)
+
+	suite.requestRefresh()
+	suite.Create(stuck)
+	suite.Create(healthy)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{
+		Probe:        prober.Probe,
+		ProbeTimeout: time.Second,
+	}))
+
+	// the healthy device is published right away, while the refresh waits for the timeout
+	suite.assertProbe("healthy", 1)
+	suite.assertNotRefreshed()
+	suite.assertRefreshed()
+
+	// the changes to both devices: the healthy one is probed again, the stuck one is not
+	stuck.TypedSpec().Generation++
+	suite.Update(stuck)
+
+	healthy.TypedSpec().Generation++
+	suite.Update(healthy)
+
+	suite.assertProbe("healthy", 2)
+	suite.Assert().Equal(1, prober.count("stuck"))
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), "stuck")
+
+	// the device responds, so it is probed again to pick up the change, and the outdated result is dropped
+	prober.mu.Lock()
+	first := prober.blocked["stuck"]
+	prober.mu.Unlock()
+
+	prober.block(suite.T(), "stuck")
+	close(first)
+
+	suite.Require().Eventually(func() bool { return prober.count("stuck") == 2 }, 5*time.Second, 10*time.Millisecond)
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), "stuck")
+
+	prober.unblock("stuck")
+	suite.assertProbe("stuck", 2)
+}
+
+// TestUnresponsiveDeviceReplaced checks that a removed device doesn't affect a new one with the same name.
+func (suite *DiscoverySuite) TestUnresponsiveDeviceReplaced() {
+	prober := newFakeDeviceProber(suite.T(), "stuck")
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{Probe: prober.Probe}))
+
+	stale := block.NewDiscoveredVolume(block.NamespaceName, "stuck")
+	suite.Create(stale, state.WithCreateOwner((&blockctrls.DiscoveryController{}).Name()))
+
+	device := newDiskDevice("stuck", 1)
+	suite.Create(device)
+
+	suite.Require().Eventually(func() bool { return prober.count("stuck") == 1 }, 5*time.Second, 10*time.Millisecond)
+
+	suite.Destroy(device)
+
+	// the volume is removed even though the probe is still blocked
+	rtestutils.AssertNoResource[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), "stuck")
+
+	// only the first probe is blocked
+	prober.mu.Lock()
+	blocked := prober.blocked["stuck"]
+	delete(prober.blocked, "stuck")
+	prober.mu.Unlock()
+
+	suite.Create(newDiskDevice("stuck", 1))
+	suite.assertProbe("stuck", 2)
+
+	// the result for the old device is ignored
+	close(blocked)
+
+	suite.Require().Never(func() bool {
+		dv, err := suite.State().Get(suite.Ctx(), stale.Metadata())
+
+		return err != nil || dv.(*block.DiscoveredVolume).TypedSpec().Size != 2 //nolint:forcetypeassert
+	}, 300*time.Millisecond, 50*time.Millisecond)
+}
+
+// TestPartitionWaitsForDisk checks that a partition is not probed while its disk is.
+func (suite *DiscoverySuite) TestPartitionWaitsForDisk() {
+	prober := newFakeDeviceProber(suite.T(), "disk")
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{Probe: prober.Probe}))
+
+	suite.Create(newDiskDevice("disk", 1))
+	suite.Require().Eventually(func() bool { return prober.count("disk") == 1 }, 5*time.Second, 10*time.Millisecond)
+
+	suite.Create(newPartitionDevice("disk1", "disk", 1))
+	suite.Require().Never(func() bool { return prober.count("disk1") > 0 }, 300*time.Millisecond, 50*time.Millisecond)
+
+	prober.unblock("disk")
+	suite.assertProbe("disk1", 1)
+}
+
+// TestUnexpectedFailure checks that a device which fails to be probed affects neither the other devices, nor
+// what is already known about it.
+func (suite *DiscoverySuite) TestUnexpectedFailure() {
+	prober := newFakeDeviceProber(suite.T())
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{Probe: prober.Probe}))
+
+	failing := newDiskDevice("failing", 1)
+	suite.Create(failing)
+	suite.assertProbe("failing", 1)
+
+	prober.setError("failing", errors.New("I/O error"))
+
+	failing.TypedSpec().Generation++
+	suite.Update(failing)
+
+	suite.Require().Eventually(func() bool { return prober.count("failing") == 2 }, 5*time.Second, 10*time.Millisecond)
+
+	suite.requestRefresh()
+	suite.Create(newDiskDevice("healthy", 1))
+
+	suite.assertProbe("healthy", 1)
+	suite.assertRefreshed()
+	suite.assertProbe("failing", 1)
+}
+
+// TestRefreshWaitsForDevices checks that the refresh is not complete until there are devices.
+func (suite *DiscoverySuite) TestRefreshWaitsForDevices() {
+	prober := newFakeDeviceProber(suite.T())
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{Probe: prober.Probe}))
+
+	suite.requestRefresh()
+	suite.assertNotRefreshed()
+
+	suite.Create(newDiskDevice("disk", 1))
+	suite.assertRefreshed()
 }
 
 func newPartitionDevice(id, parent string, generation int) *block.Device {
