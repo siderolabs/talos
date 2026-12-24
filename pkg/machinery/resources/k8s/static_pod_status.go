@@ -50,7 +50,7 @@ func (StaticPodStatusExtension) ResourceDefinition() meta.ResourceDefinitionSpec
 		DefaultNamespace: NamespaceName,
 		PrintColumns: []meta.PrintColumn{
 			{
-				Name:     "Ready",
+				Name:     readyPrintColumn,
 				JSONPath: `{.conditions[?(@.type=="Ready")].status}`,
 			},
 		},

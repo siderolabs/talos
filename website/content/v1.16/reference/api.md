@@ -609,6 +609,7 @@ description: Talos gRPC API reference.
     - [APIServerConfigSpec](#talos.resource.definitions.k8s.APIServerConfigSpec)
     - [APIServerConfigSpec.EnvironmentVariablesEntry](#talos.resource.definitions.k8s.APIServerConfigSpec.EnvironmentVariablesEntry)
     - [APIServerConfigSpec.ExtraArgsEntry](#talos.resource.definitions.k8s.APIServerConfigSpec.ExtraArgsEntry)
+    - [APIServerStatusSpec](#talos.resource.definitions.k8s.APIServerStatusSpec)
     - [AdmissionControlConfigSpec](#talos.resource.definitions.k8s.AdmissionControlConfigSpec)
     - [AdmissionPluginSpec](#talos.resource.definitions.k8s.AdmissionPluginSpec)
     - [ArgValues](#talos.resource.definitions.k8s.ArgValues)
@@ -10669,6 +10670,21 @@ APIServerConfigSpec is configuration for kube-apiserver.
 | ----- | ---- | ----- | ----------- |
 | key | [string](#string) |  |  |
 | value | [ArgValues](#talos.resource.definitions.k8s.ArgValues) |  |  |
+
+
+
+
+
+
+<a name="talos.resource.definitions.k8s.APIServerStatusSpec"></a>
+
+### APIServerStatusSpec
+APIServerStatusSpec describes the status of the local kube-apiserver.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| ready | [bool](#bool) |  | Ready is the pod Ready condition, it reflects the kube-apiserver health only if the readiness probe is enabled. |
 
 
 

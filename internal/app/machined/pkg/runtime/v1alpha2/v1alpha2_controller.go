@@ -387,6 +387,7 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 		&hardware.SystemInfoController{
 			V1Alpha1Mode: ctrl.v1alpha1Runtime.State().Platform().Mode(),
 		},
+		&k8s.APIServerStatusController{},
 		&k8s.AddressFilterController{},
 		k8s.NewControlPlaneAPIServerController(),
 		k8s.NewControlPlaneAPIServerFinalController(),

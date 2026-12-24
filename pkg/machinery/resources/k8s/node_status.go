@@ -52,7 +52,7 @@ func (NodeStatusExtension) ResourceDefinition() meta.ResourceDefinitionSpec {
 		DefaultNamespace: NamespaceName,
 		PrintColumns: []meta.PrintColumn{
 			{
-				Name:     "Ready",
+				Name:     readyPrintColumn,
 				JSONPath: "{.nodeReady}",
 			},
 			{

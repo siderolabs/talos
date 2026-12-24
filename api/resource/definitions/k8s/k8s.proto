@@ -30,6 +30,12 @@ message APIServerConfigSpec {
   string se_linux_level = 17;
 }
 
+// APIServerStatusSpec describes the status of the local kube-apiserver.
+message APIServerStatusSpec {
+  // Ready is the pod Ready condition, it reflects the kube-apiserver health only if the readiness probe is enabled.
+  bool ready = 1;
+}
+
 // AdmissionControlConfigSpec is configuration for kube-apiserver.
 message AdmissionControlConfigSpec {
   repeated AdmissionPluginSpec config = 1;

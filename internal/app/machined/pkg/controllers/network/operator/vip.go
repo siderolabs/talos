@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -200,6 +199,21 @@ func (vip *VIP) waitForPreconditions(ctx context.Context) error {
 		return fmt.Errorf("kubelet lifecycle wait failure: %w", err)
 	}
 
+	// wait for the kube-apiserver to be ready, so that the VIP is only held by a node which can serve the traffic
+	_, err = vip.state.WatchFor(ctx, k8s.NewAPIServerStatus(k8s.NamespaceName, k8s.APIServerStatusID).Metadata(),
+		state.WithCondition(func(r resource.Resource) (bool, error) {
+			if resource.IsTombstone(r) {
+				return false, nil
+			}
+
+			status, ok := r.(*k8s.APIServerStatus)
+
+			return ok && status.TypedSpec().Ready, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("kube-apiserver readiness wait failure: %w", err)
+	}
+
 	return nil
 }
 
@@ -289,13 +303,12 @@ func (vip *VIP) campaign(ctx context.Context, notifyCh chan<- struct{}) error {
 		return fmt.Errorf("error setting up etcd watch: %w", err)
 	}
 
-	err = vip.state.WatchKind(ctx, resource.NewMetadata(k8s.NamespaceName, k8s.StaticPodStatusType, "", resource.VersionUndefined), watchCh)
-	if err != nil {
-		return fmt.Errorf("kube-apiserver health wait failure: %w", err)
+	if err = vip.state.Watch(ctx, k8s.NewAPIServerStatus(k8s.NamespaceName, k8s.APIServerStatusID).Metadata(), watchCh); err != nil {
+		return fmt.Errorf("error setting up kube-apiserver status watch: %w", err)
 	}
 
 	// wait for the etcd election campaign to be complete
-	// while waiting, also observe the kubelet lifecycle object (if the node is shutting down) and etcd status
+	// while waiting, also observe the kubelet lifecycle object (if the node is shutting down), etcd and kube-apiserver status
 campaignLoop:
 	for {
 		select {
@@ -313,9 +326,13 @@ campaignLoop:
 		case <-ctx.Done():
 			return nil
 		case event := <-watchCh:
-			// note: here we don't wait for kube-apiserver, as it might not be up on cluster bootstrap, but VIP should be still assigned
 			// break the loop when etcd is stopped
 			if event.Type == state.Destroyed && event.Resource.Metadata().ID() == "etcd" {
+				return nil
+			}
+
+			// break the loop when kube-apiserver is stopped or not ready
+			if apiServerLost(event) {
 				return nil
 			}
 
@@ -372,11 +389,16 @@ observeLoop:
 				break observeLoop
 			}
 		case event := <-watchCh:
-			// break the loop when etcd is stopped or kube-apiserver is stopped
-			if event.Type == state.Destroyed {
-				if event.Resource.Metadata().ID() == "etcd" || strings.HasPrefix(event.Resource.Metadata().ID(), "kube-system/kube-apiserver-") {
-					break observeLoop
-				}
+			// break the loop when etcd is stopped
+			if event.Type == state.Destroyed && event.Resource.Metadata().ID() == "etcd" {
+				break observeLoop
+			}
+
+			// break the loop when kube-apiserver is stopped or not ready
+			if apiServerLost(event) {
+				vip.logger.Info("kube-apiserver is not ready", zap.String("link", vip.linkName), zap.Stringer("ip", vip.sharedIP))
+
+				break observeLoop
 			}
 
 			// break the loop if the kubelet lifecycle is entering teardown phase

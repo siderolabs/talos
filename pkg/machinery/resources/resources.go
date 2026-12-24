@@ -157,6 +157,7 @@ func All() []meta.ResourceWithRD {
 		&k8s.AuthenticationConfig{},
 		&k8s.AuthorizationConfig{},
 		&k8s.APIServerConfig{},
+		&k8s.APIServerStatus{},
 		&k8s.KubePrismEndpoints{},
 		&k8s.ConfigStatus{},
 		&k8s.ControllerManagerConfig{},

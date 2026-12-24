@@ -56,7 +56,7 @@ func (SecretsStatusExtension) ResourceDefinition() meta.ResourceDefinitionSpec {
 		DefaultNamespace: ControlPlaneNamespaceName,
 		PrintColumns: []meta.PrintColumn{
 			{
-				Name:     "Ready",
+				Name:     readyPrintColumn,
 				JSONPath: "{.ready}",
 			},
 			{

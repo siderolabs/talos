@@ -28,6 +28,7 @@ func TestRegisterResource(t *testing.T) {
 	for _, resource := range []meta.ResourceWithRD{
 		&k8s.AdmissionControlConfig{},
 		&k8s.APIServerConfig{},
+		&k8s.APIServerStatus{},
 		&k8s.KubePrismEndpoints{},
 		&k8s.AuditPolicyConfig{},
 		&k8s.AuthenticationConfig{},
