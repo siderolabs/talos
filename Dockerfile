@@ -295,6 +295,9 @@ COPY ./tools ./tools
 WORKDIR /src
 RUN --mount=type=cache,target=/.cache,id=talos/.cache go mod download
 RUN --mount=type=cache,target=/.cache,id=talos/.cache go mod verify
+# The dependencies of Talos itself, which might have different versions in the workspace (see talos-base).
+RUN --mount=type=cache,target=/.cache,id=talos/.cache GOWORK=off go mod download
+RUN --mount=type=cache,target=/.cache,id=talos/.cache GOWORK=off go mod verify
 
 # The generate target generates code from protobuf service definitions and machinery config.
 
@@ -424,8 +427,8 @@ FROM scratch AS microsoft-db-keys
 COPY --link --from=microsoft-secureboot-database /DB/Certificates/MicCor*.der /db/
 COPY --link --from=microsoft-secureboot-database /DB/Certificates/microsoft*.der /db/
 
-# The base target provides a container that can be used to build all Talos
-# assets.
+# The base target provides a container that can be used to run the tools and to build
+# everything which is not a part of Talos itself.
 
 FROM build-go AS base
 COPY ./cmd ./cmd
@@ -437,6 +440,17 @@ WORKDIR /src/pkg/machinery
 RUN --mount=type=cache,target=/.cache,id=talos/.cache go list all >/dev/null
 RUN --mount=type=cache,target=/.cache,id=talos/.cache go generate -v ./version
 WORKDIR /src
+
+# The talos-base target provides a container that can be used to build all Talos
+# assets.
+#
+# In the workspace mode Go picks the highest version of a dependency across all modules in go.work,
+# so the dependencies of the tools would leak into Talos. Talos should be built with the versions
+# from its own go.mod, which is also what is reported in the SBOM.
+
+FROM base AS talos-base
+ENV GOWORK=off
+RUN --mount=type=cache,target=/.cache,id=talos/.cache go list all >/dev/null
 
 FROM base AS go-mod-tidy
 RUN --mount=type=cache,target=/.cache,id=talos/.cache go mod tidy
@@ -482,7 +496,15 @@ COPY --link --from=microsoft-db-keys / /internal/pkg/secureboot/database/certs/
 # The vulncheck target runs the vulnerability check tool.
 
 FROM base AS lint-vulncheck
-RUN --mount=type=bind,source=.disvulncheck.yaml,target=/src/.disvulncheck.yaml --mount=type=cache,target=/.cache,id=talos/.cache go tool github.com/shanduur/dis-vulncheck ./...
+RUN --mount=type=bind,source=.disvulncheck.yaml,target=/src/.disvulncheck.yaml --mount=type=cache,target=/.cache,id=talos/.cache <<EOF
+set -euo pipefail
+
+# The tools are only available in the workspace, while Talos should be scanned without it (see talos-base).
+DIS_VULNCHECK=$(go tool -n github.com/shanduur/dis-vulncheck)
+GOVULNCHECK=$(go tool -n golang.org/x/vuln/cmd/govulncheck)
+
+PATH="$(dirname "${GOVULNCHECK}"):${PATH}" GOWORK=off "${DIS_VULNCHECK}" -tool=false ./...
+EOF
 
 # The lint-deadcode target runs the deadcode elimination check.
 FROM base AS lint-deadcode
@@ -490,7 +512,7 @@ ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 ARG GO_MACHINED_LDFLAGS
 ARG GOAMD64
-RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GOAMD64=${GOAMD64} go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS} ${GO_MACHINED_LDFLAGS} -dumpdep" ./internal/app/machined \
+RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GOAMD64=${GOAMD64} GOWORK=off go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS} ${GO_MACHINED_LDFLAGS} -dumpdep" ./internal/app/machined \
     |& go tool github.com/aarzilli/whydeadcode > deadcode.txt
 RUN if [[ -s deadcode.txt ]]; then \
     echo "Dead code elimination problem found:"; \
@@ -502,14 +524,14 @@ RUN if [[ -s deadcode.txt ]]; then \
 
 # The init target builds the init binary.
 
-FROM base AS init-build-amd64
+FROM talos-base AS init-build-amd64
 WORKDIR /src/internal/app/init
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GOAMD64=v1 go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS}" -o /init
 RUN chmod +x /init
 
-FROM base AS init-build-arm64
+FROM talos-base AS init-build-arm64
 WORKDIR /src/internal/app/init
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
@@ -523,7 +545,7 @@ COPY --link --from=init-build /init /init
 
 # The machined target builds the machined binary.
 
-FROM base AS machined-build-amd64
+FROM talos-base AS machined-build-amd64
 WORKDIR /src/internal/app/machined
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
@@ -532,7 +554,7 @@ ARG GOAMD64
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GOAMD64=${GOAMD64} go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS} ${GO_MACHINED_LDFLAGS}" -o /machined
 RUN chmod +x /machined
 
-FROM base AS machined-build-arm64
+FROM talos-base AS machined-build-arm64
 WORKDIR /src/internal/app/machined
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
@@ -558,7 +580,7 @@ RUN chmod +x /labeled-squashfs
 
 # The talosctl targets build the talosctl binaries.
 
-FROM base AS talosctl-linux-amd64-build
+FROM talos-base AS talosctl-linux-amd64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -567,7 +589,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GO
 RUN chmod +x /talosctl-linux-amd64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-linux-amd64
 
-FROM base AS talosctl-linux-arm64-build
+FROM talos-base AS talosctl-linux-arm64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -575,7 +597,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=arm64 go
 RUN chmod +x /talosctl-linux-arm64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-linux-arm64
 
-FROM base AS talosctl-linux-armv7-build
+FROM talos-base AS talosctl-linux-armv7-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -583,7 +605,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=arm GOAR
 RUN chmod +x /talosctl-linux-armv7
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-linux-armv7
 
-FROM base AS talosctl-linux-riscv64-build
+FROM talos-base AS talosctl-linux-riscv64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -591,7 +613,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=riscv64 
 RUN chmod +x /talosctl-linux-riscv64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-linux-riscv64
 
-FROM base AS talosctl-darwin-amd64-build
+FROM talos-base AS talosctl-darwin-amd64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -600,7 +622,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=darwin GOARCH=amd64 G
 RUN chmod +x /talosctl-darwin-amd64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-darwin-amd64
 
-FROM base AS talosctl-darwin-arm64-build
+FROM talos-base AS talosctl-darwin-arm64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -608,7 +630,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=darwin GOARCH=arm64 g
 RUN chmod +x /talosctl-darwin-arm64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" talosctl-darwin-arm64
 
-FROM base AS talosctl-windows-amd64-build
+FROM talos-base AS talosctl-windows-amd64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -616,14 +638,14 @@ ARG GOAMD64
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=windows GOARCH=amd64 GOAMD64=${GOAMD64} go build ${GO_BUILDFLAGS_TALOSCTL} -ldflags "${GO_LDFLAGS}" -o /talosctl-windows-amd64.exe
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-windows-amd64.exe
 
-FROM base AS talosctl-windows-arm64-build
+FROM talos-base AS talosctl-windows-arm64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=windows GOARCH=arm64 go build ${GO_BUILDFLAGS_TALOSCTL} -ldflags "${GO_LDFLAGS}" -o /talosctl-windows-arm64.exe
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-windows-arm64.exe
 
-FROM base AS talosctl-freebsd-amd64-build
+FROM talos-base AS talosctl-freebsd-amd64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -631,7 +653,7 @@ ARG GOAMD64
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=freebsd GOARCH=amd64 GOAMD64=${GOAMD64} go build ${GO_BUILDFLAGS_TALOSCTL} -ldflags "${GO_LDFLAGS}" -o /talosctl-freebsd-amd64
 RUN touch --date="@${SOURCE_DATE_EPOCH}" /talosctl-freebsd-amd64
 
-FROM base AS talosctl-freebsd-arm64-build
+FROM talos-base AS talosctl-freebsd-arm64-build
 WORKDIR /src/cmd/talosctl
 ARG GO_BUILDFLAGS_TALOSCTL
 ARG GO_LDFLAGS
@@ -1167,7 +1189,7 @@ ENTRYPOINT ["/sbin/init"]
 # various environments.
 
 # Make the installer binary.
-FROM base AS installer-build
+FROM talos-base AS installer-build
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 WORKDIR /src/cmd/installer
@@ -1305,7 +1327,7 @@ COPY --link --from=iso-arm64-build /out /
 FROM --platform=${BUILDPLATFORM} iso-${TARGETARCH} AS iso
 
 # The test target performs tests on the source code.
-FROM base AS unit-tests-runner
+FROM talos-base AS unit-tests-runner
 COPY --link --from=rootfs / /
 COPY --link --from=pkg-ca-certificates / /
 COPY --link --from=pkg-btrfsprogs / /
@@ -1321,7 +1343,7 @@ COPY --link --from=unit-tests-runner /src/coverage.txt /coverage.txt
 
 # The unit-tests-race target performs tests with race detector.
 
-FROM base AS unit-tests-race
+FROM talos-base AS unit-tests-race
 COPY --link --from=rootfs / /
 COPY --link --from=pkg-ca-certificates / /
 COPY --link --from=pkg-btrfsprogs / /
@@ -1337,7 +1359,7 @@ RUN --security=insecure --mount=type=cache,id=testspace,target=/tmp --mount=type
     -race -p ${UNITTEST_PARALLELISM} ${TESTPKGS}
 
 # The unit-tests-fips target performs tests with FIPS strict mode.
-FROM base AS unit-tests-fips
+FROM talos-base AS unit-tests-fips
 COPY --link --from=rootfs / /
 COPY --link --from=pkg-ca-certificates / /
 COPY --link --from=pkg-btrfsprogs / /
@@ -1351,10 +1373,15 @@ RUN --security=insecure --mount=type=cache,id=testspace,target=/tmp --mount=type
     -ldflags "${GO_LDFLAGS}" \
     -p ${UNITTEST_PARALLELISM} ${TESTPKGS}
 
+# The unit-tests-tools target performs tests of the modules under tools/, which are only available in the
+# workspace, so they are not covered by the other unit-tests targets (see talos-base).
+FROM base AS unit-tests-tools
+RUN --mount=type=cache,target=/.cache,id=talos/.cache go test github.com/siderolabs/talos/tools/...
+
 # The kernel-unit-tests target builds an image with the unit tests which need a real kernel (and so are
 # skipped under buildkit), to be run on a Talos node via `talosctl debug` (see hack/test/e2e-qemu.sh).
 
-FROM base AS kernel-unit-tests-build
+FROM talos-base AS kernel-unit-tests-build
 ARG TARGETARCH
 ARG GO_LDFLAGS
 ARG TESTPKGS
@@ -1385,7 +1412,7 @@ ENTRYPOINT ["/runner"]
 
 # The integration-test targets builds integration test binary.
 
-FROM base AS integration-test-linux-amd64-build
+FROM talos-base AS integration-test-linux-amd64-build
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 ARG GOAMD64
@@ -1397,7 +1424,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GO
 FROM scratch AS integration-test-linux-amd64
 COPY --link --from=integration-test-linux-amd64-build /src/integration.test /integration-test-linux-amd64
 
-FROM base AS integration-test-linux-arm64-build
+FROM talos-base AS integration-test-linux-arm64-build
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=arm64 go test -v -c ${GO_BUILDFLAGS} \
@@ -1408,7 +1435,7 @@ RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=arm64 go
 FROM scratch AS integration-test-linux-arm64
 COPY --link --from=integration-test-linux-arm64-build /src/integration.test /integration-test-linux-arm64
 
-FROM base AS integration-test-darwin-arm64-build
+FROM talos-base AS integration-test-darwin-arm64-build
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=darwin GOARCH=arm64 go test -v -c ${GO_BUILDFLAGS} \
@@ -1423,7 +1450,7 @@ FROM --platform=${BUILDPLATFORM} integration-test-${TARGETOS}-${TARGETARCH} AS i
 
 # The integration-test-provision target builds integration test binary with provisioning tests.
 
-FROM base AS integration-test-provision-linux-build
+FROM talos-base AS integration-test-provision-linux-build
 ARG GO_BUILDFLAGS
 ARG GO_LDFLAGS
 ARG GOAMD64
@@ -1465,7 +1492,7 @@ RUN --mount=type=bind,source=.golangci.yml,target=/src/.golangci.yml \
     GOGC=50 GOLANGCI_LINT_CACHE=/.cache/lint custom-gcl config verify --config .golangci.yml \
     && touch /verified
 
-FROM base AS lint-go-talos
+FROM talos-base AS lint-go-talos
 COPY --link --from=lint-golangci-lint-custom /src/custom-gcl /usr/local/bin/custom-gcl
 RUN --mount=type=bind,from=lint-go-config,source=/verified,target=/tmp/.config-verified \
     --mount=type=bind,source=.golangci.yml,target=/src/.golangci.yml \
@@ -1474,7 +1501,7 @@ RUN --mount=type=bind,from=lint-go-config,source=/verified,target=/tmp/.config-v
     GOGC=50 GOLANGCI_LINT_CACHE=/.cache/lint custom-gcl run --config .golangci.yml \
     && touch /verified
 
-FROM base AS lint-go-machinery
+FROM talos-base AS lint-go-machinery
 COPY --link --from=lint-golangci-lint-custom /src/custom-gcl /usr/local/bin/custom-gcl
 WORKDIR /src/pkg/machinery
 RUN --mount=type=bind,from=lint-go-config,source=/verified,target=/tmp/.config-verified \
@@ -1518,11 +1545,11 @@ COPY --link --from=lint-golangci-lint-custom /src/custom-gcl /usr/local/bin/cust
 COPY .golangci.yml .
 ENV GOGC=50
 ENV GOLANGCI_LINT_CACHE=/.cache/lint
-RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked custom-gcl fmt --config .golangci.yml
-RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked custom-gcl run --fix --issues-exit-code 0 --config .golangci.yml
+RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked GOWORK=off custom-gcl fmt --config .golangci.yml
+RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked GOWORK=off custom-gcl run --fix --issues-exit-code 0 --config .golangci.yml
 WORKDIR /src/pkg/machinery
-RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked custom-gcl fmt --config ../../.golangci.yml
-RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked custom-gcl run --fix --issues-exit-code 0 --config ../../.golangci.yml
+RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked GOWORK=off custom-gcl fmt --config ../../.golangci.yml
+RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked GOWORK=off custom-gcl run --fix --issues-exit-code 0 --config ../../.golangci.yml
 RUN --mount=type=cache,target=/.cache,id=talos/.cache,sharing=shared \
     --mount=type=cache,target=/.cache/lint,id=talos/.cache/lint,sharing=locked <<EOF
 set -euo pipefail

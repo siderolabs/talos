@@ -150,6 +150,7 @@ spec:
           environment:
             PLATFORM: linux/amd64
         - name: check-dirty
+        - name: unit-tests-tools
         - name: build
           command: talosctl kernel sd-boot sd-stub initramfs installer-base imager talos integration-test
           environment:
