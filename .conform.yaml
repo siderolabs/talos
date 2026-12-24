@@ -39,7 +39,7 @@ policies:
           - kernel
           - security
           - ci
-          - ^v1.15
+          - ^v1.16
   - type: license
     spec:
       skipPaths:

@@ -6,7 +6,7 @@ github_repo = "siderolabs/talos"
 match_deps = "^github.com/((talos-systems|siderolabs)/[a-zA-Z0-9-]+)$"
 
 # previous release
-previous = "v1.14.0"
+previous = "v1.15.0"
 
 pre_release = true
 
@@ -32,18 +32,6 @@ runc: 1.6.1
 Talos is built with Go 1.27.5.
 """
 
-    [notes.01_cri_tpm_lock]
-        title = "CRI Waits for the TPM Lock"
-        description = """\
-The container runtime (CRI), and with it the kubelet and all pods, now starts only after the TPM is locked (PCR 11 is extended with the `start-the-world` phase).
-The TPM is locked once `STATE`, `EPHEMERAL` and every volume encrypted with a TPM key are ready; this also applies to nodes without a TPM.
-For `STATE`, Talos also waits until its key slots are synced with the machine configuration.
-If such a volume never becomes ready (e.g. its disk selector matches no disk), the kubelet doesn't start: Talos logs a warning every 5 minutes listing the volumes it is waiting for,
-and `talosctl service cri` shows that it is waiting for the TPM to be locked.
-Fix or remove the volume configuration to let the node proceed.
-The new `PCRLockStatus` resource (`talosctl get pcrlockstatus`) is present once the TPM is locked.
-"""
-
     [notes.20_disk_image_guids]
         title = "Disk Image GUIDs"
         description = """\
@@ -52,20 +40,6 @@ Starting with Talos 1.16, the disk GUID, the partition GUIDs and the filesystem 
 Disk images for older Talos versions built with the new imager keep the old GUIDs.
 The images are still reproducible: the same inputs produce the same image.
 This lets Talos tell apart the disks created from different images, e.g. the disk of a host and the disks of its Talos guests.
-"""
-
-    [notes.02_boot_disk]
-        title = "System Disk Detection"
-        description = """\
-Talos now detects the disk it was booted from (`talosctl get bootdisk`): the disk holding the boot partition and a META partition.
-The META partition is located on the boot disk, and STATE is located on the system disk (the disk of META), so another disk with a Talos layout
-(e.g. the disk of a Talos guest which shows up on the host) never takes over the system volumes.
-If the boot disk can't be determined (e.g. PXE boot, or several disks created from the same Talos disk image), META and STATE are located on any disk, as before
-(if several disks have STATE, the one on the system disk is preferred).
-
-The system disk (`talosctl get systemdisk`) is now the disk of the META volume Talos uses, and it doesn't change while the machine is running.
-
-Volume selectors (e.g. `volumeSelector` of `ExistingVolumeConfig`) can use the `system_disk` and `boot_disk` variables.
 """
 
     [notes.03_image_pull_destination_policy]
@@ -99,40 +73,10 @@ The document doesn't apply to the images pulled by CRI (Kubernetes pods).
 The SideroLink address and the Kubernetes pod and service addresses are excluded.
 """
 
-    [notes.20_kube_root_ca_bundle]
-        title = "Kubernetes Root CA Bundle"
-        description = """\
-The `kube-root-ca.crt` ConfigMap (mounted into every pod as `ca.crt`) now contains all accepted Kubernetes CAs instead of just the issuing CA.
-This allows the pods to trust both the old and the new CA while the Kubernetes CA is being rotated.
-"""
-
-    [notes.20_extra_manifest_url_credentials]
-        title = "Extra Manifest URL Credentials"
-        description = """\
-Credentials in the URLs of extra manifests (`KubeExternalManifestConfig`, `.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests`)
-are now redacted for `os:reader` clients and in the logs: the user info is replaced whole, and the query parameters keep their names but lose their values.
-Pass the credentials for a manifest download in the headers instead of the URL whenever possible.
-
-The manifests which are named after their URL (`.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests`) are now named after the redacted URL,
-so a URL which carries credentials gets a new name, and a new `Manifests.kubernetes.talos.dev` resource ID, on upgrade.
-
-Command line arguments (`extraArgs`, container `entrypoint` and `args`, static pod `command` and `args`) are not treated as secrets:
-the command line of every process can be read with the `os:reader` role (`talosctl processes`), so pass secrets with environment variables or in files instead.
-"""
-
-    [notes.20_talos_containers]
-        title = "Talos Containers"
-        description = """\
-#### Open File Limit
-
-Containers declared via `ContainerConfig` now get an open file limit (`RLIMIT_NOFILE`) of 1048576 instead of containerd's default of 1024.
-"""
-
     [notes.20_flannel]
         title = "Flannel"
         description = """\
-Flannel now supports pod liveness and readiness probes, activated using new `healthzPort` configuration field.
-Starting with Talos 1.16, the setting is enabled by default with `healthzPort` set to 8081.
+Starting with Talos 1.16, Flannel pod liveness and readiness probes are enabled by default in the generated machine configuration (`healthzPort` is set to 8081).
 Please note that the port might conflict with other services running on the node, as Flannel pod is running with host networking.
 """
 

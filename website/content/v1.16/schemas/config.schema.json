@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://talos.dev/v1.15/schemas/config.schema.json",
+  "$id": "https://talos.dev/v1.16/schemas/config.schema.json",
   "$defs": {
     "block.DiskSMARTConfigV1Alpha1": {
       "properties": {
