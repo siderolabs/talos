@@ -126,6 +126,35 @@ the command line of every process can be read with the `os:reader` role (`talosc
 #### Open File Limit
 
 Containers declared via `ContainerConfig` now get an open file limit (`RLIMIT_NOFILE`) of 1048576 instead of containerd's default of 1024.
+
+#### Bridge Networking
+
+Talos containers support the `bridge` network mode: the container gets its own network namespace,
+with interfaces connected to host bridges through veth pairs, and static addresses and routes.
+
+```yaml
+network:
+  mode: bridge
+  interfaces:
+    - name: eth0
+      link: br0
+      addressing:
+        static:
+          addresses: [10.5.0.10/24]
+          routes:
+            - gateway: 10.5.0.1
+```
+
+The container gets no DNS configuration: it uses the `/etc/resolv.conf` of its image, if any.
+
+The container waits for each of its bridges to exist and be up before it starts, and is
+re-attached to a bridge which is recreated while it runs.
+
+To catch configurations the kernel would refuse only once the container starts, validation rejects:
+
+- interface names the kernel creates in every network namespace (`lo`, and tunnel fallback devices such as `sit0` or `gre0`)
+- gateways which aren't on-link: covered by neither an address of the interface nor an earlier route without a gateway (IPv6 link-local gateways excepted)
+- two routes to the same destination, across all interfaces, including the prefix route the kernel adds for an IPv4 address
 """
 
     [notes.20_flannel]

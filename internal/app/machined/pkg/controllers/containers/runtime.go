@@ -28,6 +28,7 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/runner"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
 )
@@ -76,6 +77,9 @@ type RuntimeController struct {
 
 	// PIDRecorder is overridable for testing.
 	PIDRecorder pid.Recorder
+
+	// BridgePortAttacher is overridable for testing.
+	BridgePortAttacher func(id string, interfaces []containers.ContainerNetworkInterfaceSpec) error
 
 	// Everything below outlives a single Run: see init.
 	instances map[string]*instanceRunState
@@ -127,6 +131,12 @@ func (ctrl *RuntimeController) Inputs() []controller.Input {
 			Namespace: runtimeres.NamespaceName,
 			Type:      runtimeres.CPUPartitionStatusType,
 			ID:        optional.Some(runtimeres.CPUPartitionStatusID),
+			Kind:      controller.InputWeak,
+		},
+		// A recreated bridge has none of the running containers' ports until they are re-attached.
+		{
+			Namespace: network.NamespaceName,
+			Type:      network.LinkStatusType,
 			Kind:      controller.InputWeak,
 		},
 	}
@@ -275,8 +285,12 @@ func (s *instanceRunState) requestStop() bool {
 func (ctrl *RuntimeController) Run(ctx context.Context, runtime controller.Runtime, logger *zap.Logger) error {
 	if ctrl.RunnerProvider == nil {
 		ctrl.RunnerProvider = func() (TaskRunner, error) {
-			return newContainerdRunner(ctrl.Runtime.Logging())
+			return newContainerdRunner(ctrl.Runtime.Logging(), logger)
 		}
+	}
+
+	if ctrl.BridgePortAttacher == nil {
+		ctrl.BridgePortAttacher = attachHostVeths
 	}
 
 	if ctrl.PIDRecorder == nil {
@@ -576,6 +590,14 @@ func (ctrl *RuntimeController) reconcileInstanceSpec(
 
 			instanceRun = ctrl.start(logger, containerInstanceSpec)
 			ctrl.instances[instanceSpecID] = instanceRun
+		}
+
+		// Best effort: failing the pass would hold back every other instance and the shutdown barrier,
+		// and the next link change retries it anyway.
+		if interfaces := containerInstanceSpec.TypedSpec().Network.Interfaces; len(interfaces) > 0 && !instanceRun.finished() {
+			if err := ctrl.BridgePortAttacher(instanceSpecID, interfaces); err != nil {
+				logger.Warn("failed to attach container interfaces to their bridges", zap.String("instance", instanceSpecID), zap.Error(err))
+			}
 		}
 
 		return ctrl.writeStatus(ctx, runtime, containerInstanceSpec, instanceRun)
