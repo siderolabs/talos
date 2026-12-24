@@ -17,6 +17,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/labels"
+	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
@@ -44,6 +45,12 @@ func (ctrl *NodeLabelSpecController) Inputs() []controller.Input {
 			Type:      runtime.ExtensionStatusType,
 			Kind:      controller.InputWeak,
 		},
+		{
+			Namespace: cluster.NamespaceName,
+			Type:      cluster.NodeTopologyType,
+			ID:        optional.Some(cluster.LocalNodeTopology),
+			Kind:      controller.InputWeak,
+		},
 	}
 }
 
@@ -60,7 +67,7 @@ func (ctrl *NodeLabelSpecController) Outputs() []controller.Output {
 // Run implements controller.Controller interface.
 //
 //nolint:gocyclo
-func (ctrl *NodeLabelSpecController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
+func (ctrl *NodeLabelSpecController) Run(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -73,9 +80,19 @@ func (ctrl *NodeLabelSpecController) Run(ctx context.Context, r controller.Runti
 			return fmt.Errorf("error getting config: %w", err)
 		}
 
+		topo, err := safe.ReaderGetByID[*cluster.NodeTopology](ctx, r, cluster.LocalNodeTopology)
+		if err != nil && !state.IsNotFoundError(err) {
+			return fmt.Errorf("error getting node topology: %w", err)
+		}
+
 		r.StartTrackingOutputs()
 
 		nodeLabels := map[string]string{}
+
+		// topology goes first, so that labels from the machine configuration take precedence
+		if topo != nil && topo.TypedSpec().LabelKubernetesNode {
+			topologyToNodeLabels(logger, nodeLabels, topo.TypedSpec())
+		}
 
 		if cfg != nil && cfg.Config().K8sNodeConfig() != nil {
 			maps.Copy(nodeLabels, cfg.Config().K8sNodeConfig().Labels())
@@ -104,6 +121,28 @@ func (ctrl *NodeLabelSpecController) Run(ctx context.Context, r controller.Runti
 		if err = safe.CleanupOutputs[*k8s.NodeLabelSpec](ctx, r); err != nil {
 			return err
 		}
+	}
+}
+
+// topologyToNodeLabels adds well-known topology labels, skipping empty and invalid values.
+//
+// Platform metadata is not validated by the config, so values are checked here.
+func topologyToNodeLabels(logger *zap.Logger, nodeLabels map[string]string, topo *cluster.NodeTopologySpec) {
+	for key, value := range map[string]string{
+		constants.LabelTopologyRegion: topo.Region,
+		constants.LabelTopologyZone:   topo.Zone,
+	} {
+		if value == "" {
+			continue
+		}
+
+		if err := labels.ValidateLabelValue(value); err != nil {
+			logger.Warn("skipping invalid topology label", zap.String("label", key), zap.Error(err))
+
+			continue
+		}
+
+		nodeLabels[key] = value
 	}
 }
 

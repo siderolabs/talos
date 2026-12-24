@@ -107,6 +107,12 @@ func (ctrl *LocalAffiliateController) Inputs() []controller.Input {
 			ID:        optional.Some(k8s.FinalAPIServerConfigID),
 			Kind:      controller.InputWeak,
 		},
+		{
+			Namespace: cluster.NamespaceName,
+			Type:      cluster.NodeTopologyType,
+			ID:        optional.Some(cluster.LocalNodeTopology),
+			Kind:      controller.InputWeak,
+		},
 	}
 }
 
@@ -227,6 +233,12 @@ func (ctrl *LocalAffiliateController) Run(ctx context.Context, r controller.Runt
 			return fmt.Errorf("error getting API server config: %w", err)
 		}
 
+		// optional resources (topology)
+		nodeTopology, err := safe.ReaderGetByID[*cluster.NodeTopology](ctx, r, cluster.LocalNodeTopology)
+		if err != nil && !state.IsNotFoundError(err) {
+			return fmt.Errorf("error getting node topology: %w", err)
+		}
+
 		localID := identity.TypedSpec().NodeID
 
 		touchedIDs := map[resource.ID]struct{}{}
@@ -249,6 +261,16 @@ func (ctrl *LocalAffiliateController) Run(ctx context.Context, r controller.Runt
 					}
 				} else {
 					spec.ControlPlane = nil
+				}
+
+				if nodeTopology != nil {
+					spec.Topology = &cluster.TopologySpec{
+						Provider: nodeTopology.TypedSpec().Provider,
+						Region:   nodeTopology.TypedSpec().Region,
+						Zone:     nodeTopology.TypedSpec().Zone,
+					}
+				} else {
+					spec.Topology = nil
 				}
 
 				routedNodeIPs := routedAddresses.TypedSpec().IPs()
