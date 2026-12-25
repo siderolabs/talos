@@ -5,9 +5,12 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"iter"
+	"slices"
 	"strings"
 
 	"github.com/cosi-project/runtime/pkg/controller"
@@ -72,7 +75,7 @@ func (ctrl *KernelModuleSpecController) Run(ctx context.Context, r controller.Ru
 		var multiErr error
 
 		// note: this code doesn't support module unloading in any way for now
-		for module := range modules.All() {
+		for _, module := range SortKernelModuleSpecs(modules.All(), manager.Dependencies) {
 			moduleSpec := module.TypedSpec()
 			parameters := strings.Join(moduleSpec.Parameters, " ")
 
@@ -87,4 +90,31 @@ func (ctrl *KernelModuleSpecController) Run(ctx context.Context, r controller.Ru
 
 		r.ResetRestartBackoff()
 	}
+}
+
+// SortKernelModuleSpecs sorts the modules so that each module comes after the modules it depends on.
+//
+// Dependencies are loaded implicitly without any parameters, and the parameters can't be applied to a module
+// which is already loaded, so a dependency with the parameters set should be loaded on its own first.
+//
+// The dependencies function should return the full (transitive) list of dependencies, so a module always has more
+// of them than any of its dependencies.
+func SortKernelModuleSpecs(
+	modules iter.Seq[*runtime.KernelModuleSpec],
+	dependencies func(name string) ([]string, error),
+) []*runtime.KernelModuleSpec {
+	counts := map[string]int{}
+
+	for module := range modules {
+		name := module.TypedSpec().Name
+
+		// ignore the error (e.g. the module is built-in or not found), it is reported on loading the module
+		if deps, err := dependencies(name); err == nil {
+			counts[name] = len(deps)
+		}
+	}
+
+	return slices.SortedStableFunc(modules, func(a, b *runtime.KernelModuleSpec) int {
+		return cmp.Compare(counts[a.TypedSpec().Name], counts[b.TypedSpec().Name])
+	})
 }
