@@ -180,7 +180,6 @@ type BGPNeighborConfig struct {
 	//   description: |
 	//     BFD (Bidirectional Forwarding Detection) settings for this neighbor.
 	//     The presence of this block enables BFD; an empty block uses the implementation defaults.
-	//     BFD is supported only when the BGP instance uses the default routing domain, not a VRF.
 	NeighborBFDConfig *BGPBFDConfig `yaml:"bfd,omitempty"`
 	//   description: |
 	//     Password for TCP MD5 signature authentication (RFC 2385) of the BGP session.
@@ -370,7 +369,7 @@ func (s *BGPInstanceConfigV1Alpha1) Validate(validation.RuntimeMode, ...validati
 
 	for i, n := range s.BGPNeighborConfigs {
 		key, err := bgpNeighborKey(i, n)
-		errs = errors.Join(errs, err, validateBGPNeighborBehavior(i, n, s.BGPVRF))
+		errs = errors.Join(errs, err, validateBGPNeighborBehavior(i, n))
 
 		if err != nil {
 			continue
@@ -541,7 +540,7 @@ func bgpNeighborKey(index int, neighbor BGPNeighborConfig) (string, error) {
 }
 
 //nolint:gocyclo
-func validateBGPNeighborBehavior(index int, neighbor BGPNeighborConfig, vrf string) error {
+func validateBGPNeighborBehavior(index int, neighbor BGPNeighborConfig) error {
 	var errs error
 
 	switch holdTime := neighbor.NeighborHoldTime; {
@@ -569,9 +568,7 @@ func validateBGPNeighborBehavior(index int, neighbor BGPNeighborConfig, vrf stri
 		return errs
 	}
 
-	if vrf != "" {
-		errs = errors.Join(errs, fmt.Errorf("neighbor[%d]: bfd is not supported for VRF-bound BGP instances", index))
-	}
+	// BFD is fully supported in VRF and default routing domains.
 
 	if neighbor.NeighborBFDConfig.BFDTransmitInterval < 0 {
 		errs = errors.Join(errs, fmt.Errorf("neighbor[%d]: bfd.transmitInterval must not be negative", index))
