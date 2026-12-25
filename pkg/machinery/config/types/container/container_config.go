@@ -131,6 +131,7 @@ type ContainerConfigV1Alpha1 struct {
 	//   description: |
 	//     Resource limits, applied as cgroup v2 settings.
 	ResourcesConfig *ContainerResources `yaml:"resources,omitempty"`
+	// docgen:deprecated v1.15
 	// docgen:nodoc
 	//
 	// Deprecated: Use `lifecycle.dependsOn` instead.
@@ -274,13 +275,20 @@ func (c *ContainerConfigV1Alpha1) NormalizedImage() (string, error) {
 // Validate implements config.Validator interface.
 //
 //nolint:gocyclo,cyclop
-func (c *ContainerConfigV1Alpha1) Validate(validation.RuntimeMode, ...validation.Option) ([]string, error) {
+func (c *ContainerConfigV1Alpha1) Validate(_ validation.RuntimeMode, options ...validation.Option) ([]string, error) {
 	var (
 		warnings         []string
 		validationErrors error
 	)
 
-	validationErrors = errors.Join(validationErrors, c.ValidateName())
+	opts := validation.NewOptions(options...)
+
+	deprecations, err := validation.DeprecationWarnings(c, opts)
+	validationErrors = errors.Join(validationErrors, err, c.ValidateName())
+
+	for _, deprecation := range deprecations {
+		warnings = append(warnings, fmt.Sprintf("container %q: %s", c.MetaName, deprecation))
+	}
 
 	if c.ContainerImage == "" {
 		validationErrors = errors.Join(validationErrors, errors.New("image is required"))
@@ -316,8 +324,11 @@ func (c *ContainerConfigV1Alpha1) Validate(validation.RuntimeMode, ...validation
 	}
 
 	if c.DependsOnConfig != nil {
-		warnings = append(warnings,
-			fmt.Sprintf("container %q: dependsOn is deprecated, use lifecycle.dependsOn instead", c.MetaName))
+		// With a Talos version, DeprecationWarnings reports it instead.
+		if opts.TalosVersion == "" {
+			warnings = append(warnings,
+				fmt.Sprintf("container %q: dependsOn is deprecated, use lifecycle.dependsOn instead", c.MetaName))
+		}
 
 		if c.LifecycleConfig != nil && c.LifecycleConfig.DependsOnConfig != nil {
 			validationErrors = errors.Join(validationErrors,

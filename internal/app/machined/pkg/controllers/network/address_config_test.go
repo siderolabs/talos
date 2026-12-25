@@ -127,20 +127,20 @@ func (suite *AddressConfigSuite) TestMachineConfigurationLegacy() {
 						NetworkInterfaces: []*v1alpha1.Device{ //nolint:staticcheck // legacy config
 							{
 								DeviceInterface: "eth3",
-								DeviceCIDR:      "192.168.0.24/28",
+								DeviceCIDR:      "192.168.0.24/28", //nolint:staticcheck // legacy config
 							},
 							{
 								DeviceIgnore:    new(true),
 								DeviceInterface: "eth4",
-								DeviceCIDR:      "192.168.0.24/28",
+								DeviceCIDR:      "192.168.0.24/28", //nolint:staticcheck // legacy config
 							},
 							{
 								DeviceInterface: "eth2",
-								DeviceCIDR:      "2001:470:6d:30e:8ed2:b60c:9d2f:803a/64",
+								DeviceCIDR:      "2001:470:6d:30e:8ed2:b60c:9d2f:803a/64", //nolint:staticcheck // legacy config
 							},
 							{
 								DeviceInterface: "eth5",
-								DeviceCIDR:      "10.5.0.7",
+								DeviceCIDR:      "10.5.0.7", //nolint:staticcheck // legacy config
 							},
 							{
 								DeviceInterface: "eth6",
@@ -154,7 +154,7 @@ func (suite *AddressConfigSuite) TestMachineConfigurationLegacy() {
 								DeviceVlans: []*v1alpha1.Vlan{
 									{
 										VlanID:   24,
-										VlanCIDR: "10.0.0.1/8",
+										VlanCIDR: "10.0.0.1/8", //nolint:staticcheck // legacy config
 									},
 									{
 										VlanID: 25,
