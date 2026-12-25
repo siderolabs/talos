@@ -58,10 +58,14 @@ type LV struct {
 	RaidMismatchCount string `json:"raid_mismatch_count"`
 }
 
+type LVSOptions struct {
+	Devices []string
+}
+
 // LVS runs `lvm lvs -a -o +all --reportformat json --units b --nosuffix`
 // and returns the parsed records.
-func (lvm *LVM) LVS(ctx context.Context) ([]LV, error) {
-	out, err := lvm.run(ctx, "lvs", commonReportArgs...)
+func (lvm *LVM) LVS(ctx context.Context, opts LVSOptions) ([]LV, error) {
+	out, err := lvm.run(ctx, "lvs", commonReportArgs(opts.Devices)...)
 	if err != nil {
 		return nil, err
 	}
