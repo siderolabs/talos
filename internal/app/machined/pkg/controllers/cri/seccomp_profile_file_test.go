@@ -7,6 +7,7 @@ package cri_test
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -70,6 +71,11 @@ func (suite *CRISeccompProfileFileSuite) TestReconcileSeccompProfileFile() {
 	suite.Require().NoError(os.Mkdir(suite.seccompProfilesDirectory+"/test", 0o755))
 	suite.Require().NoError(os.WriteFile(suite.seccompProfilesDirectory+"/test.json", []byte("{}"), 0o644))
 
+	// a stale symlink must be removed, not followed
+	victimPath := suite.T().TempDir()
+	suite.Require().NoError(os.WriteFile(filepath.Join(victimPath, "victim.json"), []byte("{}"), 0o644))
+	suite.Require().NoError(os.Symlink(victimPath, suite.seccompProfilesDirectory+"/stale-link"))
+
 	auditJSONSeccompProfile, err := os.Stat(suite.seccompProfilesDirectory + "/audit.json")
 	suite.Require().NoError(err)
 
@@ -92,6 +98,8 @@ func (suite *CRISeccompProfileFileSuite) TestReconcileSeccompProfileFile() {
 
 		asrt.NoFileExists(suite.seccompProfilesDirectory + "/deny.json")
 		asrt.NoFileExists(suite.seccompProfilesDirectory + "/test.json")
+		asrt.NoFileExists(suite.seccompProfilesDirectory + "/stale-link")
+		asrt.FileExists(filepath.Join(victimPath, "victim.json"))
 		asrt.NoDirExists(suite.seccompProfilesDirectory + "/test")
 	}, 1*time.Second, 100*time.Millisecond)
 }
