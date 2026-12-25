@@ -427,6 +427,7 @@ description: Talos gRPC API reference.
     - [RuntimeLockdownState](#talos.resource.definitions.enums.RuntimeLockdownState)
     - [RuntimeMachineStage](#talos.resource.definitions.enums.RuntimeMachineStage)
     - [RuntimeSELinuxState](#talos.resource.definitions.enums.RuntimeSELinuxState)
+    - [RuntimeTPMClearState](#talos.resource.definitions.enums.RuntimeTPMClearState)
     - [RuntimeUnattendedInstallPhase](#talos.resource.definitions.enums.RuntimeUnattendedInstallPhase)
     - [StorageLVMLogicalVolumeType](#talos.resource.definitions.enums.StorageLVMLogicalVolumeType)
     - [StorageMDArrayPhase](#talos.resource.definitions.enums.StorageMDArrayPhase)
@@ -7464,6 +7465,19 @@ RuntimeSELinuxState describes the current SELinux status.
 
 
 
+<a name="talos.resource.definitions.enums.RuntimeTPMClearState"></a>
+
+### RuntimeTPMClearState
+RuntimeTPMClearState describes whether a reset which wipes the whole system disk clears the TPM.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TPM_CLEAR_STATE_NONE | 0 |  |
+| TPM_CLEAR_STATE_CONFIRM | 1 |  |
+| TPM_CLEAR_STATE_UNATTENDED | 2 |  |
+
+
+
 <a name="talos.resource.definitions.enums.RuntimeUnattendedInstallPhase"></a>
 
 ### RuntimeUnattendedInstallPhase
@@ -12379,6 +12393,7 @@ SecurityStateSpec describes the security state resource properties.
 | lockdown_state | [talos.resource.definitions.enums.RuntimeLockdownState](#talos.resource.definitions.enums.RuntimeLockdownState) |  |  |
 | secure_boot_authority_fingerprints | [string](#string) | repeated | SecureBootAuthorityFingerprints are the fingerprints of the `db` certificates which the firmware used to authorize the images loaded in this boot, as recorded in PCR 7. |
 | se_linux_categories | [bool](#bool) |  | SELinuxCategories is set when SELinux is enabled and workloads are labeled with MCS categories. |
+| tpm_clear_user_action | [talos.resource.definitions.enums.RuntimeTPMClearState](#talos.resource.definitions.enums.RuntimeTPMClearState) |  | TPMClearUserAction is set when a reset which wipes the whole system disk asks the firmware to clear the TPM, and says whether the firmware asks for confirmation at the console before clearing it. |
 
 
 

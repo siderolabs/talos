@@ -11,14 +11,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/siderolabs/gen/maps"
 	"github.com/spf13/cobra"
 
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/action"
 	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/helpers"
+	"github.com/siderolabs/talos/cmd/talosctl/pkg/talos/safeout"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/client/multiplex"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
 
 var wipeOptions = map[string]machineapi.ResetRequest_WipeMode{
@@ -101,6 +104,10 @@ var resetCmd = &cobra.Command{
 
 		defer clientFactory.Close() //nolint:errcheck
 
+		if resetRequest.GetMode() != machineapi.ResetRequest_USER_DISKS && len(resetRequest.GetSystemPartitionsToWipe()) == 0 {
+			warnTPMClearConfirmation(ctx, clientFactory)
+		}
+
 		if !resetCmdFlags.wait {
 			if err := helpers.ClientVersionCheck(ctx, clientFactory); err != nil {
 				return err
@@ -181,6 +188,37 @@ func buildResetRequest() *machineapi.ResetRequest {
 		UserDisksToWipe:        resetCmdFlags.userDisksToWipe,
 		Mode:                   machineapi.ResetRequest_WipeMode(resetCmdFlags.wipeMode),
 		SystemPartitionsToWipe: systemPartitionsToWipe,
+	}
+}
+
+// warnTPMClearConfirmation warns about the nodes which firmware asks for confirmation at the console
+// before clearing the TPM on the next boot after the reset, as the boot waits for it.
+func warnTPMClearConfirmation(ctx context.Context, clientFactory multiplex.ClientFactory) {
+	responseChan := multiplex.UnaryViaFactory(
+		ctx, clientFactory,
+		func(ctx context.Context, c *client.Client) (runtime.TPMClearState, error) {
+			securityState, err := safe.StateGetByID[*runtime.SecurityState](ctx, c.State(), runtime.SecurityStateID)
+			if err != nil {
+				return runtime.TPMClearStateNone, err
+			}
+
+			return securityState.TypedSpec().TPMClearUserAction, nil
+		},
+	)
+
+	var nodes []string
+
+	// a node which can't report it is reset anyway, the warning is best effort
+	for resp := range responseChan {
+		if resp.Err == nil && resp.Payload == runtime.TPMClearStateConfirm {
+			nodes = append(nodes, resp.Node)
+		}
+	}
+
+	if len(nodes) > 0 {
+		slices.Sort(nodes)
+
+		fmt.Fprintf(safeout.Stderr(), "WARNING: %s: the firmware asks for confirmation at the console before clearing the TPM on the next boot\n", strings.Join(nodes, ", "))
 	}
 }
 

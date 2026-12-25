@@ -349,6 +349,11 @@ func (*Sequencer) Reset(r runtime.Runtime, in runtime.ResetOptions) []runtime.Ph
 			"resetUserDisks",
 			ResetUserDisks,
 		).AppendWhen(
+			// a partial wipe keeps volumes sealed to the TPM, so only a full one clears it
+			len(in.GetSystemDiskTargets()) == 0 && resetSystemDisk,
+			"clearTPM",
+			taskErrorHandler(logError, RequestTPMClear),
+		).AppendWhen(
 			in.GetReboot(),
 			"reboot",
 			Reboot,

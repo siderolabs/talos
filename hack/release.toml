@@ -88,6 +88,23 @@ The tag must match the target version. Use a reference with just the tag to remo
 The existing `--*-image` flags accept repositories only and preserve a digest when the repository and tag match.
 """
 
+    [notes.20_reset_tpm_clear]
+        title = "TPM Clear on Reset"
+        description = """\
+A reset which wipes the whole system disk (`talosctl reset` without `--system-labels-to-wipe`, or the
+`talos.experimental.wipe=system` kernel argument) now asks the firmware to clear the TPM on the next boot.
+The request is sent through the TPM Physical Presence Interface (PPI), and only when Talos booted from a UKI
+which `systemd-stub` measured into a TPM 2.0.
+Partial resets, and resets of user disks only, leave the TPM untouched, as the remaining volumes may still be sealed to it.
+
+Most firmware asks for confirmation at the console before clearing the TPM, so the next boot waits until someone
+accepts or rejects the request.
+The `tpmClearUserAction` field of the `SecurityState` resource shows what a full reset does on the node:
+`confirm` means the firmware prompts, `unattended` means it clears the TPM without prompting, and `none` means
+the TPM is not cleared.
+`talosctl reset` warns before a full reset of a node whose firmware prompts.
+"""
+
 [make_deps]
 
     [make_deps.tools]
