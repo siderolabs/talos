@@ -85,6 +85,10 @@ func getParams(mode runtime.Mode) []*kernel.Param {
 				Value: "/sbin/modprobe",
 			},
 			{
+				Key:   "proc.sys.fs.file-max",
+				Value: "9223372036854775807",
+			},
+			{
 				Key:   "proc.sys.fs.epoll.max_user_watches",
 				Value: "9223372036854775807",
 			},
