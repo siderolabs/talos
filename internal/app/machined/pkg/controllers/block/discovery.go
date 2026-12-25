@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
@@ -15,7 +16,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
-	"github.com/siderolabs/gen/maps"
+	genmaps "github.com/siderolabs/gen/maps"
 	"github.com/siderolabs/gen/xerrors"
 	"github.com/siderolabs/gen/xslices"
 	"github.com/siderolabs/go-blockdevice/v2/blkid"
@@ -28,7 +29,10 @@ import (
 )
 
 // DiscoveryController provides a filesystem/partition discovery for blockdevices.
-type DiscoveryController struct{}
+type DiscoveryController struct {
+	// CheckAvailability overrides the live pre-open check when provided.
+	CheckAvailability func(string) error
+}
 
 // Name implements controller.Controller interface.
 func (ctrl *DiscoveryController) Name() string {
@@ -73,30 +77,53 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 	//
 	// when the generation of a device changes, the device might have changed and might need to be re-probed.
 	lastObservedGenerations := map[string]int{}
+	lastObservedMajors := map[string]int{}
 
 	// whenever new DiscoveryRefresh requests are received, the devices are re-probed.
 	var lastObservedDiscoveryRefreshRequest int
 
+	refreshPending := false
+
 	// nextRescan holds the pool of devices to be rescanned in the next batch.
 	nextRescan := map[string]int{}
+	deferred := map[string]struct{}{}
 
 	rescanTicker := time.NewTicker(100 * time.Millisecond)
 	defer rescanTicker.Stop()
+
+	availabilityTicker := time.NewTicker(2 * time.Second)
+	defer availabilityTicker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-availabilityTicker.C:
+			if len(deferred) == 0 {
+				continue
+			}
+
+			retryBatch, nextDeferred, err := ctrl.rescan(ctx, r, logger, genmaps.Keys(deferred), deferred)
+			if err != nil {
+				return fmt.Errorf("failed to retry unavailable devices: %w", err)
+			}
+
+			deferred = nextDeferred
+
+			for id := range retryBatch {
+				nextRescan[id] = lastObservedGenerations[id]
+			}
 		case <-rescanTicker.C:
 			if len(nextRescan) == 0 {
 				continue
 			}
 
-			logger.Debug("rescanning devices", zap.Strings("devices", maps.Keys(nextRescan)))
+			logger.Debug("rescanning devices", zap.Strings("devices", genmaps.Keys(nextRescan)))
 
-			if nextRescanBatch, err := ctrl.rescan(ctx, r, logger, maps.Keys(nextRescan)); err != nil {
+			if nextRescanBatch, nextDeferred, err := ctrl.rescan(ctx, r, logger, genmaps.Keys(nextRescan), deferred); err != nil {
 				return fmt.Errorf("failed to rescan devices: %w", err)
 			} else {
+				deferred = nextDeferred
 				nextRescan = map[string]int{}
 
 				for id := range nextRescanBatch {
@@ -104,13 +131,16 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 				}
 			}
 
-			if err := safe.WriterModify(ctx, r, block.NewDiscoveryRefreshStatus(block.NamespaceName, block.RefreshID), func(status *block.DiscoveryRefreshStatus) error {
-				status.TypedSpec().Request = lastObservedDiscoveryRefreshRequest
-
-				return nil
-			}); err != nil {
-				return fmt.Errorf("failed to write discovery refresh status: %w", err)
+			// Availability deferrals must not hold up the boot refresh acknowledgment.
+			if len(nextRescan) != 0 {
+				continue
 			}
+
+			if err := writeDiscoveryRefreshStatus(ctx, r, lastObservedDiscoveryRefreshRequest); err != nil {
+				return err
+			}
+
+			refreshPending = false
 		case <-r.EventCh():
 			refreshRequest, err := safe.ReaderGetByID[*block.DiscoveryRefreshRequest](ctx, r, block.RefreshID)
 			if err != nil && !state.IsNotFoundError(err) {
@@ -119,9 +149,18 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 
 			if refreshRequest != nil && refreshRequest.TypedSpec().Request != lastObservedDiscoveryRefreshRequest {
 				lastObservedDiscoveryRefreshRequest = refreshRequest.TypedSpec().Request
+				refreshPending = true
 
-				// force re-probe all devices
-				clear(lastObservedGenerations)
+				// Force a fresh probe of eligible devices; unavailable devices retain their
+				// observations and remain on the slower retry cadence.
+				for id := range lastObservedGenerations {
+					if _, unavailable := deferred[id]; unavailable {
+						continue
+					}
+
+					delete(lastObservedGenerations, id)
+					delete(lastObservedMajors, id)
+				}
 			}
 
 			devices, err := safe.ReaderListAll[*block.Device](ctx, r)
@@ -137,21 +176,45 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 					// ignore ram disks (/dev/ramX), major number is 1
 					// ref: https://www.kernel.org/doc/Documentation/admin-guide/devices.txt
 					// ref: https://github.com/util-linux/util-linux/blob/c0207d354ee47fb56acfa64b03b5b559bb301280/misc-utils/lsblk.c#L2697-L2699
+					if _, observed := lastObservedGenerations[device.Metadata().ID()]; observed {
+						nextRescan[device.Metadata().ID()] = device.TypedSpec().Generation
+					}
+
+					delete(lastObservedGenerations, device.Metadata().ID())
+					delete(lastObservedMajors, device.Metadata().ID())
+					delete(deferred, device.Metadata().ID())
+
 					continue
 				}
 
 				allDevices[device.Metadata().ID()] = struct{}{}
+				if device.TypedSpec().Major == blockdev.DRBDMajor {
+					generation, observed := lastObservedGenerations[device.Metadata().ID()]
+					if !observed || generation != device.TypedSpec().Generation || lastObservedMajors[device.Metadata().ID()] != blockdev.DRBDMajor {
+						nextRescan[device.Metadata().ID()] = device.TypedSpec().Generation
+					}
+
+					lastObservedGenerations[device.Metadata().ID()] = device.TypedSpec().Generation
+					lastObservedMajors[device.Metadata().ID()] = blockdev.DRBDMajor
+					delete(deferred, device.Metadata().ID())
+
+					continue
+				}
 
 				if device.TypedSpec().Parent != "" {
 					parents[device.Metadata().ID()] = device.TypedSpec().Parent
 				}
 
-				if device.TypedSpec().Generation == lastObservedGenerations[device.Metadata().ID()] {
+				generation, observed := lastObservedGenerations[device.Metadata().ID()]
+				if observed && device.TypedSpec().Generation == generation && device.TypedSpec().Major == lastObservedMajors[device.Metadata().ID()] {
 					continue
 				}
 
+				delete(deferred, device.Metadata().ID())
+
 				nextRescan[device.Metadata().ID()] = device.TypedSpec().Generation
 				lastObservedGenerations[device.Metadata().ID()] = device.TypedSpec().Generation
+				lastObservedMajors[device.Metadata().ID()] = device.TypedSpec().Major
 			}
 
 			// remove child devices if the parent is marked for rescan
@@ -163,24 +226,60 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 				}
 			}
 
-			// if the device is removed, add it to the nextRescan, and remove from lastObservedGenerations
+			// Removed devices need cleanup even if their last probe was deferred.
 			for id := range lastObservedGenerations {
 				if _, ok := allDevices[id]; !ok {
 					nextRescan[id] = lastObservedGenerations[id]
 					delete(lastObservedGenerations, id)
+					delete(lastObservedMajors, id)
+					delete(deferred, id)
 				}
+			}
+
+			for id := range deferred {
+				if _, present := allDevices[id]; !present {
+					delete(deferred, id)
+					nextRescan[id] = 0
+				}
+			}
+
+			// With only deferred devices there is no fast batch to acknowledge the refresh.
+			if refreshPending && len(nextRescan) == 0 {
+				if err := writeDiscoveryRefreshStatus(ctx, r, lastObservedDiscoveryRefreshRequest); err != nil {
+					return err
+				}
+
+				refreshPending = false
 			}
 		}
 	}
 }
 
+func writeDiscoveryRefreshStatus(ctx context.Context, r controller.Runtime, request int) error {
+	if err := safe.WriterModify(ctx, r, block.NewDiscoveryRefreshStatus(block.NamespaceName, block.RefreshID), func(status *block.DiscoveryRefreshStatus) error {
+		status.TypedSpec().Request = request
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("failed to write discovery refresh status: %w", err)
+	}
+
+	return nil
+}
+
 //nolint:gocyclo,cyclop
-func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtime, logger *zap.Logger, ids []string) (map[string]struct{}, error) {
+func (ctrl *DiscoveryController) rescan(
+	ctx context.Context, r controller.Runtime, logger *zap.Logger, ids []string, previousDeferred map[string]struct{},
+) (map[string]struct{}, map[string]struct{}, error) {
 	failedIDs := map[string]struct{}{}
 	touchedIDs := map[string]struct{}{}
 	nextRescan := map[string]struct{}{}
+	deferred := maps.Clone(previousDeferred)
 
 	for _, id := range ids {
+		_, wasDeferred := previousDeferred[id]
+		delete(deferred, id)
+
 		device, err := safe.ReaderGetByID[*block.Device](ctx, r, id)
 		if err != nil {
 			if state.IsNotFoundError(err) {
@@ -189,12 +288,24 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 				continue
 			}
 
-			return nil, fmt.Errorf("failed to get device: %w", err)
+			return nil, nil, fmt.Errorf("failed to get device: %w", err)
+		}
+
+		if device.TypedSpec().Major == blockdev.DRBDMajor || device.TypedSpec().Major == 1 {
+			failedIDs[id] = struct{}{}
+
+			continue
 		}
 
 		err = ctrl.probeDevice(ctx, r, logger, id, device, touchedIDs)
 		if err != nil {
 			switch {
+			case xerrors.TagIs[errDeviceUnavailable](err):
+				if !wasDeferred {
+					logger.Debug("device unavailable, deferring discovery", zap.String("device", id), zap.Error(err))
+				}
+
+				deferred[id] = struct{}{}
 			case xerrors.TagIs[errFailedLock](err), xerrors.TagIs[errPartitionPending](err):
 				// a transient condition which is expected to clear on its own, so scan the
 				// device again shortly
@@ -202,7 +313,7 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 			case xerrors.TagIs[errProbeFailure](err), xerrors.TagIs[errDeviceGone](err):
 				failedIDs[id] = struct{}{}
 			default:
-				return nil, fmt.Errorf("failed to process device %s: %w", id, err)
+				return nil, nil, fmt.Errorf("failed to process device %s: %w", id, err)
 			}
 		}
 	}
@@ -210,11 +321,19 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 	// clean up discovered volumes
 	discoveredVolumes, err := safe.ReaderListAll[*block.DiscoveredVolume](ctx, r)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list discovered volumes: %w", err)
+		return nil, nil, fmt.Errorf("failed to list discovered volumes: %w", err)
 	}
 
 	for dv := range discoveredVolumes.All() {
 		if _, ok := touchedIDs[dv.Metadata().ID()]; ok {
+			continue
+		}
+		// Keep the last observation and its children while pre-open admission is transiently unavailable.
+		if _, blocked := deferred[dv.Metadata().ID()]; blocked {
+			continue
+		}
+
+		if _, blocked := deferred[dv.TypedSpec().Parent]; blocked {
 			continue
 		}
 
@@ -231,12 +350,12 @@ func (ctrl *DiscoveryController) rescan(ctx context.Context, r controller.Runtim
 		if isFailed || parentTouched || parentFailed {
 			// if the probe failed, or if the parent was touched/failed, while this device was not, remove it
 			if err = r.Destroy(ctx, dv.Metadata()); err != nil {
-				return nil, fmt.Errorf("failed to destroy discovered volume: %w", err)
+				return nil, nil, fmt.Errorf("failed to destroy discovered volume: %w", err)
 			}
 		}
 	}
 
-	return nextRescan, nil
+	return nextRescan, deferred, nil
 }
 
 // Tags used internally to classify errors.
@@ -248,6 +367,8 @@ type (
 	// errPartitionPending is a device whose partition table names a partition the kernel has not
 	// published a device for yet.
 	errPartitionPending struct{}
+	// errDeviceUnavailable is a transient pre-open admission failure.
+	errDeviceUnavailable struct{}
 	// errDeviceGone is a device which disappeared before it could be probed.
 	errDeviceGone struct{}
 )
@@ -256,6 +377,19 @@ type (
 func (ctrl *DiscoveryController) probeDevice(ctx context.Context, r controller.Runtime, logger *zap.Logger, id string, device *block.Device, touchedIDs map[string]struct{}) error {
 	logger = logger.With(zap.String("device", id))
 	devPath := filepath.Join("/dev", id)
+
+	checkAvailability := ctrl.CheckAvailability
+	if checkAvailability == nil {
+		checkAvailability = blockdev.CheckReadAvailability
+	}
+
+	if err := checkAvailability(devPath); err != nil {
+		if deviceMissing(devPath, err) {
+			return xerrors.NewTaggedf[errDeviceGone]("blockdevice %s is gone: %w", devPath, err)
+		}
+
+		return xerrors.NewTaggedf[errDeviceUnavailable]("blockdevice %s is unavailable: %w", devPath, err)
+	}
 
 	bd, err := blockdev.NewFromPath(devPath)
 	if err != nil {

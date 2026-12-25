@@ -19,6 +19,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	storagectrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/storage"
+	blockres "github.com/siderolabs/talos/pkg/machinery/resources/block"
 	storageres "github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -70,7 +71,7 @@ func (f *fakeProvisioner) VGCreate(_ context.Context, vg string, pvs ...string) 
 	return f.vgCreateErr
 }
 
-func (f *fakeProvisioner) VGExtend(_ context.Context, vg string, pvs ...string) error {
+func (f *fakeProvisioner) VGExtend(_ context.Context, vg string, _ []string, pvs ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -164,7 +165,21 @@ func (suite *LVMVolumeGroupReconcileSuite) SetupTest() {
 	suite.DefaultSuite.SetupTest()
 }
 
+func (suite *LVMVolumeGroupReconcileSuite) createDiscovered(device, name string) {
+	volume := blockres.NewDiscoveredVolume(blockres.NamespaceName, device)
+	volume.TypedSpec().DevPath = device
+	volume.TypedSpec().Name = name
+
+	suite.Create(volume)
+}
+
 func (suite *LVMVolumeGroupReconcileSuite) createVGSpec(pvs ...string) {
+	for _, device := range pvs {
+		if device != "" {
+			suite.createDiscovered(device, "")
+		}
+	}
+
 	vg := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, testVGName)
 	vg.TypedSpec().Name = testVGName
 	vg.TypedSpec().PhysicalVolumes = pvs
@@ -333,6 +348,83 @@ func (suite *LVMVolumeGroupReconcileSuite) TestPersistentFailureKeepsRetrying() 
 	suite.eventually(func() bool { return suite.provisioner.pvCreateCallCount() >= 3 })
 }
 
+func (suite *LVMVolumeGroupReconcileSuite) TestConfiguredMemberUnavailableWhileOtherVGProgresses() {
+	// The blocked group has no current discovery; its old desired path alone is insufficient.
+	vg := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, testVGName)
+	vg.TypedSpec().Name = testVGName
+	vg.TypedSpec().PhysicalVolumes = []string{"/dev/blocked"}
+	suite.Create(vg)
+
+	other := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, "vg-healthy")
+	other.TypedSpec().Name = "vg-healthy"
+	other.TypedSpec().PhysicalVolumes = []string{"/dev/healthy"}
+
+	suite.createDiscovered("/dev/healthy", "")
+	suite.Create(other)
+
+	suite.eventually(func() bool {
+		suite.provisioner.mu.Lock()
+		defer suite.provisioner.mu.Unlock()
+
+		_, ok := suite.provisioner.vgCreates["vg-healthy"]
+
+		return ok
+	})
+	suite.Assert().NotContains(suite.provisioner.pvCreated(), "/dev/blocked")
+	_, blocked := suite.provisioner.vgCreated()
+	suite.Assert().False(blocked)
+}
+
+func (suite *LVMVolumeGroupReconcileSuite) TestUnavailableMemberBlocksWholeGroupAndRecovers() {
+	suite.createDiscovered("/dev/first", "")
+
+	vg := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, testVGName)
+	vg.TypedSpec().Name = testVGName
+	vg.TypedSpec().PhysicalVolumes = []string{"/dev/first", "/dev/second"}
+	suite.Create(vg)
+
+	// A missing configured member must not initialize the healthy first PV.
+	time.Sleep(150 * time.Millisecond)
+	suite.Assert().Empty(suite.provisioner.pvCreated())
+	_, premature := suite.provisioner.vgCreated()
+	suite.Assert().False(premature)
+
+	suite.createDiscovered("/dev/second", "")
+	suite.eventually(func() bool {
+		_, ok := suite.provisioner.vgCreated()
+
+		return ok
+	})
+}
+
+func (suite *LVMVolumeGroupReconcileSuite) TestExistingPVWithoutStatusIsNotReformatted() {
+	suite.createDiscovered("/dev/pv", "lvm2-pv")
+
+	vg := storageres.NewLVMVolumeGroupSpec(storageres.NamespaceName, testVGName)
+	vg.TypedSpec().Name = testVGName
+	vg.TypedSpec().PhysicalVolumes = []string{"/dev/pv"}
+	suite.Create(vg)
+
+	time.Sleep(150 * time.Millisecond)
+	suite.Assert().Empty(suite.provisioner.pvCreated())
+	_, created := suite.provisioner.vgCreated()
+	suite.Assert().False(created)
+}
+
+func (suite *LVMVolumeGroupReconcileSuite) TestPartialVGBlocksExtension() {
+	suite.createPVStatus("first", "/dev/first", testVGName)
+
+	vg := storageres.NewLVMVolumeGroupStatus(storageres.NamespaceName, testVGName)
+	vg.TypedSpec().Name = testVGName
+	vg.TypedSpec().Partial = "partial"
+	suite.Create(vg)
+	suite.createVGSpec("/dev/first", "/dev/second")
+
+	time.Sleep(150 * time.Millisecond)
+	suite.Assert().Empty(suite.provisioner.pvCreated())
+	suite.Assert().Empty(suite.provisioner.vgExtended())
+}
+
 func TestLVMVolumeGroupReconcileSuite(t *testing.T) {
 	t.Parallel()
 
@@ -344,7 +436,8 @@ func TestLVMVolumeGroupReconcileSuite(t *testing.T) {
 		Timeout: 5 * time.Second,
 		AfterSetup: func(suite *ctest.DefaultSuite) {
 			suite.Require().NoError(suite.Runtime().RegisterController(&storagectrl.LVMVolumeGroupReconcileController{
-				LVM: provisioner,
+				LVM:               provisioner,
+				CheckAvailability: func(string) error { return nil },
 			}))
 		},
 	}

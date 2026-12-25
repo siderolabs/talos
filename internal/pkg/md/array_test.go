@@ -21,6 +21,19 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/md"
 )
 
+func testMDMembers(t *testing.T, names ...string) string {
+	t.Helper()
+
+	sys := t.TempDir()
+	for _, name := range names {
+		memberDir := filepath.Join(sys, "md0", "md", "dev-"+name)
+		require.NoError(t, os.MkdirAll(memberDir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(memberDir, "state"), []byte("in_sync\n"), 0o644))
+	}
+
+	return sys
+}
+
 // detailFromExport returns the detail of an array, for which mdadm prints export.
 func detailFromExport(t *testing.T, export string) md.Detail {
 	t.Helper()
@@ -31,7 +44,7 @@ func detailFromExport(t *testing.T, export string) md.Detail {
 
 	m := newScriptMD(t, fmt.Sprintf(`[ "$*" = "--detail --export /dev/md0" ] || exit 2
 cat '%s'
-`, exportPath))
+`, exportPath), md.WithSysBlockDir(testMDMembers(t, "sda", "sdb", "vda")), md.WithAvailabilityCheck(func(string) error { return nil }))
 
 	detail, err := m.DetailDevice(t.Context(), "/dev/md0")
 	require.NoError(t, err)
@@ -394,14 +407,14 @@ func TestMain(m *testing.M) {
 
 // newScriptMD fakes mdadm with a shell script body. The body is plain data run by
 // the wrapper through a per-test symlink, so no test writes a file it executes.
-func newScriptMD(t *testing.T, body string) *md.MD {
+func newScriptMD(t *testing.T, body string, opts ...md.Option) *md.MD {
 	t.Helper()
 
 	script := filepath.Join(t.TempDir(), "mdadm")
 	require.NoError(t, os.WriteFile(script+".sh", []byte(body), 0o600))
 	require.NoError(t, os.Symlink(scriptWrapper, script))
 
-	m, err := md.New(md.WithMdadmPath(script))
+	m, err := md.New(append([]md.Option{md.WithMdadmPath(script)}, opts...)...)
 	require.NoError(t, err)
 
 	return m
@@ -489,6 +502,137 @@ printf 'mdadm: RebuildFinished event detected on md device /dev/md0\n' >&2
 	}, events)
 }
 
+func TestDetailSkipsFaultyMemberButRejectsUnreadableState(t *testing.T) {
+	sys := testMDMembers(t, "sda", "sdb")
+	faultyState := filepath.Join(sys, "md0", "md", "dev-sdb", "state")
+	require.NoError(t, os.WriteFile(faultyState, []byte("faulty\n"), 0o644))
+
+	var checked []string
+
+	m := newScriptMD(t, "printf 'MD_LEVEL=raid1\\n'", md.WithSysBlockDir(sys), md.WithAvailabilityCheck(func(path string) error {
+		checked = append(checked, path)
+
+		return nil
+	}))
+	_, err := m.DetailDevice(t.Context(), "/dev/md0")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/dev/sda"}, checked)
+
+	require.NoError(t, os.Remove(faultyState))
+	_, err = m.DetailDevice(t.Context(), "/dev/md0")
+	require.Error(t, err)
+}
+
+func TestAdmissionBeforeMDCommands(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		call    func(*md.MD) error
+		members []string
+	}{
+		{"detail", func(m *md.MD) error {
+			_, err := m.DetailDevice(t.Context(), "/dev/md0")
+
+			return err
+		}, []string{"/dev/sda", "/dev/sdb"}},
+		{"run", func(m *md.MD) error { return m.RunArray(t.Context(), "/dev/md0") }, []string{"/dev/sda", "/dev/sdb"}},
+		{"grow", func(m *md.MD) error { return m.Grow(t.Context(), "/dev/md0", 3) }, []string{"/dev/sda", "/dev/sdb"}},
+		{"add", func(m *md.MD) error { return m.Add(t.Context(), "/dev/md0", "/dev/sdc") }, []string{"/dev/sda", "/dev/sdb"}},
+		{"create", func(m *md.MD) error {
+			_, err := m.Create(t.Context(), "data", md.CreateOptions{Level: 1, RaidDevices: 2, Devices: []string{"/dev/sda", "/dev/sdc"}})
+
+			return err
+		}, []string{"/dev/sda", "/dev/sdc"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys := t.TempDir()
+			for _, member := range []string{"sda", "sdb"} {
+				memberDir := filepath.Join(sys, "md0", "md", "dev-"+member)
+				require.NoError(t, os.MkdirAll(memberDir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(memberDir, "state"), []byte("in_sync\n"), 0o644))
+			}
+
+			calls := []string{}
+
+			m, err := md.New(md.WithSysBlockDir(sys), md.WithMdadmPath("/bin/true"), md.WithAvailabilityCheck(func(path string) error {
+				calls = append(calls, path)
+
+				if path == "/dev/sdb" || path == "/dev/sdc" {
+					return errors.New("unavailable")
+				}
+
+				return nil
+			}))
+			require.NoError(t, err)
+			err = tc.call(m)
+			require.ErrorContains(t, err, "unavailable")
+			assert.Equal(t, tc.members, calls)
+		})
+	}
+}
+
+func TestAddChecksAttachedMembers(t *testing.T) {
+	sys := testMDMembers(t, "sda")
+
+	var checked []string
+
+	m := newScriptMD(t, "exit 0", md.WithSysBlockDir(sys), md.WithAvailabilityCheck(func(path string) error {
+		checked = append(checked, path)
+
+		if path == "/dev/sda" {
+			return errors.New("blocked")
+		}
+
+		return nil
+	}))
+	err := m.Add(t.Context(), "/dev/md0", "/dev/sdb")
+	require.ErrorContains(t, err, "blocked")
+	assert.Equal(t, []string{"/dev/sda"}, checked)
+}
+
+func TestMemberAdmissionWithArrayAliasAndBlockedState(t *testing.T) {
+	sys := testMDMembers(t, "sda")
+	alias := filepath.Join(t.TempDir(), "md-name-talos:data")
+	node := filepath.Join(t.TempDir(), "md0")
+	require.NoError(t, os.WriteFile(node, nil, 0o644))
+	require.NoError(t, os.Symlink(node, alias))
+
+	state := filepath.Join(sys, "md0", "md", "dev-sda", "state")
+	require.NoError(t, os.WriteFile(state, []byte("blocked\n"), 0o644))
+
+	m := newScriptMD(t, "exit 0", md.WithSysBlockDir(sys), md.WithAvailabilityCheck(func(string) error { return nil }))
+	_, err := m.DetailDevice(t.Context(), alias)
+	require.ErrorContains(t, err, "blocked")
+	require.NotErrorIs(t, err, md.ErrNotFound)
+}
+
+func TestNoAccessibleMembersIsNotAbsence(t *testing.T) {
+	sys := testMDMembers(t, "sda")
+	require.NoError(t, os.WriteFile(filepath.Join(sys, "md0", "md", "dev-sda", "state"), []byte("faulty\n"), 0o644))
+	m := newScriptMD(t, "exit 0", md.WithSysBlockDir(sys), md.WithAvailabilityCheck(func(string) error { return nil }))
+	_, err := m.DetailDevice(t.Context(), "/dev/md0")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, md.ErrNotFound)
+}
+
+func TestRunArrayChecksInactiveMembersNotArray(t *testing.T) {
+	sys := t.TempDir()
+	memberDir := filepath.Join(sys, "md0", "md", "dev-sda")
+	require.NoError(t, os.MkdirAll(memberDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(memberDir, "state"), []byte("in_sync\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(sys, "md0", "md", "array_state"), []byte("inactive\n"), 0o644))
+
+	var checked []string
+
+	m, err := md.New(md.WithSysBlockDir(sys), md.WithMdadmPath("/bin/true"), md.WithAvailabilityCheck(func(path string) error {
+		checked = append(checked, path)
+
+		return nil
+	}))
+	require.NoError(t, err)
+	require.NoError(t, m.RunArray(t.Context(), "/dev/md0"))
+	assert.Equal(t, []string{"/dev/sda"}, checked)
+}
+
 func TestCommandArguments(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "args")
 	script := filepath.Join(t.TempDir(), "mdadm")
@@ -499,7 +643,7 @@ case "$*" in *--detail*) printf 'MD_DEVICES=2\nMD_DEVICE_dev_sda_DEV=/dev/sda\nM
 	require.NoError(t, os.WriteFile(script, []byte(scriptBody), 0o755))
 	t.Setenv("MDADM_ARGS", log)
 
-	m, err := md.New(md.WithMdadmPath(script), md.WithSysBlockDir(t.TempDir()))
+	m, err := md.New(md.WithMdadmPath(script), md.WithSysBlockDir(testMDMembers(t, "sda", "sdb")), md.WithAvailabilityCheck(func(string) error { return nil }))
 	require.NoError(t, err)
 	require.NoError(t, m.Add(context.Background(), "/dev/md0", "/dev/sdc"))
 	require.NoError(t, m.Grow(context.Background(), "/dev/md0", 3))
@@ -510,5 +654,5 @@ case "$*" in *--detail*) printf 'MD_DEVICES=2\nMD_DEVICE_dev_sda_DEV=/dev/sda\nM
 	require.NoError(t, err)
 	assert.Contains(t, string(out), "--add /dev/md0 /dev/sdc")
 	assert.Contains(t, string(out), "--grow /dev/md0 --raid-devices=3")
-	assert.Contains(t, string(out), "--create /dev/md0 --name data --homehost=talos --run --assume-clean --level=1 --raid-devices=2 --bitmap=internal /dev/sda /dev/sdb")
+	assert.Contains(t, string(out), "--create /dev/md1 --name data --homehost=talos --run --assume-clean --level=1 --raid-devices=2 --bitmap=internal /dev/sda /dev/sdb")
 }

@@ -7,6 +7,7 @@ package lvm
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // LV represents a logical volume as reported by `lvs --reportformat json`.
@@ -58,10 +59,14 @@ type LV struct {
 	RaidMismatchCount string `json:"raid_mismatch_count"`
 }
 
+type LVSOptions struct {
+	Devices []string
+}
+
 // LVS runs `lvm lvs -a -o +all --reportformat json --units b --nosuffix`
 // and returns the parsed records.
-func (lvm *LVM) LVS(ctx context.Context) ([]LV, error) {
-	out, err := lvm.run(ctx, "lvs", commonReportArgs...)
+func (lvm *LVM) LVS(ctx context.Context, opts LVSOptions) ([]LV, error) {
+	out, err := lvm.run(ctx, "lvs", commonReportArgs(opts.Devices)...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +85,8 @@ func parseLVS(out string) ([]LV, error) {
 
 // LVCreateOptions configures LVCreate.
 type LVCreateOptions struct {
+	// Devices limits LVM's view to the PVs backing this VG.
+	Devices []string
 	// Type is the LV layout.
 	Type string
 	// Mirrors is the number of mirror copies (raid1/raid10), passed as
@@ -161,6 +168,12 @@ func (lvm *LVM) LVCreate(ctx context.Context, vg, lv string, opts LVCreateOption
 
 	args = append(args, vg)
 
+	if len(opts.Devices) == 0 {
+		return fmt.Errorf("at least one visible device is required")
+	}
+
+	args = append([]string{"--devices", strings.Join(opts.Devices, ",")}, args...)
+
 	_, err := lvm.run(ctx, "lvcreate", args...)
 
 	return err
@@ -169,6 +182,8 @@ func (lvm *LVM) LVCreate(ctx context.Context, vg, lv string, opts LVCreateOption
 // LVExtendOptions configures LVExtend. SizePercentVG takes precedence over
 // SizeBytes when non-zero.
 type LVExtendOptions struct {
+	// Devices limits LVM's view to the PVs backing this VG.
+	Devices []string
 	// SizeBytes is the target absolute size, passed as `-L <n>b`.
 	SizeBytes uint64
 	// SizePercentVG, when non-zero, sizes the LV as a percentage of the VG
@@ -201,7 +216,14 @@ func (lvm *LVM) LVExtend(ctx context.Context, vg, lv string, opts LVExtendOption
 		return fmt.Errorf("either SizeBytes or SizePercentVG must be set")
 	}
 
-	_, err := lvm.run(ctx, "lvextend", append(sizeArgs, fmt.Sprintf("%s/%s", vg, lv))...)
+	if len(opts.Devices) == 0 {
+		return fmt.Errorf("at least one visible device is required")
+	}
+
+	args := append([]string{"--devices", strings.Join(opts.Devices, ",")}, sizeArgs...)
+	args = append(args, fmt.Sprintf("%s/%s", vg, lv))
+
+	_, err := lvm.run(ctx, "lvextend", args...)
 
 	return err
 }
