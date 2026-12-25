@@ -285,6 +285,8 @@ func mountNotAllowed(name string, mount MountSpec) error {
 }
 
 // validateVolumeConstraints validates the per-volume constraints on which config sections are allowed.
+//
+//nolint:gocyclo
 func (s *VolumeConfigV1Alpha1) validateVolumeConstraints() error {
 	var validationErrors error
 
@@ -312,11 +314,17 @@ func (s *VolumeConfigV1Alpha1) validateVolumeConstraints() error {
 		}
 	case constants.EtcdDataVolumeID, constants.CRIContainerdVolumeID, constants.KubeletDataVolumeID, constants.LogVolumeID:
 		// these volumes default to a directory under EPHEMERAL and can be placed on a dedicated
-		// partition via provisioning (optionally encrypted). Mount config only takes effect on the
-		// dedicated-partition backing (a directory-backed volume inherits the EPHEMERAL mount), so
-		// it is allowed only together with provisioning.
-		if s.MountSpec != (MountSpec{}) && !ProvisioningRequested(s.Provisioning()) {
-			validationErrors = errors.Join(validationErrors, fmt.Errorf("mount config for the %q volume is only supported when it is provisioned onto a dedicated partition", s.MetaName))
+		// partition via provisioning (optionally encrypted). Mount and encryption config only take
+		// effect on the dedicated-partition backing (a directory-backed volume inherits the EPHEMERAL
+		// mount and encryption), so they are allowed only together with provisioning.
+		if !ProvisioningRequested(s.Provisioning()) {
+			if s.MountSpec != (MountSpec{}) {
+				validationErrors = errors.Join(validationErrors, fmt.Errorf("mount config for the %q volume is only supported when it is provisioned onto a dedicated partition", s.MetaName))
+			}
+
+			if !s.EncryptionSpec.IsZero() {
+				validationErrors = errors.Join(validationErrors, fmt.Errorf("encryption config for the %q volume is only supported when it is provisioned onto a dedicated partition", s.MetaName))
+			}
 		}
 	}
 

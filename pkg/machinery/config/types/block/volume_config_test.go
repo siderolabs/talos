@@ -6,6 +6,7 @@ package block_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/merge"
@@ -504,6 +506,36 @@ func TestVolumeConfigValidate(t *testing.T) {
 
 				assert.EqualError(t, err, test.expectedErrors)
 			}
+		})
+	}
+}
+
+func TestVolumeConfigValidateEncryptionWithoutProvisioning(t *testing.T) {
+	t.Parallel()
+
+	for _, volumeID := range config.PromotableSystemVolumeNames {
+		t.Run(volumeID, func(t *testing.T) {
+			t.Parallel()
+
+			c := block.NewVolumeConfigV1Alpha1()
+			c.MetaName = volumeID
+
+			c.EncryptionSpec.EncryptionProvider = blockres.EncryptionProviderLUKS2
+			c.EncryptionSpec.EncryptionKeys = []block.EncryptionKey{
+				{
+					KeySlot: 0,
+					KeyTPM:  &block.EncryptionKeyTPM{},
+				},
+			}
+
+			_, err := c.Validate(validationMode{})
+			require.EqualError(t, err, fmt.Sprintf("encryption config for the %q volume is only supported when it is provisioned onto a dedicated partition", volumeID))
+
+			// the same encryption config is valid for a dedicated partition
+			c.ProvisioningSpec.ProvisioningMinSize = block.MustByteSize("10GiB")
+
+			_, err = c.Validate(validationMode{})
+			require.NoError(t, err)
 		})
 	}
 }
