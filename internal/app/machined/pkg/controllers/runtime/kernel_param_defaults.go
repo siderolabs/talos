@@ -130,6 +130,11 @@ func (ctrl *KernelParamDefaultsController) getKernelParams() []*kernel.Param {
 				Value: constants.ModprobePath,
 			},
 			{
+				Key: "proc.sys.fs.file-max",
+				// Lift the limit: open files are still charged to the memory cgroup of the process which opens them.
+				Value: strconv.FormatInt(math.MaxInt64, 10),
+			},
+			{
 				Key: "proc.sys.fs.epoll.max_user_watches",
 				// Lift the limit: the watches are still charged to the memory cgroup of the process which adds them.
 				Value: strconv.FormatInt(math.MaxInt64, 10),
