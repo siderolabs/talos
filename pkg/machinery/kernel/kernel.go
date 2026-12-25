@@ -75,6 +75,14 @@ func DefaultArgs(quirks quirks.Quirks) []string {
 		result = append(result, "proc_mem.force_override=never")
 	}
 
+	if quirks.DropExtraNetworkInterfaces() {
+		result = append(
+			result,
+			"dummy.numdummies=0",
+			"fb_tunnels=none",
+		)
+	}
+
 	return result
 }
 

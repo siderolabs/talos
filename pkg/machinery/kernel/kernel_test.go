@@ -90,6 +90,8 @@ func TestDefaultKernelArgs(t *testing.T) {
 				"selinux=1",
 				"module.sig_enforce=1",
 				"proc_mem.force_override=never",
+				"dummy.numdummies=0",
+				"fb_tunnels=none",
 			},
 		},
 		{
@@ -155,6 +157,38 @@ func TestDefaultKernelArgs(t *testing.T) {
 				"selinux=1",
 				"module.sig_enforce=1",
 				"proc_mem.force_override=never",
+			},
+		},
+		{
+			name: "v1.15",
+
+			quirks: quirks.New("v1.15.0"),
+
+			expected: []string{
+				"slab_nomerge=",
+				"pti=on",
+				"consoleblank=0",
+				"printk.devkmsg=on",
+				"selinux=1",
+				"module.sig_enforce=1",
+				"proc_mem.force_override=never",
+			},
+		},
+		{
+			name: "v1.16",
+
+			quirks: quirks.New("v1.16.0"),
+
+			expected: []string{
+				"slab_nomerge=",
+				"pti=on",
+				"consoleblank=0",
+				"printk.devkmsg=on",
+				"selinux=1",
+				"module.sig_enforce=1",
+				"proc_mem.force_override=never",
+				"dummy.numdummies=0",
+				"fb_tunnels=none",
 			},
 		},
 	} {

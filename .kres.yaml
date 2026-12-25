@@ -44,7 +44,7 @@ spec:
     - kernel
     - security
     - ci
-    - ^v1.15
+    - ^v1.16
   licenseChecks:
     - skipPaths:
         - .git/
@@ -1114,6 +1114,7 @@ spec:
             shortIntegrationTest: "yes"
             qemuMemoryWorkers: "4096"
             qemuMemoryControlplanes: "4096"
+            withConfigPatch: "@hack/test/patches/sctp-module.yaml"
             withConfigPatchControlplane: "@hack/test/patches/flannel-netpol.yaml"
             testMode: network-policy
       steps:

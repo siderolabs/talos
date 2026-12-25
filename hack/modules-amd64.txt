@@ -224,7 +224,11 @@ kernel/drivers/net/mdio/mdio-i2c.ko
 kernel/drivers/net/mii.ko
 kernel/drivers/net/pcs/pcs_xpcs.ko
 kernel/drivers/net/phy/microchip.ko
+kernel/drivers/net/phy/phylink.ko
 kernel/drivers/net/phy/sfp.ko
+kernel/drivers/net/ppp/ppp_async.ko
+kernel/drivers/net/ppp/ppp_generic.ko
+kernel/drivers/net/slip/slhc.ko
 kernel/drivers/net/usb/lan78xx.ko
 kernel/drivers/net/usb/r8152.ko
 kernel/drivers/net/virtio_net.ko
@@ -364,8 +368,10 @@ kernel/lib/objagg.ko
 kernel/lib/parman.ko
 kernel/lib/raid/raid6/raid6_pq.ko
 kernel/lib/raid/xor/xor.ko
+kernel/net/hsr/hsr.ko
 kernel/net/ipv4/ip_gre.ko
 kernel/net/ipv6/ip6_gre.ko
+kernel/net/ipv6/sit.ko
 kernel/net/netfilter/ipvs/ip_vs.ko
 kernel/net/netfilter/ipvs/ip_vs_lc.ko
 kernel/net/netfilter/ipvs/ip_vs_mh.ko
@@ -373,6 +379,8 @@ kernel/net/netfilter/ipvs/ip_vs_rr.ko
 kernel/net/netfilter/ipvs/ip_vs_sh.ko
 kernel/net/netfilter/ipvs/ip_vs_wrr.ko
 kernel/net/netfilter/xt_ipvs.ko
+kernel/net/sctp/sctp.ko
+kernel/net/sctp/sctp_diag.ko
 kernel/net/sunrpc/auth_gss/auth_rpcgss.ko
 kernel/net/sunrpc/auth_gss/rpcsec_gss_krb5.ko
 kernel/net/sunrpc/sunrpc.ko

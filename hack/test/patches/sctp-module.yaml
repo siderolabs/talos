@@ -1,0 +1,4 @@
+# pre-load SCTP kernel module for netpol e2e tests (should be applied to all nodes, as the test pods run on the workers)
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: sctp
