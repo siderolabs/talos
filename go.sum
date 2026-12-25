@@ -1400,8 +1400,8 @@ github.com/siderolabs/go-adv v1.0.0 h1:ZWXnoGq1GKeEIkLSR4o6oKcayFsowZkJsWcyQqwPk
 github.com/siderolabs/go-adv v1.0.0/go.mod h1:nR6YwduJv56mZI1D3ow1Zok5lwefiM94hS0o1d6KmNc=
 github.com/siderolabs/go-api-signature v0.4.1 h1:SOLfNj82AkfbnNVfzwmNwn0ptgf1ICQhqDCwo0f7Yg8=
 github.com/siderolabs/go-api-signature v0.4.1/go.mod h1:bCjb/Ki2JTXpll91i47Djc0SW6KQNIIaL0hpFzxMIVk=
-github.com/siderolabs/go-blockdevice/v2 v2.0.38 h1:DUlBNts2EmQ8Dhn5wV2OtPuEvPaKi2NJHd4CIdD4d28=
-github.com/siderolabs/go-blockdevice/v2 v2.0.38/go.mod h1:zzXpp6BD2bGiQGk2pZRs3QWbCLhes04P6UHfJ5cQqHw=
+github.com/siderolabs/go-blockdevice/v2 v2.0.39 h1:hqhVJ8smlg9X69ckLx824VNyme1ill3gCgaB5IoTflY=
+github.com/siderolabs/go-blockdevice/v2 v2.0.39/go.mod h1:zzXpp6BD2bGiQGk2pZRs3QWbCLhes04P6UHfJ5cQqHw=
 github.com/siderolabs/go-circular v0.2.3 h1:GKkA1Tw79kEFGtWdl7WTxEUTbwtklITeiRT0V1McHrA=
 github.com/siderolabs/go-circular v0.2.3/go.mod h1:YBN/q9YpQphUYnBtBgPsngauSHj1TEZfgQZWZVjk1WE=
 github.com/siderolabs/go-cmd v0.2.1 h1:499+nXoEKTtUnMvlXfiwMz2fudnunfB75dJR6AKYbAA=
