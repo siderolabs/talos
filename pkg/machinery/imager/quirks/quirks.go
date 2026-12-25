@@ -442,3 +442,16 @@ func (q Quirks) UseSeededImageGUIDs() bool {
 
 	return q.v.GTE(minVersionSeededImageGUIDs)
 }
+
+var minVersionDropExtraNetworkInterfaces = semver.MustParse("1.16.0")
+
+// DropExtraNetworkInterfaces returns true if the Talos version should drop extra network interfaces from the host
+// network namespace by default.
+func (q Quirks) DropExtraNetworkInterfaces() bool {
+	// if the version doesn't parse, we assume it's latest Talos
+	if q.v == nil {
+		return true
+	}
+
+	return q.v.GTE(minVersionDropExtraNetworkInterfaces)
+}

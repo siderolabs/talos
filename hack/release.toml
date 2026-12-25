@@ -102,6 +102,42 @@ enforceDestinationPolicy: false
 The document doesn't apply to the images pulled by CRI (Kubernetes pods).
 """
 
+    [notes.04_network_protocol_modules]
+        title = "Kernel Network Protocols"
+        description = """\
+Several rarely used network protocols are no longer compiled into the kernel, they are now kernel modules:
+
+| Protocol                     | Module      |
+|------------------------------|-------------|
+| SCTP                         | `sctp`      |
+| SIT (IPv6-in-IPv4 tunnels)   | `sit`       |
+| HSR/PRP                      | `hsr`       |
+| PPP (async serial)           | `ppp_async` |
+
+Talos doesn't load these modules automatically, and they are not loaded on demand when a link or a socket is created.
+If the machine or its workloads (e.g. pods which open SCTP sockets) use any of these protocols, add a `KernelModuleConfig` document
+for each required module **before** upgrading:
+
+```yaml
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: sctp
+```
+
+SCTP connection tracking and netfilter matching are still built into the kernel.
+SCTP socket diagnostics (e.g. `ss --sctp`) require the `sctp_diag` module.
+
+The following kernel options, which had no practical use in Talos, were removed: L2TP core (`L2TP`), Distributed Switch Architecture (`NET_DSA`),
+TEQL link equalizer (`NET_SCH_TEQL`), IPv6 ILA (`IPV6_ILA`) and Mobile IPv6 (`IPV6_MIP6`).
+
+Talos now also sets the `dummy.numdummies=0` and `fb_tunnels=none` kernel arguments by default, so the kernel no longer creates
+the `dummy0` link and the fallback tunnel links (`tunl0`, `ip6tnl0`, `sit0`, `gre0`, etc.) on its own.
+
+This should have no effect except for cleaning up the default list of links (including `teql0`), so that it only contains the links actually configured on the node.
+The exception is software which creates tunnels with the legacy `ip tunnel add` command instead of `ip link add`, as it relies on the fallback links:
+e.g. Calico in IPIP mode before v3.31. In that case, override the default with the `fb_tunnels=initns` kernel argument.
+"""
+
     [notes.20_trustd_listen_addresses]
         title = "trustd Listen Addresses"
         description = """\
