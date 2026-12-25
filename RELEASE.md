@@ -98,3 +98,102 @@ gantt
 
 In the diagram, gray bars are phases that have ended, highlighted bars are active phases (patches every 2 weeks), and the remaining bars are maintenance phases (patches every 4 weeks).
 The vertical line marks today; dates of future releases are approximate.
+
+## Components
+
+Talos Linux is built from many upstream projects, each with its own release schedule and support policy.
+A component is pinned to one upstream release line per Talos minor release, following these rules:
+
+- The upstream release line should be supported for the whole 8-month lifetime of the Talos release.
+  If it is not, Talos moves to a newer upstream line in a patch release before upstream support ends.
+  QEMU is the exception, as its upstream support is always shorter than that (see below).
+- New upstream release lines are picked up until the Talos release candidate, about two weeks before GA.
+  Kubernetes and Go are the exceptions: Talos GA waits for the matching Kubernetes release, and the summer Talos release waits for the August Go release.
+- After GA, Talos patch releases only pick up patch releases of the same upstream line, except when the first rule applies.
+
+### Component Policy
+
+| Component     | Upstream releases                                          | Upstream support                                                      | Talos policy                                                                                |
+| ------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [Kubernetes]  | every 4 months: April, August, December                    | 14 months                                                             | the latest minor release by default; the latest and 5 previous minor releases are supported |
+| [Linux]       | every 9–10 weeks; one LTS a year, in October–December      | LTS: at least 2 years                                                 | the new LTS in each December release, kept until the next December release                  |
+| [Go]          | every 6 months: February, August                           | until the second next release, about 12 months                        | the latest release; summer releases always ship the August one                              |
+| [containerd]  | every 4 months: April, August, December; one LTS a year    | regular: 8 months; LTS: at least 2 years                              | the latest LTS                                                                              |
+| [runc]        | every 6 months: planned for April and October, often later | three latest minor releases; the oldest gets high severity fixes only | the latest release                                                                          |
+| [etcd]        | no fixed schedule, more than a year between minor releases | three latest minor releases                                           | the latest release                                                                          |
+| [QEMU]        | every 4 months: April, August, December                    | stable updates usually only until the next release, about 4 months    | the latest release                                                                          |
+| [libvirt]     | monthly, 11 releases a year                                | no fixed term; maintenance branches exist if a distribution needs one | the latest release                                                                          |
+| [systemd]     | about every 3 months                                       | stable branches, maintained as needed                                 | the latest release (`systemd-udevd`, `systemd-boot`, `systemd-stub`)                        |
+| [OpenSSL]     | every 6 months: April, October; LTS in April of odd years  | regular: 13 months; LTS: at least 5 years                             | the latest release                                                                          |
+| [CNI plugins] | no fixed schedule                                          | not defined                                                           | the latest release                                                                          |
+| [Flannel]     | no fixed schedule                                          | not defined                                                           | the latest release                                                                          |
+| [CoreDNS]     | no fixed schedule                                          | not defined                                                           | the version used by the matching Kubernetes release, or newer                               |
+
+"The latest" means the latest at the time of the Talos release candidate.
+
+QEMU and libvirt are shipped as [system extensions](https://github.com/siderolabs/extensions) for Talos Hypervisor.
+
+Out-of-tree kernel modules limit when Talos can move to a new Linux LTS, as they have to support it first:
+
+- [OpenZFS] declares the maximum supported kernel version in each release.
+- [NVIDIA drivers] have LTS branches (supported for 3 years) and production branches (supported for 1 year); Talos provides both.
+  A production branch can reach end of life during the lifetime of a Talos release, so use the LTS branch to avoid switching branches in a patch release.
+- [DRBD] has no fixed release schedule.
+
+### Alignment with Upstream Schedules
+
+This table shows which upstream release line is expected in each Talos release, if the upstream projects keep to their schedules:
+
+| Component  | Spring (late April)   | Summer (late August)  | Winter (late December) |
+| ---------- | --------------------- | --------------------- | ---------------------- |
+| Kubernetes | April release         | August release        | December release       |
+| Linux      | same LTS as in winter | same LTS as in winter | new LTS                |
+| Go         | February release      | August release        | August release         |
+| containerd | latest LTS            | latest LTS            | latest LTS             |
+| runc       | October release       | April release         | October release        |
+| QEMU       | December release      | August release        | August release         |
+| OpenSSL    | April release         | April release         | October release        |
+
+- **Go**: the summer Talos release must ship with the August Go release, even though it comes out only one to three weeks before Talos GA.
+  Upstream support for the February Go release ends the next February, about two months before the summer Talos release reaches end of life.
+  To be ready for it, Talos switches to the Go release candidate, available from mid-June, no later than the first Talos beta.
+- **containerd**: a regular release is supported for 8 months, the same as a Talos release, so it would reach end of life
+  before the Talos release which ships it. This is why Talos uses only LTS releases.
+- **QEMU**: the April and December releases usually come out after the Talos release candidate, so the next Talos release picks them up or a newer one.
+  Upstream stable updates end before the Talos release does, but Talos keeps the same QEMU release line for its whole lifetime.
+
+### Component Versions
+
+Release lines shipped in the supported Talos releases (see the release notes for the exact versions):
+
+| Component  | v1.14     | v1.15     |
+| ---------- | --------- | --------- |
+| Kubernetes | 1.32–1.37 | 1.33–1.38 |
+| Linux      | 6.18 LTS  | 7.3 LTS   |
+| Go         | 1.26      | 1.27      |
+| containerd | 2.3 LTS   | 2.3 LTS   |
+| runc       | 1.5       | 1.6       |
+| etcd       | 3.7       | 3.7       |
+| QEMU       | 11.1      | 11.1      |
+| libvirt    | 12.7      | 12.10     |
+| systemd    | 261       | 262       |
+| OpenSSL    | 3.6       | 4.1       |
+
+Talos v1.14 was released before this policy was adopted, so its Go and OpenSSL release lines do not follow it.
+
+[Kubernetes]: https://kubernetes.io/releases/
+[Linux]: https://www.kernel.org/category/releases.html
+[Go]: https://go.dev/doc/devel/release
+[containerd]: https://github.com/containerd/containerd/blob/main/RELEASES.md
+[runc]: https://github.com/opencontainers/runc/blob/main/RELEASES.md
+[etcd]: https://etcd.io/docs/latest/op-guide/versioning/
+[QEMU]: https://www.qemu.org/docs/master/devel/stable-process.html
+[libvirt]: https://libvirt.org/downloads.html
+[systemd]: https://github.com/systemd/systemd/blob/main/docs/BACKPORTS.md
+[OpenSSL]: https://openssl-library.org/policies/releasestrat/
+[CNI plugins]: https://github.com/containernetworking/plugins/releases
+[Flannel]: https://github.com/flannel-io/flannel/releases
+[CoreDNS]: https://github.com/coredns/coredns/releases
+[OpenZFS]: https://github.com/openzfs/zfs/releases
+[NVIDIA drivers]: https://docs.nvidia.com/datacenter/tesla/drivers/supported-drivers-and-cuda-toolkit-versions.html
+[DRBD]: https://github.com/LINBIT/drbd
