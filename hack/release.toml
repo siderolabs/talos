@@ -88,6 +88,13 @@ The tag must match the target version. Use a reference with just the tag to remo
 The existing `--*-image` flags accept repositories only and preserve a digest when the repository and tag match.
 """
 
+    [notes.20_cri_containerd_tracing]
+        title = "CRI containerd OpenTelemetry Tracing"
+        description = """\
+Talos no longer disables the OpenTelemetry tracing plugins (`io.containerd.internal.v1.tracing`, `io.containerd.tracing.processor.v1.otlp` and `io.containerd.ttrpc.v1.otelttrpc`) in the CRI `containerd` configuration (`hack/cri-containerd.toml`).
+Tracing remains inactive unless OpenTelemetry exporter environment variables (such as `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) are configured via `EnvironmentConfig`.
+"""
+
 [make_deps]
 
     [make_deps.tools]
