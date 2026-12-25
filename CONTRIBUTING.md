@@ -2,6 +2,8 @@
 
 More information about contributing to Talos can be found in the [Documentation](https://docs.siderolabs.com/talos/latest/build-and-extend-talos/custom-images-and-development/developing-talos).
 
+Before you start working on a feature, please read [how we decide what goes into Talos Linux](GOVERNANCE.md).
+
 ## Developer Certificate of Origin
 
 All commits require a [DCO](https://developercertificate.org/) sign-off.
