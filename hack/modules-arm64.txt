@@ -225,7 +225,6 @@ kernel/drivers/net/virtio_net.ko
 kernel/drivers/net/vmxnet3/vmxnet3.ko
 kernel/drivers/net/vrf.ko
 kernel/drivers/net/xen-netfront.ko
-kernel/drivers/nvme/common/nvme-auth.ko
 kernel/drivers/nvme/host/nvme-apple.ko
 kernel/drivers/nvme/host/nvme-rdma.ko
 kernel/drivers/nvme/host/nvme.ko
