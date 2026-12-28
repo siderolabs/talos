@@ -119,6 +119,11 @@ func Probe(logger *zap.Logger, id string) (*Result, error) {
 
 	result := &Result{Info: info}
 
+	// only a whole disk has partitions, a partition is always a single volume
+	if !info.WholeDisk {
+		return result, nil
+	}
+
 	var (
 		devicePartitions    map[uint]string
 		pendingPartitions   []uint

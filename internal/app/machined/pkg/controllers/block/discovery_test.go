@@ -7,9 +7,11 @@ package block_test
 import (
 	"errors"
 	"fmt"
+	randv2 "math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,11 +23,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/siderolabs/go-blockdevice/v2/blkid"
 	blkdev "github.com/siderolabs/go-blockdevice/v2/block"
+	"github.com/siderolabs/go-blockdevice/v2/devicemapper"
 	"github.com/siderolabs/go-blockdevice/v2/partitioning/gpt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/zap"
+	"golang.org/x/sys/unix"
 
 	blockctrls "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/deviceprobe"
@@ -63,7 +67,7 @@ func (suite *DiscoverySuite) TestPartitionProbedAlone() {
 	diskID := filepath.Base(loDev.Path())
 
 	// the partition under test is the second one, so that its offset is not the first usable sector
-	prepareGPT(suite.T(), loDev.Path(), 2)
+	prepareGPT(suite.T(), loDev.Path(), 2, 1024*1024)
 
 	partIDs := []string{diskID + "p1", diskID + "p2"}
 	partID := partIDs[1]
@@ -422,6 +426,71 @@ func (suite *DiscoverySuite) TestRefreshWaitsForDevices() {
 	suite.assertRefreshed()
 }
 
+// TestDeviceMapperPartitions checks that the partitions of a device-mapper disk are published, and
+// that a partition is published as a single volume whatever it holds, e.g. a disk image.
+func (suite *DiscoverySuite) TestDeviceMapperPartitions() {
+	if os.Geteuid() != 0 {
+		suite.T().Skip("skipping test; must be root to use loop devices")
+	}
+
+	if _, err := os.Stat(devicemapper.ControlPath); err != nil {
+		suite.T().Skip("skipping test; device-mapper control device is not available")
+	}
+
+	const (
+		diskSize  = 32 * 1024 * 1024
+		imageSize = 8 * 1024 * 1024
+	)
+
+	loDev := attachLoopDevice(suite.T(), createRawImage(suite.T(), diskSize))
+	diskID := createDeviceMapperDisk(suite.T(), loDev.Path(), diskSize)
+
+	prepareGPT(suite.T(), filepath.Join("/dev", diskID), 2, imageSize)
+
+	suite.Require().NoError(suite.Runtime().RegisterController(&blockctrls.DiscoveryController{}))
+
+	suite.Create(newDiskDevice(diskID, 1))
+
+	rtestutils.AssertLength[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), 3)
+
+	partitions := partitionDevices(suite.T(), diskID)
+	suite.Require().Len(partitions, 2)
+
+	partID := partitions[1]
+	ensureDeviceNode(suite.T(), partID)
+
+	partResource := newPartitionDevice(partID, diskID, 1)
+	suite.Create(partResource)
+
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), partID, func(dv *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.Empty(dv.TypedSpec().Name)
+		asrt.Equal(diskID, dv.TypedSpec().Parent)
+		asrt.EqualValues(1, dv.TypedSpec().PartitionIndex)
+	})
+
+	// write a disk image to the partition, and deliver the change event for the partition only
+	imageDev := attachLoopDevice(suite.T(), createRawImage(suite.T(), imageSize))
+
+	prepareGPT(suite.T(), imageDev.Path(), 1, 1024*1024)
+	copyDevice(suite.T(), imageDev.Path(), filepath.Join("/dev", partID))
+
+	partResource.TypedSpec().Generation++
+	suite.Update(partResource)
+
+	rtestutils.AssertResource(suite.Ctx(), suite.T(), suite.State(), partID, func(dv *block.DiscoveredVolume, asrt *assert.Assertions) {
+		asrt.Equal("gpt", dv.TypedSpec().Name)
+		asrt.Equal(diskID, dv.TypedSpec().Parent)
+		asrt.EqualValues(1, dv.TypedSpec().PartitionIndex)
+	})
+
+	// a full refresh doesn't change anything
+	suite.requestRefresh()
+	suite.assertRefreshed()
+
+	suite.Require().Empty(partitionDevices(suite.T(), partID))
+	rtestutils.AssertLength[*block.DiscoveredVolume](suite.Ctx(), suite.T(), suite.State(), 3)
+}
+
 func newPartitionDevice(id, parent string, generation int) *block.Device {
 	dev := block.NewDevice(block.NamespaceName, id)
 	dev.TypedSpec().Type = block.DeviceTypePartition
@@ -432,8 +501,8 @@ func newPartitionDevice(id, parent string, generation int) *block.Device {
 	return dev
 }
 
-// prepareGPT writes a GPT partition table with the specified number of 1 MiB partitions.
-func prepareGPT(t *testing.T, path string, partitions int) {
+// prepareGPT writes a GPT partition table with the specified number of partitions of the specified size.
+func prepareGPT(t *testing.T, path string, partitions int, partitionSize uint64) {
 	t.Helper()
 
 	dev, err := blkdev.NewFromPath(path, blkdev.OpenForWrite())
@@ -448,7 +517,7 @@ func prepareGPT(t *testing.T, path string, partitions int) {
 	require.NoError(t, err)
 
 	for i := range partitions {
-		_, _, err = pt.AllocatePartition(1024*1024, fmt.Sprintf("PART%d", i+1), uuid.MustParse("0fc63daf-8483-4772-8e79-3d69d8477de4"))
+		_, _, err = pt.AllocatePartition(partitionSize, fmt.Sprintf("PART%d", i+1), uuid.MustParse("0fc63daf-8483-4772-8e79-3d69d8477de4"))
 		require.NoError(t, err)
 	}
 
@@ -467,4 +536,124 @@ func partitionOffset(t *testing.T, id string) uint64 {
 	require.NoError(t, err)
 
 	return start * 512
+}
+
+// partitionDevices returns the kernel names of the partition devices by the partition number.
+func partitionDevices(t require.TestingT, id string) map[uint]string {
+	dev, err := blkdev.NewFromPath(filepath.Join("/dev", id))
+	require.NoError(t, err)
+
+	defer dev.Close() //nolint:errcheck
+
+	partitions, err := dev.GetPartitionDevices()
+	require.NoError(t, err)
+
+	return partitions
+}
+
+// createDeviceMapperDisk maps a device-mapper disk over the device, and returns its kernel name.
+//
+// The disk is removed with everything mapped over it when the test is done.
+func createDeviceMapperDisk(t *testing.T, path string, size uint64) string {
+	t.Helper()
+
+	control, err := devicemapper.NewControl()
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		assert.NoError(t, control.Close())
+	})
+
+	// a unique name, so that concurrent test runs on the same host don't collide
+	suffix := fmt.Sprintf("%08x", randv2.Uint32())
+
+	disk := devicemapper.DeviceID{
+		Name: "talos-test-" + suffix,
+		UUID: "mpath-3600508" + suffix,
+	}
+
+	t.Cleanup(func() {
+		// a device might be held open for a moment by whatever probes it on the host
+		assert.EventuallyWithT(t, func(c *assert.CollectT) {
+			devices, err := control.ListDevices()
+			require.NoError(c, err)
+
+			var names []string
+
+			for _, device := range devices {
+				if strings.HasPrefix(device.Name, disk.Name) {
+					names = append(names, device.Name)
+				}
+			}
+
+			// the name of a partition extends the name of its disk, so partitions go first
+			slices.Sort(names)
+
+			for _, name := range slices.Backward(names) {
+				require.NoError(c, control.RemoveDevice(devicemapper.ByName(name)))
+			}
+		}, 10*time.Second, 100*time.Millisecond)
+	})
+
+	require.NoError(t, control.CreateDevice(disk, []devicemapper.Target{
+		{
+			Type:   "linear",
+			Params: path + " 0",
+			Length: size / devicemapper.SectorSize,
+		},
+	}))
+
+	devices, err := control.ListDevices()
+	require.NoError(t, err)
+
+	idx := slices.IndexFunc(devices, func(device devicemapper.DeviceInfo) bool { return device.Name == disk.Name })
+	require.NotEqual(t, -1, idx)
+
+	id := fmt.Sprintf("dm-%d", unix.Minor(devices[idx].DevNo))
+
+	ensureDeviceNode(t, id)
+
+	return id
+}
+
+// ensureDeviceNode creates the device node if /dev is not managed by the kernel, e.g. in a container.
+func ensureDeviceNode(t *testing.T, id string) {
+	t.Helper()
+
+	path := filepath.Join("/dev", id)
+
+	if _, err := os.Stat(path); err == nil {
+		return
+	}
+
+	contents, err := os.ReadFile(filepath.Join("/sys/class/block", id, "dev"))
+	require.NoError(t, err)
+
+	var major, minor uint32
+
+	_, err = fmt.Sscanf(string(contents), "%d:%d", &major, &minor)
+	require.NoError(t, err)
+
+	require.NoError(t, unix.Mknod(path, unix.S_IFBLK|0o600, int(unix.Mkdev(major, minor))))
+
+	t.Cleanup(func() {
+		assert.NoError(t, os.Remove(path))
+	})
+}
+
+// copyDevice writes the contents of the source device to the destination device.
+func copyDevice(t *testing.T, source, destination string) {
+	t.Helper()
+
+	contents, err := os.ReadFile(source)
+	require.NoError(t, err)
+
+	f, err := os.OpenFile(destination, os.O_WRONLY, 0)
+	require.NoError(t, err)
+
+	_, err = f.Write(contents)
+	require.NoError(t, err)
+
+	require.NoError(t, f.Sync())
+	require.NoError(t, f.Close())
 }
