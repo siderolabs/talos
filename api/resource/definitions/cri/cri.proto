@@ -6,6 +6,7 @@ option go_package = "github.com/siderolabs/talos/pkg/machinery/api/resource/defi
 option java_package = "dev.talos.api.resource.definitions.cri";
 
 import "common/common.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "resource/definitions/enums/enums.proto";
 
@@ -47,6 +48,7 @@ message RegistryAuthConfig {
 message RegistryEndpointConfig {
   string endpoint_endpoint = 1;
   bool endpoint_override_path = 2;
+  google.protobuf.Duration endpoint_dial_timeout = 3;
 }
 
 // RegistryMirrorConfig represents mirror configuration for a registry.

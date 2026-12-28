@@ -5,4 +5,5 @@ endpoints:
     - url: https://my-private-registry.local:5000
     - url: http://my-harbor/v2/registry-k8s.io/
       overridePath: true
+      dialTimeout: 5s
 skipFallback: true

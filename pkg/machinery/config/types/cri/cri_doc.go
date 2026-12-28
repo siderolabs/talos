@@ -260,6 +260,13 @@ func (RegistryEndpoint) Doc() *encoder.Doc {
 				Description: "Use endpoint path as supplied, without adding `/v2/` suffix.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Use endpoint path as supplied, without adding `/v2/` suffix." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
+			{
+				Name:        "dialTimeout",
+				Type:        "Duration",
+				Note:        "",
+				Description: "Optional timeout for dialing the registry mirror endpoint.\nField format accepts any Go time.Duration format ('5s', '500ms', '1m').\nWhen unset or zero, containerd's default (30s) is used.",
+				Comments:    [3]string{"" /* encoder.HeadComment */, "Optional timeout for dialing the registry mirror endpoint." /* encoder.LineComment */, "" /* encoder.FootComment */},
+			},
 		},
 	}
 

@@ -336,6 +336,7 @@ func (suite *ConfigSuite) TestRegistryNewStyle() {
 		{
 			EndpointURL:          meta.URL{URL: ensure.Value(url.Parse("https://mirror1.io"))},
 			EndpointOverridePath: new(true),
+			EndpointDialTimeout:  5 * time.Second,
 		},
 		{
 			EndpointURL: meta.URL{URL: ensure.Value(url.Parse("https://mirror2.io"))},
@@ -374,6 +375,7 @@ func (suite *ConfigSuite) TestRegistryNewStyle() {
 						{
 							EndpointEndpoint:     "https://mirror1.io",
 							EndpointOverridePath: true,
+							EndpointDialTimeout:  5 * time.Second,
 						},
 						{
 							EndpointEndpoint: "https://mirror2.io",

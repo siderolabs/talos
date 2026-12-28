@@ -13,6 +13,7 @@ import (
 
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	common "github.com/siderolabs/talos/pkg/machinery/api/common"
@@ -321,6 +322,7 @@ type RegistryEndpointConfig struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	EndpointEndpoint     string                 `protobuf:"bytes,1,opt,name=endpoint_endpoint,json=endpointEndpoint,proto3" json:"endpoint_endpoint,omitempty"`
 	EndpointOverridePath bool                   `protobuf:"varint,2,opt,name=endpoint_override_path,json=endpointOverridePath,proto3" json:"endpoint_override_path,omitempty"`
+	EndpointDialTimeout  *durationpb.Duration   `protobuf:"bytes,3,opt,name=endpoint_dial_timeout,json=endpointDialTimeout,proto3" json:"endpoint_dial_timeout,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -367,6 +369,13 @@ func (x *RegistryEndpointConfig) GetEndpointOverridePath() bool {
 		return x.EndpointOverridePath
 	}
 	return false
+}
+
+func (x *RegistryEndpointConfig) GetEndpointDialTimeout() *durationpb.Duration {
+	if x != nil {
+		return x.EndpointDialTimeout
+	}
+	return nil
 }
 
 // RegistryMirrorConfig represents mirror configuration for a registry.
@@ -540,7 +549,7 @@ var File_resource_definitions_cri_cri_proto protoreflect.FileDescriptor
 
 const file_resource_definitions_cri_cri_proto_rawDesc = "" +
 	"\n" +
-	"\"resource/definitions/cri/cri.proto\x12\x1etalos.resource.definitions.cri\x1a\x13common/common.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a&resource/definitions/enums/enums.proto\"L\n" +
+	"\"resource/definitions/cri/cri.proto\x12\x1etalos.resource.definitions.cri\x1a\x13common/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a&resource/definitions/enums/enums.proto\"L\n" +
 	"\x19BaseRuntimeSpecConfigSpec\x12/\n" +
 	"\x06object\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x06object\"3\n" +
 	"\x17CustomizationConfigSpec\x12\x18\n" +
@@ -568,10 +577,11 @@ const file_resource_definitions_cri_cri_proto_rawDesc = "" +
 	"\x11registry_username\x18\x01 \x01(\tR\x10registryUsername\x12+\n" +
 	"\x11registry_password\x18\x02 \x01(\tR\x10registryPassword\x12#\n" +
 	"\rregistry_auth\x18\x03 \x01(\tR\fregistryAuth\x126\n" +
-	"\x17registry_identity_token\x18\x04 \x01(\tR\x15registryIdentityToken\"{\n" +
+	"\x17registry_identity_token\x18\x04 \x01(\tR\x15registryIdentityToken\"\xca\x01\n" +
 	"\x16RegistryEndpointConfig\x12+\n" +
 	"\x11endpoint_endpoint\x18\x01 \x01(\tR\x10endpointEndpoint\x124\n" +
-	"\x16endpoint_override_path\x18\x02 \x01(\bR\x14endpointOverridePath\"\xab\x01\n" +
+	"\x16endpoint_override_path\x18\x02 \x01(\bR\x14endpointOverridePath\x12M\n" +
+	"\x15endpoint_dial_timeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x13endpointDialTimeout\"\xab\x01\n" +
 	"\x14RegistryMirrorConfig\x12a\n" +
 	"\x10mirror_endpoints\x18\x01 \x03(\v26.talos.resource.definitions.cri.RegistryEndpointConfigR\x0fmirrorEndpoints\x120\n" +
 	"\x14mirror_skip_fallback\x18\x03 \x01(\bR\x12mirrorSkipFallback\"\xb7\x01\n" +
@@ -613,7 +623,8 @@ var file_resource_definitions_cri_cri_proto_goTypes = []any{
 	(*structpb.Struct)(nil),                    // 12: google.protobuf.Struct
 	(enums.CriImageCacheStatus)(0),             // 13: talos.resource.definitions.enums.CriImageCacheStatus
 	(enums.CriImageCacheCopyStatus)(0),         // 14: talos.resource.definitions.enums.CriImageCacheCopyStatus
-	(*common.PEMEncodedCertificateAndKey)(nil), // 15: common.PEMEncodedCertificateAndKey
+	(*durationpb.Duration)(nil),                // 15: google.protobuf.Duration
+	(*common.PEMEncodedCertificateAndKey)(nil), // 16: common.PEMEncodedCertificateAndKey
 }
 var file_resource_definitions_cri_cri_proto_depIdxs = []int32{
 	12, // 0: talos.resource.definitions.cri.BaseRuntimeSpecConfigSpec.object:type_name -> google.protobuf.Struct
@@ -622,17 +633,18 @@ var file_resource_definitions_cri_cri_proto_depIdxs = []int32{
 	9,  // 3: talos.resource.definitions.cri.RegistriesConfigSpec.registry_mirrors:type_name -> talos.resource.definitions.cri.RegistriesConfigSpec.RegistryMirrorsEntry
 	10, // 4: talos.resource.definitions.cri.RegistriesConfigSpec.registry_auths:type_name -> talos.resource.definitions.cri.RegistriesConfigSpec.RegistryAuthsEntry
 	11, // 5: talos.resource.definitions.cri.RegistriesConfigSpec.registry_tl_ss:type_name -> talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntry
-	5,  // 6: talos.resource.definitions.cri.RegistryMirrorConfig.mirror_endpoints:type_name -> talos.resource.definitions.cri.RegistryEndpointConfig
-	15, // 7: talos.resource.definitions.cri.RegistryTLSConfig.tls_client_identity:type_name -> common.PEMEncodedCertificateAndKey
-	12, // 8: talos.resource.definitions.cri.SeccompProfileSpec.value:type_name -> google.protobuf.Struct
-	6,  // 9: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryMirrorsEntry.value:type_name -> talos.resource.definitions.cri.RegistryMirrorConfig
-	4,  // 10: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryAuthsEntry.value:type_name -> talos.resource.definitions.cri.RegistryAuthConfig
-	7,  // 11: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntry.value:type_name -> talos.resource.definitions.cri.RegistryTLSConfig
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	15, // 6: talos.resource.definitions.cri.RegistryEndpointConfig.endpoint_dial_timeout:type_name -> google.protobuf.Duration
+	5,  // 7: talos.resource.definitions.cri.RegistryMirrorConfig.mirror_endpoints:type_name -> talos.resource.definitions.cri.RegistryEndpointConfig
+	16, // 8: talos.resource.definitions.cri.RegistryTLSConfig.tls_client_identity:type_name -> common.PEMEncodedCertificateAndKey
+	12, // 9: talos.resource.definitions.cri.SeccompProfileSpec.value:type_name -> google.protobuf.Struct
+	6,  // 10: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryMirrorsEntry.value:type_name -> talos.resource.definitions.cri.RegistryMirrorConfig
+	4,  // 11: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryAuthsEntry.value:type_name -> talos.resource.definitions.cri.RegistryAuthConfig
+	7,  // 12: talos.resource.definitions.cri.RegistriesConfigSpec.RegistryTlSsEntry.value:type_name -> talos.resource.definitions.cri.RegistryTLSConfig
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_cri_cri_proto_init() }

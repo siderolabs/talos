@@ -7,6 +7,7 @@ package containerd_test
 import (
 	_ "embed"
 	"testing"
+	"time"
 
 	"github.com/siderolabs/crypto/x509"
 	"github.com/stretchr/testify/assert"
@@ -344,6 +345,41 @@ func TestGenerateHostsSkipFallback(t *testing.T) {
 						Name:     "hosts.toml",
 						Mode:     0o600,
 						Contents: []byte("server = 'http://127.0.0.1:5002'\ncapabilities = ['pull', 'resolve']\n"),
+					},
+				},
+			},
+		},
+	}, result)
+}
+
+func TestGenerateHostsWithDialTimeout(t *testing.T) {
+	cfg := &mockConfig{
+		mirrors: map[string]*cri.RegistryMirrorConfig{
+			"docker.io": {
+				MirrorEndpoints: []cri.RegistryEndpointConfig{
+					{
+						EndpointEndpoint:    "https://mirror1.local:5000",
+						EndpointDialTimeout: 5 * time.Second,
+					},
+					{
+						EndpointEndpoint: "https://mirror2.local:5000",
+					},
+				},
+			},
+		},
+	}
+
+	result, err := containerd.GenerateHosts(cfg, "/etc/cri/conf.d/hosts")
+	require.NoError(t, err)
+
+	assert.Equal(t, &containerd.HostsConfig{
+		Directories: map[string]*containerd.HostsDirectory{
+			"docker.io": {
+				Files: []*containerd.HostsFile{
+					{
+						Name:     "hosts.toml",
+						Mode:     0o600,
+						Contents: []byte("[host]\n  [host.'https://mirror1.local:5000']\n    capabilities = ['pull', 'resolve']\n    dial_timeout = '5s'\n  [host.'https://mirror2.local:5000']\n    capabilities = ['pull', 'resolve']\n"), //nolint:lll
 					},
 				},
 			},
