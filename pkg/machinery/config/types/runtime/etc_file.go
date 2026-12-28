@@ -150,6 +150,7 @@ var managedEtcFiles = []string{
 	"iscsi/initiatorname.iscsi",
 	"nvme/hostid",
 	"nvme/hostnqn",
+	"modprobe.conf",
 }
 
 var managedEtcPrefixes = []string{

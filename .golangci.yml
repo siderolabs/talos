@@ -98,6 +98,7 @@ linters:
                 - "internal/app/machined/revert.go"
                 - "internal/app/modprobe/**/*.go"
                 - "internal/app/poweroff/**/*.go"
+                - "internal/app/usermode-helper/**/*.go"
 
                 # CLI / installer
                 - "cmd/installer/**/*.go"

@@ -864,6 +864,14 @@ const (
 	// CgroupUdevdMillicores is the CPU weight for the udevd process.
 	CgroupUdevdMillicores = 250
 
+	// CgroupUsermodeHelper is the cgroup name for the kernel usermode helper (modprobe).
+	CgroupUsermodeHelper = CgroupSystem + "/usermode-helper"
+
+	// CgroupUsermodeHelperMillicores is the CPU weight for the kernel usermode helper.
+	//
+	// Unprivileged workloads can make the kernel spawn the helper, so it has a low weight against the system services.
+	CgroupUsermodeHelperMillicores = 100
+
 	// CgroupExtensions is the cgroup name for system extension processes.
 	CgroupExtensions = CgroupSystem + "/extensions"
 
@@ -1264,9 +1272,17 @@ const (
 
 	// ModprobePath is the modprobe path the kernel is configured with (kernel.modprobe sysctl).
 	//
-	// The path is only used as argv[0] of the kernel usermode helper (machined), which handles it as the modprobe
-	// entrypoint, there is no such executable in the Talos root filesystem.
+	// The path is only used as argv[0] of the kernel static usermode helper (/sbin/usermode-helper), which handles it
+	// as the modprobe entrypoint, the executable at this path is not used.
 	ModprobePath = "/sbin/modprobe"
+
+	// ModprobeConfig is the path to the modprobe configuration (module parameters from the machine config) relative to /etc.
+	//
+	// It is written by machined and read by the modprobe helper.
+	ModprobeConfig = "modprobe.conf"
+
+	// ModprobeConfigPath is the full path to the modprobe configuration.
+	ModprobeConfigPath = "/etc/" + ModprobeConfig
 
 	// GoVersion is the version of Go compiler this release was built with.
 	GoVersion = "go1.27.5"

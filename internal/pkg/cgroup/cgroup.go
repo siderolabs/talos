@@ -152,6 +152,12 @@ func getCgroupV2Resources(name string) *cgroup2.Resources {
 				Weight: new(MillicoresToCPUWeight(MilliCores(constants.CgroupUdevdMillicores))),
 			},
 		}
+	case constants.CgroupUsermodeHelper:
+		return &cgroup2.Resources{
+			CPU: &cgroup2.CPU{
+				Weight: new(MillicoresToCPUWeight(MilliCores(constants.CgroupUsermodeHelperMillicores))),
+			},
+		}
 	case constants.CgroupPodRuntimeRoot:
 		return &cgroup2.Resources{
 			Memory: &cgroup2.Memory{

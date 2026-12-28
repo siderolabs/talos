@@ -8,7 +8,6 @@ package modprobe
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -16,36 +15,16 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/pmorjan/kmod"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 
-	"github.com/siderolabs/talos/pkg/grpc/middleware/authz"
-	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
-	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
-	"github.com/siderolabs/talos/pkg/machinery/role"
 )
 
-const (
-	// pfKthread is the PF_KTHREAD task flag (include/linux/sched.h).
-	pfKthread = 0x00200000
-
-	// parametersTimeout bounds the time spent fetching the module parameters from machined,
-	// which bounds the time the kernel caller is blocked on top of the module load itself.
-	parametersTimeout = 30 * time.Second
-
-	connectRetryInterval = 500 * time.Millisecond
-)
+// pfKthread is the PF_KTHREAD task flag (include/linux/sched.h).
+const pfKthread = 0x00200000
 
 // ErrNotAModule is returned when the requested name is not a module shipped with the running kernel.
 //
@@ -58,12 +37,16 @@ var moduleNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Main is the entrypoint into /sbin/modprobe as invoked by the kernel usermode helper (request_module()).
 //
-// The kernel executes the static usermode helper (machined) as `/sbin/modprobe -q -- <module>` and waits
+// The kernel executes the static usermode helper as `/sbin/modprobe -q -- <module>` and waits
 // for the process to exit, so the module is loaded by the time Main returns.
 //
 // The helper runs as root in the initial namespaces, so it loads the module itself: the module name is
-// looked up without resolving aliases (see LookupModule), and the parameters come from the machine config
-// (KernelModuleSpec resources read via the machined API) if the module is listed there.
+// looked up without resolving aliases (see LookupModule), and the parameters come from the modprobe config
+// which machined renders from the machine config (see constants.ModprobeConfigPath).
+//
+// Unprivileged workloads can trigger the requests (e.g. by creating a socket of an unsupported family), and
+// the kernel spawns the helper in the root cgroup, i.e. outside of the limits of the workload, so the requests are
+// checked in a cgroup with a low CPU weight.
 //
 // Like `modprobe -q`, a request for a name which is not a module exits with an error silently.
 func Main(args []string) {
@@ -80,6 +63,9 @@ func Main(args []string) {
 }
 
 func run(args []string) error {
+	// don't log the failure right away, as a refused request should be silent
+	confineErr := joinCgroup(filepath.Join(constants.CgroupMountPath, constants.CgroupUsermodeHelper))
+
 	name, err := checkRequest(args)
 	if err != nil {
 		return err
@@ -95,21 +81,37 @@ func run(args []string) error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), parametersTimeout)
-	defer cancel()
+	if confineErr != nil {
+		log.Printf("module %q was requested without the CPU confinement: %s", name, confineErr)
+	} else if err = joinCgroup(constants.CgroupMountPath); err != nil {
+		// leave the confinement for the actual load, so that the module initialization, which might hold
+		// kernel-wide locks, doesn't run with a low CPU weight
+		log.Printf("module %q is being loaded with a low CPU weight: %s", name, err)
+	}
 
-	parameters, err := fetchParameters(ctx, name)
-	if err != nil {
+	if err = loadModule(name); err != nil {
 		return fmt.Errorf("module %q was not loaded: %w", name, err)
 	}
 
-	if err = loadModule(name, parameters); err != nil {
-		return fmt.Errorf("module %q was not loaded: %w", name, err)
-	}
-
-	log.Printf("module %q loaded (parameters %q)", name, parameters)
+	log.Printf("module %q loaded", name)
 
 	return nil
+}
+
+// joinCgroup moves the current process to the cgroup.
+func joinCgroup(cgroupPath string) error {
+	// no O_CREATE: the cgroup might be missing (e.g. early in the boot or on shutdown)
+	f, err := os.OpenFile(filepath.Join(cgroupPath, "cgroup.procs"), os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+
+	defer f.Close() //nolint:errcheck
+
+	// zero stands for the writing process
+	_, err = f.WriteString("0")
+
+	return err
 }
 
 // checkRequest extracts the module name from the arguments and verifies the request comes from the kernel.
@@ -320,81 +322,22 @@ func NormalizeModuleName(name string) string {
 	return strings.ReplaceAll(name, "-", "_")
 }
 
-// ParametersFor returns the parameters of the module from the machine config (KernelModuleSpec resources), if listed.
+// loadModule loads the module and its dependencies.
 //
-// Module names are matched in the normalized form, so the config might list the module as 'dm-thin-pool'
-// while the kernel requests 'dm_thin_pool'.
-func ParametersFor(specs []*runtime.KernelModuleSpec, name string) []string {
-	name = NormalizeModuleName(name)
-
-	for _, spec := range specs {
-		if NormalizeModuleName(spec.TypedSpec().Name) == name {
-			return spec.TypedSpec().Parameters
-		}
-	}
-
-	return nil
-}
-
-// fetchParameters reads the module parameters from the machine config via the machined API.
-func fetchParameters(ctx context.Context, name string) ([]string, error) {
-	md := metadata.Pairs()
-	authz.SetMetadata(md, role.MakeSet(role.Operator))
-	ctx = metadata.NewOutgoingContext(ctx, md)
-
-	c, err := client.New(
-		ctx,
-		client.WithUnixSocket(constants.MachineSocketPath),
-		client.WithGRPCDialOptions(
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("error creating machinery client: %w", err)
-	}
-
-	defer c.Close() //nolint:errcheck
-
-	var specs safe.List[*runtime.KernelModuleSpec]
-
-	if err = retryUnavailable(ctx, func() error {
-		specs, err = safe.StateListAll[*runtime.KernelModuleSpec](ctx, c.State())
-
-		return err
-	}); err != nil {
-		return nil, fmt.Errorf("error listing kernel module specs: %w", err)
-	}
-
-	return ParametersFor(slices.Collect(specs.All()), name), nil
-}
-
-// loadModule loads the module (and its dependencies) with the parameters.
-func loadModule(name string, parameters []string) error {
+// The parameters of each module (including the dependencies) are taken from the modprobe config by the kmod library,
+// a missing config is the same as an empty one.
+func loadModule(name string) error {
 	// aliases are not resolved (see LookupModule); the status in /proc/modules is ignored so that
 	// a module being loaded concurrently (by another helper or by machined) is waited for by the kernel
 	// rather than considered loaded while its initialization is still in progress
-	manager, err := kmod.New(kmod.SetIgnoreAlias(), kmod.SetIgnoreStatus())
+	manager, err := kmod.New(
+		kmod.SetConfigFile(constants.ModprobeConfigPath),
+		kmod.SetIgnoreAlias(),
+		kmod.SetIgnoreStatus(),
+	)
 	if err != nil {
 		return fmt.Errorf("error initializing kmod manager: %w", err)
 	}
 
-	return manager.Load(name, strings.Join(parameters, " "), 0)
-}
-
-// retryUnavailable retries the function while machined is unavailable (e.g. still starting up).
-func retryUnavailable(ctx context.Context, f func() error) error {
-	for {
-		err := f()
-		if err == nil || status.Code(err) != codes.Unavailable {
-			return err
-		}
-
-		log.Printf("machined is not available, retrying: %s", err)
-
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("%w: %w", ctx.Err(), err)
-		case <-time.After(connectRetryInterval):
-		}
-	}
+	return manager.Load(name, "", 0)
 }

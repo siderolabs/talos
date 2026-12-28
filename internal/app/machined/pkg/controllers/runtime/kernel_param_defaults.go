@@ -125,7 +125,7 @@ func (ctrl *KernelParamDefaultsController) getKernelParams() []*kernel.Param {
 			},
 			{
 				Key: "proc.sys.kernel.modprobe",
-				// Route kernel on-demand module requests (request_module()) to the static usermode helper (machined),
+				// Route kernel on-demand module requests (request_module()) to the static usermode helper (/sbin/usermode-helper),
 				// the kernel doesn't invoke the helper at all if the path is empty (CONFIG_MODPROBE_PATH="").
 				Value: constants.ModprobePath,
 			},

@@ -200,9 +200,9 @@ func (s *machinedService) Main(ctx context.Context, _ runtime.Runtime, logWriter
 		SelfMountNamespace: selfMountNamespace,
 		SelfExeDev:         selfExeDev,
 		SelfExeIno:         selfExeIno,
-		// the usermode helper only ever calls Shutdown/Reboot, both of which accept Admin/Operator;
-		// poweroff.Main requests role.Admin and the authorizer intersects requested with allowed.
-		UsermodeHelperRoles: role.MakeSet(role.Admin, role.Operator),
+		// the usermode helper only ever calls Shutdown/Reboot, both of which accept Operator;
+		// poweroff.Main requests role.Operator and the authorizer intersects requested with allowed.
+		UsermodeHelperRoles: role.MakeSet(role.Operator),
 		AllowedServices: []unix.AllowedService{
 			{
 				// normal network API access

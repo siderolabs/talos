@@ -5,8 +5,11 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/cosi-project/runtime/pkg/controller"
@@ -16,9 +19,13 @@ import (
 	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
+	"github.com/siderolabs/talos/internal/app/modprobe"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	configconfig "github.com/siderolabs/talos/pkg/machinery/config/config"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
+	"github.com/siderolabs/talos/pkg/machinery/resources/files"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
@@ -50,6 +57,9 @@ var nfsClientModules = []string{
 const kubeletFatTagSuffix = "-fat"
 
 // KernelModuleConfigController watches v1alpha1.Config, creates/updates/deletes kernel module specs.
+//
+// It also renders the module parameters to the modprobe config in /etc, so that they are applied to the modules
+// loaded on demand by the modprobe helper.
 type KernelModuleConfigController struct{}
 
 // Name implements controller.Controller interface.
@@ -86,6 +96,10 @@ func (ctrl *KernelModuleConfigController) Outputs() []controller.Output {
 			Type: runtime.KernelModuleSpecType,
 			Kind: controller.OutputShared,
 		},
+		{
+			Type: files.EtcFileSpecType,
+			Kind: controller.OutputShared,
+		},
 	}
 }
 
@@ -117,20 +131,35 @@ func (ctrl *KernelModuleConfigController) Run(ctx context.Context, r controller.
 			return fmt.Errorf("error md array specs specs: %w", err)
 		}
 
-		r.StartTrackingOutputs()
+		var moduleConfigs []configconfig.KernelModuleConfig
 
 		if cfg != nil {
-			for _, module := range cfg.Config().KernelModuleConfigs() {
-				item := runtime.NewKernelModuleSpec(runtime.NamespaceName, module.Name())
+			moduleConfigs = cfg.Config().KernelModuleConfigs()
+		}
 
-				if err = safe.WriterModify(ctx, r, item, func(res *runtime.KernelModuleSpec) error {
-					res.TypedSpec().Name = module.Name()
-					res.TypedSpec().Parameters = module.Parameters()
+		// the file is always present, even if there are no parameters to set
+		if err = safe.WriterModify(ctx, r, files.NewEtcFileSpec(files.NamespaceName, constants.ModprobeConfig), func(res *files.EtcFileSpec) error {
+			res.TypedSpec().Contents = renderModprobeConfig(moduleConfigs)
+			res.TypedSpec().Mode = 0o600
+			res.TypedSpec().SelinuxLabel = selabel.Etc()
 
-					return nil
-				}); err != nil {
-					return err
-				}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("error updating modprobe config: %w", err)
+		}
+
+		r.StartTrackingOutputs()
+
+		for _, module := range moduleConfigs {
+			item := runtime.NewKernelModuleSpec(runtime.NamespaceName, module.Name())
+
+			if err = safe.WriterModify(ctx, r, item, func(res *runtime.KernelModuleSpec) error {
+				res.TypedSpec().Name = module.Name()
+				res.TypedSpec().Parameters = module.Parameters()
+
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 
@@ -178,6 +207,30 @@ func (ctrl *KernelModuleConfigController) Run(ctx context.Context, r controller.
 			return err
 		}
 	}
+}
+
+// renderModprobeConfig renders the module parameters in the modprobe.conf format.
+//
+// If the module is listed more than once, the last entry wins (same as for the KernelModuleSpec resources).
+func renderModprobeConfig(modules []configconfig.KernelModuleConfig) []byte {
+	parameters := map[string][]string{}
+
+	for _, module := range modules {
+		// split by whitespace, so that a parameter can't break out of the line
+		parameters[modprobe.NormalizeModuleName(module.Name())] = strings.Fields(strings.Join(module.Parameters(), " "))
+	}
+
+	var buf bytes.Buffer
+
+	for _, name := range slices.Sorted(maps.Keys(parameters)) {
+		if len(parameters[name]) == 0 {
+			continue
+		}
+
+		fmt.Fprintf(&buf, "options %s %s\n", name, strings.Join(parameters[name], " "))
+	}
+
+	return buf.Bytes()
 }
 
 // nfsClientRequired reports whether the machine config implies that the NFS client is going to be used.

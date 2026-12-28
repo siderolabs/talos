@@ -4,6 +4,7 @@
 package runtime_test
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -12,13 +13,16 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	runtimecontrollers "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/runtime"
+	"github.com/siderolabs/talos/internal/pkg/selinux/selabel"
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	blockcfg "github.com/siderolabs/talos/pkg/machinery/config/types/block"
 	k8sconfig "github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
 	runtimeconfig "github.com/siderolabs/talos/pkg/machinery/config/types/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
+	"github.com/siderolabs/talos/pkg/machinery/resources/files"
 	runtimeresource "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
@@ -239,6 +243,62 @@ func (suite *KernelModuleConfigSuite) TestNFSKubeletImage() {
 			ctest.AssertNoResource[*runtimeresource.KernelModuleSpec](suite, "btrfs")
 		})
 	}
+}
+
+func (suite *KernelModuleConfigSuite) TestModprobeConfig() {
+	suite.Require().NoError(suite.Runtime().RegisterController(&runtimecontrollers.KernelModuleConfigController{}))
+
+	assertConfig := func(expected string) {
+		suite.T().Helper()
+
+		ctest.AssertResource(suite, constants.ModprobeConfig, func(res *files.EtcFileSpec, asrt *assert.Assertions) {
+			asrt.Equal(expected, string(res.TypedSpec().Contents))
+			asrt.Equal(os.FileMode(0o600), res.TypedSpec().Mode)
+			asrt.Equal(selabel.Etc(), res.TypedSpec().SelinuxLabel)
+		})
+	}
+
+	// no machine config yet
+	assertConfig("")
+
+	overriding := runtimeconfig.NewKernelModuleConfigV1Alpha1("dm_thin_pool")
+	overriding.ModuleParameters = []string{"foo=bar", "baz=1\noptions btrfs injected=1"}
+
+	noParameters := runtimeconfig.NewKernelModuleConfigV1Alpha1("vrf")
+
+	ctr, err := container.New(
+		&v1alpha1.Config{
+			ConfigVersion: "v1alpha1",
+			MachineConfig: &v1alpha1.MachineConfig{
+				MachineKernel: &v1alpha1.KernelConfig{ //nolint:staticcheck // legacy configuration
+					KernelModules: []*v1alpha1.KernelModuleConfig{ //nolint:staticcheck // legacy configuration
+						{
+							ModuleName:       "sunrpc",
+							ModuleParameters: []string{"tcp_slot_table_entries=7"},
+						},
+						{
+							ModuleName:       "dm-thin-pool",
+							ModuleParameters: []string{"legacy=1"},
+						},
+					},
+				},
+			},
+			ClusterConfig: &v1alpha1.ClusterConfig{},
+		},
+		overriding,
+		noParameters,
+	)
+	suite.Require().NoError(err)
+
+	cfg := config.NewMachineConfig(ctr)
+
+	suite.Create(cfg)
+
+	assertConfig("options dm_thin_pool foo=bar baz=1 options btrfs injected=1\noptions sunrpc tcp_slot_table_entries=7\n")
+
+	suite.Destroy(cfg)
+
+	assertConfig("")
 }
 
 func TestKernelModuleConfigSuite(t *testing.T) {

@@ -38,7 +38,6 @@ import (
 	startuptasks "github.com/siderolabs/talos/internal/app/machined/pkg/startup"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/system/services"
-	"github.com/siderolabs/talos/internal/app/modprobe"
 	"github.com/siderolabs/talos/internal/app/poweroff"
 	"github.com/siderolabs/talos/internal/app/trustd"
 	"github.com/siderolabs/talos/internal/pkg/containermode"
@@ -434,9 +433,9 @@ func main() {
 	// Azure uses the hv_utils kernel module to shutdown the node in hyper-v by calling perform_shutdown which will call orderly_poweroff which will call /sbin/poweroff.
 	// Hyper-V restart requests call orderly_reboot which will call /sbin/reboot.
 	case "poweroff", "shutdown", "reboot":
-		// These are invoked by the kernel usermode helper (and machined is the static
-		// usermode helper), which has no console, so set up kmsg logging to make the
-		// invocation and its result visible in `talosctl dmesg`.
+		// These are invoked by the kernel via the static usermode helper (/sbin/usermode-helper executes machined
+		// for them), which has no console, so set up kmsg logging to make the invocation and its result visible
+		// in `talosctl dmesg`.
 		if !containermode.InContainer() {
 			kmsg.SetupLogger(nil, filepath.Base(os.Args[0]), nil) //nolint:errcheck // best effort logging to kmsg
 		}
@@ -448,19 +447,6 @@ func main() {
 		return
 	case "dashboard":
 		dashboard.Main()
-
-		return
-	case "modprobe":
-		// The kernel invokes `/sbin/modprobe` via the static usermode helper (machined) to load a module
-		// on demand (request_module()), e.g. when a driver loads a helper module while probing a device.
-		//
-		// The invocation itself is not logged, as userspace triggers requests for subsystem aliases
-		// (e.g. a socket of an unsupported family) which are refused silently, like `modprobe -q` does.
-		if !containermode.InContainer() {
-			kmsg.SetupLogger(nil, "modprobe", nil) //nolint:errcheck // best effort logging to kmsg
-		}
-
-		modprobe.Main(os.Args)
 
 		return
 	case "init", "machined":
