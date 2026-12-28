@@ -6,6 +6,7 @@ package probe_test
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"net"
@@ -29,9 +30,12 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/containers/probe"
 	"github.com/siderolabs/talos/internal/pkg/testport"
+	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
 )
@@ -131,6 +135,25 @@ func TestProbeHTTP(t *testing.T) {
 	}), syscall.ECONNREFUSED)
 }
 
+// TestProbeHTTPHeaderLimit covers a container answering with huge headers: the check fails, rather
+// than machined buffering them.
+func TestProbeHTTPHeaderLimit(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Huge", strings.Repeat("a", 2*httpdefaults.MaxResponseHeaderBytes))
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	t.Cleanup(server.Close)
+
+	assert.ErrorContains(t, runProbe(t, containers.ContainerHealthCheckSpec{
+		Kind: string(config.ContainerHealthCheckKindHTTP),
+		Port: listenerPort(t, server.Listener.Addr().String()),
+		Path: "/",
+	}), "server response headers exceeded")
+}
+
 func TestProbeGRPC(t *testing.T) {
 	t.Parallel()
 
@@ -166,6 +189,80 @@ func TestProbeGRPC(t *testing.T) {
 		Port:        port,
 		GRPCService: "unknown",
 	}))
+}
+
+// TestProbeGRPCResponseLimits covers a container answering with a huge header or message: the check
+// fails even though the status is SERVING.
+//
+// The responses are written by a plain HTTP/2 server: a grpc-go one would honor the header limit the
+// client advertises, rather than leave it to the client to enforce.
+func TestProbeGRPCResponseLimits(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name          string
+		headerBytes   int
+		messageBytes  int
+		expectedError string
+	}{
+		{
+			name:         "within limits",
+			headerBytes:  1024,
+			messageBytes: 1024,
+		},
+		{
+			// The client refuses to decode a single header above the limit.
+			name:          "huge header",
+			headerBytes:   2 * httpdefaults.MaxResponseHeaderBytes,
+			expectedError: "COMPRESSION_ERROR",
+		},
+		{
+			name:          "huge message",
+			messageBytes:  64 * 1024,
+			expectedError: "received message larger than max",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := &healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_SERVING}
+
+			// A field the client does not know, which it would carry along.
+			padding := protowire.AppendTag(nil, 100, protowire.BytesType)
+			resp.ProtoReflect().SetUnknown(protowire.AppendBytes(padding, make([]byte, test.messageBytes)))
+
+			message, err := proto.Marshal(resp)
+			require.NoError(t, err)
+
+			// Uncompressed, then the length of the message.
+			body := binary.BigEndian.AppendUint32([]byte{0}, uint32(len(message))) //nolint:gosec // Small.
+			body = append(body, message...)
+
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/grpc")
+				w.Header().Set("X-Padding", strings.Repeat("a", test.headerBytes))
+				w.Header().Set(http.TrailerPrefix+"Grpc-Status", "0")
+				w.Write(body) //nolint:errcheck
+			}))
+
+			server.Config.Protocols = new(http.Protocols)
+			server.Config.Protocols.SetUnencryptedHTTP2(true)
+			server.Start()
+
+			t.Cleanup(server.Close)
+
+			err = runProbe(t, containers.ContainerHealthCheckSpec{
+				Kind: string(config.ContainerHealthCheckKindGRPC),
+				Port: listenerPort(t, server.Listener.Addr().String()),
+			})
+
+			if test.expectedError == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, test.expectedError)
+			}
+		})
+	}
 }
 
 // TestProbeLoopThreshold covers the failure threshold: a failure below it reports nothing, so a

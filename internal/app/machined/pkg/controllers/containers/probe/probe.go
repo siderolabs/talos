@@ -21,6 +21,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/siderolabs/talos/internal/pkg/cgroup"
+	"github.com/siderolabs/talos/pkg/httpdefaults"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/containers"
@@ -31,6 +32,9 @@ import (
 // A container in the default network mode has an empty network namespace with only loopback in it,
 // so loopback is the one address that is reachable in every mode.
 const probeHost = "127.0.0.1"
+
+// maxResponseBytes caps how much of a response is read: an HTTP body, or a gRPC message.
+const maxResponseBytes = 4096
 
 // Target identifies the container execution to probe, and how.
 //
@@ -207,7 +211,8 @@ func newHTTPProbe(dial ContextDialer, url string) Probe {
 			DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
 				return dial(ctx, address)
 			},
-			DisableKeepAlives: true,
+			DisableKeepAlives:      true,
+			MaxResponseHeaderBytes: httpdefaults.MaxResponseHeaderBytes,
 		},
 		// A redirect already counts as a pass, and following it could leave the container.
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -228,10 +233,10 @@ func newHTTPProbe(dial ContextDialer, url string) Probe {
 
 		defer resp.Body.Close() //nolint:errcheck
 
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 4096)) //nolint:errcheck
+		io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes)) //nolint:errcheck
 
 		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusBadRequest {
-			return fmt.Errorf("unexpected HTTP status %s", resp.Status)
+			return fmt.Errorf("unexpected HTTP status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 		}
 
 		return nil
@@ -244,6 +249,8 @@ func probeGRPC(ctx context.Context, dial ContextDialer, address, service string)
 	conn, err := grpc.NewClient("passthrough:///"+address,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(dial),
+		grpc.WithMaxHeaderListSize(httpdefaults.MaxResponseHeaderBytes),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxResponseBytes)),
 	)
 	if err != nil {
 		return err
