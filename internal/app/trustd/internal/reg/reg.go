@@ -6,6 +6,7 @@ package reg
 
 import (
 	"context"
+	"crypto/rsa"
 	stdx509 "crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -24,6 +25,11 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/pemutils"
 	"github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 )
+
+// maxRSAKeySize is the maximum size (in bits) of the RSA key in the CSR.
+//
+// It matches the limit crypto/tls sets on the peer certificates, so a certificate with a larger key is not usable anyway.
+const maxRSAKeySize = 8192
 
 // Registrator is the concrete type that implements the factory.Registrator and
 // securityapi.SecurityServiceServer interfaces.
@@ -62,6 +68,12 @@ func (r *Registrator) Certificate(ctx context.Context, in *securityapi.Certifica
 	request, err := stdx509.ParseCertificateRequest(csrPemBlock.Bytes)
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "failed to parse CSR: %s", err)
+	}
+
+	// signing verifies the CSR signature with the key from the CSR, and the cost of it grows quadratically with the RSA key size,
+	// while crypto/x509 doesn't limit it
+	if rsaKey, ok := request.PublicKey.(*rsa.PublicKey); ok && rsaKey.N.BitLen() > maxRSAKeySize {
+		return nil, status.Errorf(codes.InvalidArgument, "RSA key in the CSR is too large: %d bits, maximum is %d bits", rsaKey.N.BitLen(), maxRSAKeySize)
 	}
 
 	log.Printf("received CSR signing request from %s: subject %s dns names %s addresses %s", remotePeer.Addr, request.Subject, request.DNSNames, request.IPAddresses)

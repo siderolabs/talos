@@ -17,24 +17,20 @@ import (
 	"time"
 
 	"github.com/cosi-project/runtime/api/v1alpha1"
-	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/cosi-project/runtime/pkg/state/protobuf/client"
 	debug "github.com/siderolabs/go-debug"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/siderolabs/talos/internal/app/trustd/internal/provider"
-	"github.com/siderolabs/talos/internal/app/trustd/internal/reg"
+	"github.com/siderolabs/talos/internal/app/trustd/internal/server"
 	"github.com/siderolabs/talos/internal/pkg/listenerset"
 	"github.com/siderolabs/talos/pkg/grpc/factory"
-	"github.com/siderolabs/talos/pkg/grpc/middleware/auth/basic"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
-	"github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 	"github.com/siderolabs/talos/pkg/startup"
 )
 
@@ -93,19 +89,7 @@ func trustdMain() error {
 		return fmt.Errorf("failed to create OS-level TLS configuration: %w", err)
 	}
 
-	creds := basic.NewTokenCredentialsDynamic(tokenGetter(resources))
-
-	networkServer := factory.NewServer(
-		&reg.Registrator{Resources: resources},
-		factory.WithDefaultLog(),
-		factory.WithUnaryInterceptor(creds.UnaryInterceptor()),
-		factory.WithStreamInterceptor(creds.StreamInterceptor()),
-		factory.ServerOptions(
-			grpc.Creds(
-				credentials.NewTLS(serverTLSConfig),
-			),
-		),
-	)
+	networkServer := server.New(resources, serverTLSConfig)
 
 	errGroup, ctx := errgroup.WithContext(ctx)
 
@@ -132,7 +116,7 @@ func trustdMain() error {
 }
 
 // serveOnConfiguredAddresses serves on the addresses from the trustd service config, following its changes.
-func serveOnConfiguredAddresses(ctx context.Context, resources state.State, server *grpc.Server) error {
+func serveOnConfiguredAddresses(ctx context.Context, resources state.State, server listenerset.Server) error {
 	configWatchCh := make(chan safe.WrappedStateEvent[*runtime.TrustdServiceConfig])
 
 	if err := safe.StateWatch(ctx, resources, runtime.NewTrustdServiceConfig().Metadata(), configWatchCh); err != nil {
@@ -191,15 +175,4 @@ func handleConfigEvent(ctx context.Context, listeners *listenerset.Set, event sa
 	}
 
 	return false, nil
-}
-
-func tokenGetter(state state.State) basic.TokenGetterFunc {
-	return func(ctx context.Context) (string, error) {
-		osRoot, err := safe.StateGet[*secrets.OSRoot](ctx, state, resource.NewMetadata(secrets.NamespaceName, secrets.OSRootType, secrets.OSRootID, resource.VersionUndefined))
-		if err != nil {
-			return "", err
-		}
-
-		return osRoot.TypedSpec().Token, nil
-	}
 }
