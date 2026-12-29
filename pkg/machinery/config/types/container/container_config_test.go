@@ -1203,7 +1203,7 @@ security:
     localhostprofile: audit.json
 `))
 	require.ErrorContains(t, err, "unknown keys found during decoding")
-	require.ErrorContains(t, err, "localhostprofile: audit.json")
+	require.ErrorContains(t, err, "localhostprofile: REDACTED")
 }
 
 func TestContainerConfigSeccompProfileMarshal(t *testing.T) {

@@ -373,13 +373,13 @@ func (suite *AcquireSuite) TestFromDiskFailure() {
 	suite.Assert().Equal("Error loading and validating Talos machine config.", ev.Message)
 	suite.Assert().Equal(
 		"failed to load \"config.yaml\" from STATE: error decoding document /v1alpha1/ (line 1): unknown keys found during decoding:\n"+
-			"aaaversion: v1alpha1 # Indicates the schema used to decode the contents.\n",
+			"aaaversion: REDACTED\n",
 		ev.Error.Error(),
 	)
 
 	suite.Assert().Equal(&machineapi.ConfigLoadErrorEvent{
 		Error: "failed to load \"config.yaml\" from STATE: error decoding document /v1alpha1/ (line 1): unknown keys found during decoding:\n" +
-			"aaaversion: v1alpha1 # Indicates the schema used to decode the contents.\n",
+			"aaaversion: REDACTED\n",
 	}, suite.eventPublisher.getEvents()[0])
 }
 

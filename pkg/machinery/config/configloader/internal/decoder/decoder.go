@@ -16,6 +16,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/internal/registry"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 )
 
 // ErrMissingKind indicates that the manifest is missing a kind.
@@ -196,7 +197,11 @@ func decode(manifest *yaml.Node) (target config.Document, err error) {
 	}
 
 	if err = xyaml.CheckUnknownKeys(target, manifest); err != nil {
-		return nil, err
+		// The error quotes everything under the unknown keys, and it ends up in the logs and events,
+		// so build it again from the document without the values.
+		redactValues(manifest)
+
+		return nil, xyaml.CheckUnknownKeys(target, manifest)
 	}
 
 	// a null entry in a list (or a map) of pointers decodes to a nil element which the code doesn't expect
@@ -205,4 +210,30 @@ func decode(manifest *yaml.Node) (target config.Document, err error) {
 	}
 
 	return target, nil
+}
+
+// redactValues replaces all scalar values in the node tree in place, keeping the structure and the mapping keys.
+//
+// Aliases don't need to be followed, as their anchors are a part of the same document.
+func redactValues(node *yaml.Node) {
+	// comments are quoted in the error as well
+	node.HeadComment, node.LineComment, node.FootComment = "", "", ""
+
+	if node.Kind == yaml.ScalarNode {
+		node.Style = 0
+		node.Tag = "!!str"
+		node.Value = constants.Redacted
+
+		return
+	}
+
+	for i, child := range node.Content {
+		if node.Kind == yaml.MappingNode && i%2 == 0 && child.Kind == yaml.ScalarNode {
+			child.HeadComment, child.LineComment, child.FootComment = "", "", ""
+
+			continue
+		}
+
+		redactValues(child)
+	}
 }

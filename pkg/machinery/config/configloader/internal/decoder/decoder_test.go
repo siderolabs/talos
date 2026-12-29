@@ -186,7 +186,7 @@ test: true
 extra: fail
 `),
 			expected:    nil,
-			expectedErr: "error decoding document v1alpha1/mock/ (line 2): unknown keys found during decoding:\nextra: fail\n",
+			expectedErr: "error decoding document v1alpha1/mock/ (line 2): unknown keys found during decoding:\nextra: REDACTED\n",
 		},
 		{
 			name: "extra fields in map",
@@ -199,7 +199,7 @@ map:
     extra: me
 `),
 			expected:    nil,
-			expectedErr: "error decoding document v1alpha2/mock/ (line 2): unknown keys found during decoding:\nmap:\n    first:\n        extra: me\n",
+			expectedErr: "error decoding document v1alpha2/mock/ (line 2): unknown keys found during decoding:\nmap:\n    first:\n        extra: REDACTED\n",
 		},
 		{
 			name: "extra fields in slice",
@@ -213,7 +213,31 @@ slice:
     fields: here
 `),
 			expected:    nil,
-			expectedErr: "error decoding document v1alpha2/mock/ (line 2): unknown keys found during decoding:\nslice:\n    - fields: here\n      more: extra\n      not: working\n",
+			expectedErr: "error decoding document v1alpha2/mock/ (line 2): unknown keys found during decoding:\nslice:\n    - fields: REDACTED\n      more: REDACTED\n      not: REDACTED\n",
+		},
+		{
+			name: "extra fields with secrets",
+			source: []byte(`---
+kind: mock
+apiVersion: v1alpha2
+map:
+  first: &anchor
+    test: true # secret-comment
+    # secret-comment
+    token: secret-anchored
+ca: # secret-comment
+  # secret-comment
+  key: |
+    -----BEGIN SECRET KEY-----
+    secret-block
+  list: [secret-flow, "secret-quoted", 42]
+  tagged: !!binary c2VjcmV0
+  alias: *anchor
+`),
+			expected: nil,
+			expectedErr: "error decoding document v1alpha2/mock/ (line 2): unknown keys found during decoding:\n" +
+				"ca:\n    key: REDACTED\n    list: [REDACTED, REDACTED, REDACTED]\n    tagged: REDACTED\n    alias: *anchor\n" +
+				"map:\n    first:\n        token: REDACTED\n",
 		},
 		{
 			name: "extra zero fields in map",
