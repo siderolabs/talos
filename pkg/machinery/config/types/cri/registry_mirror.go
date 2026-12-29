@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/siderolabs/gen/ensure"
 	"github.com/siderolabs/gen/xslices"
@@ -88,6 +89,11 @@ type RegistryEndpoint struct {
 	//   description: |
 	//     Use endpoint path as supplied, without adding `/v2/` suffix.
 	EndpointOverridePath *bool `yaml:"overridePath,omitempty"`
+	//   description: |
+	//     Dial timeout for connecting to the registry mirror endpoint.
+	//
+	//     Field format accepts any Go time.Duration format ('5s' for five seconds, '500ms' for 500 milliseconds).
+	EndpointDialTimeout time.Duration `yaml:"dialTimeout,omitempty"`
 }
 
 // NewRegistryMirrorConfigV1Alpha1 creates a new RegistryMirrorConfig config document.
@@ -146,6 +152,9 @@ func (s *RegistryMirrorConfigV1Alpha1) Validate(validation.RuntimeMode, ...valid
 				errs = errors.Join(errs, fmt.Errorf("endpoints[%d].url has unsupported scheme: %q", idx, ep.EndpointURL.URL.Scheme))
 			}
 		}
+		if ep.EndpointDialTimeout < 0 {
+			errs = errors.Join(errs, fmt.Errorf("endpoints[%d].dialTimeout must be non-negative", idx))
+		}
 	}
 
 	return warnings, errs
@@ -171,4 +180,9 @@ func (ep RegistryEndpoint) Endpoint() string {
 // OverridePath implements RegistryEndpointConfig interface.
 func (ep RegistryEndpoint) OverridePath() bool {
 	return pointer.SafeDeref(ep.EndpointOverridePath)
+}
+
+// DialTimeout implements RegistryEndpointConfig interface.
+func (ep RegistryEndpoint) DialTimeout() time.Duration {
+	return ep.EndpointDialTimeout
 }

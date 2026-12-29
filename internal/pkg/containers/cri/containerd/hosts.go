@@ -117,9 +117,14 @@ func GenerateHosts(cfg cri.Registries, basePath string) (*HostsConfig, error) {
 			}
 
 			hostEntry := HostEntry{
-				Host:         endpoint.Endpoint(),
-				Capabilities: []string{"pull", "resolve"}, // TODO: we should make it configurable eventually
-				OverridePath: endpoint.OverridePath(),
+				Host: endpoint.Endpoint(),
+				HostToml: HostToml{
+					Capabilities: []string{"pull", "resolve"}, // TODO: we should make it configurable eventually
+					OverridePath: endpoint.OverridePath(),
+				},
+			}
+			if dialTimeout := endpoint.DialTimeout(); dialTimeout > 0 {
+				hostEntry.DialTimeout = dialTimeout.String()
 			}
 
 			configureEndpoint(u.Host, directoryName, &hostEntry.HostToml, directory)
@@ -326,6 +331,7 @@ type HostsTomlHost struct {
 type HostToml struct {
 	Capabilities []string    `toml:"capabilities,omitempty"`
 	OverridePath bool        `toml:"override_path,omitempty"`
+	DialTimeout  string      `toml:"dial_timeout,omitempty"`
 	CACert       string      `toml:"ca,omitempty"`
 	Client       [][2]string `toml:"client,omitempty"`
 	SkipVerify   bool        `toml:"skip_verify,omitempty"`
