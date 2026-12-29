@@ -84,15 +84,15 @@ func AllNodesMemorySizes(ctx context.Context, cluster ClusterInfo) error {
 			continue
 		}
 
-		if len(resp.Payload.GetMessages()) == 0 {
+		if len(resp.Payload.GetMessages()) == 0 || resp.Payload.GetMessages()[0].GetMeminfo() == nil {
 			errorsByNode[hostname] = fmt.Errorf("no memory info returned for node %q", hostname)
 
 			continue
 		}
 
-		msg := resp.Payload.GetMessages()[0]
+		meminfo := resp.Payload.GetMessages()[0].GetMeminfo()
 
-		if totalMemory := msg.Meminfo.Memtotal * humanize.KiByte; totalMemory < minimum {
+		if totalMemory := meminfo.GetMemtotal() * humanize.KiByte; totalMemory < minimum {
 			errorsByNode[hostname] = fmt.Errorf(
 				"node %q does not meet memory requirements: expected at least %d MiB, actual %d MiB",
 				hostname,
@@ -224,6 +224,12 @@ func getNonContainerNodes(ctx context.Context, cl *client.Client, nodes []string
 	for resp := range respCh {
 		if resp.Err != nil {
 			errs = errors.Join(errs, fmt.Errorf("error getting version from node %q: %w", resp.Node, resp.Err))
+
+			continue
+		}
+
+		if len(resp.Payload.GetMessages()) == 0 {
+			errs = errors.Join(errs, fmt.Errorf("no version info returned for node %q", resp.Node))
 
 			continue
 		}

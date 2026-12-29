@@ -7,6 +7,7 @@ package check
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -111,6 +112,10 @@ func EtcdControlPlaneNodesAssertion(ctx context.Context, cl ClusterInfo) error {
 	resp, err := cli.EtcdMemberList(ctx, &machineapi.EtcdMemberListRequest{})
 	if err != nil {
 		return err
+	}
+
+	if len(resp.GetMessages()) == 0 {
+		return errors.New("no etcd member list returned")
 	}
 
 	members := resp.GetMessages()[0].GetMembers()

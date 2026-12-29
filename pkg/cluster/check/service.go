@@ -96,13 +96,15 @@ func ServiceHealthAssertion(ctx context.Context, cl ClusterInfo, service string,
 	for _, serviceInfo := range servicesInfo {
 		node := serviceInfo.node
 
-		if len(serviceInfo.Service.Events.Events) == 0 {
+		events := serviceInfo.Service.GetEvents().GetEvents()
+
+		if len(events) == 0 {
 			multiErr = multierror.Append(multiErr, fmt.Errorf("%s: no events recorded yet for service %q", node, service))
 
 			continue
 		}
 
-		lastEvent := serviceInfo.Service.Events.Events[len(serviceInfo.Service.Events.Events)-1]
+		lastEvent := events[len(events)-1]
 		if lastEvent.State != "Running" {
 			multiErr = multierror.Append(multiErr, fmt.Errorf("%s: service %q not in expected state %q: current state [%s] %s", node, service, "Running", lastEvent.State, lastEvent.Msg))
 

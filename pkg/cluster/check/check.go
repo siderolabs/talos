@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/siderolabs/gen/panicsafe"
 	"github.com/siderolabs/gen/xslices"
 
 	"github.com/siderolabs/talos/pkg/cluster"
@@ -51,8 +52,12 @@ func Wait(ctx context.Context, cluster ClusterInfo, checks []ClusterCheck, repor
 
 		errCh := make(chan error, 1)
 
+		// Checks process responses from other nodes, and they run inside machined for the server-side
+		// health check, so a panic here should fail the check instead of crashing the process.
 		go func(condition conditions.Condition) {
-			errCh <- condition.Wait(ctx)
+			errCh <- panicsafe.RunErr(func() error {
+				return condition.Wait(ctx)
+			})
 		}(condition)
 
 		var err error
