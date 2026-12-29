@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,10 +19,12 @@ import (
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/dustin/go-humanize"
+	blockdevice "github.com/siderolabs/go-blockdevice/v2/block"
 	"go.uber.org/zap"
 
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -41,9 +45,9 @@ func prettySize(raw string) string {
 // LVMScanner is the subset of internal/pkg/lvm.LVM used by LVMScanController.
 // Splitting it out lets tests inject a fake without touching /sbin/lvm.
 type LVMScanner interface {
-	VGS(ctx context.Context) ([]lvm.VG, error)
-	PVS(ctx context.Context) ([]lvm.PV, error)
-	LVS(ctx context.Context) ([]lvm.LV, error)
+	VGS(ctx context.Context, opts lvm.VGSOptions) ([]lvm.VG, error)
+	PVS(ctx context.Context, opts lvm.PVSOptions) ([]lvm.PV, error)
+	LVS(ctx context.Context, opts lvm.LVSOptions) ([]lvm.LV, error)
 }
 
 // LVMScanController owns LVMVolumeGroupStatus / LVMPhysicalVolumeStatus /
@@ -54,6 +58,88 @@ type LVMScanner interface {
 type LVMScanController struct {
 	V1Alpha1Mode machineruntime.Mode
 	LVM          LVMScanner
+	// CheckAvailability overrides the live block check for synthetic controller fixtures.
+	CheckAvailability func(string) error
+	RetryInterval     time.Duration
+	deferred          bool
+}
+
+func (ctrl *LVMScanController) availability(path string) error {
+	if ctrl.CheckAvailability != nil {
+		return ctrl.CheckAvailability(path)
+	}
+
+	return blockdevice.CheckAvailability(path)
+}
+
+type lvmPVSelection struct {
+	devices     []string
+	unavailable map[string]bool
+	deferred    bool
+	pathPVs     map[string][]string
+	mpathOf     map[string]string
+	pending     map[string]struct{}
+}
+
+// selectLVMPhysicalVolumes keeps report and activation eligibility identical.
+// A component path is never substituted for an assembled or pending map.
+func selectLVMPhysicalVolumes(volumes safe.List[*block.DiscoveredVolume], disks safe.List[*block.Disk], check func(string) error) lvmPVSelection {
+	mpathOf, pending := multipathPaths(disks)
+	selection := lvmPVSelection{
+		unavailable: map[string]bool{},
+		pathPVs:     map[string][]string{},
+		mpathOf:     mpathOf,
+		pending:     pending,
+	}
+
+	for volume := range volumes.All() {
+		spec := volume.TypedSpec()
+		if spec.Name != lvmPVSignature || skipLVMDevice(spec) {
+			continue
+		}
+
+		if mapID, component := mpathOf[diskOf(volume)]; component {
+			selection.pathPVs[mapID] = append(selection.pathPVs[mapID], spec.DevPath)
+			// The component is intentionally invisible to LVM; the map must
+			// itself appear in discovered volumes before the scan is complete.
+			if !multipathPVPresent(volumes, mapID) {
+				selection.deferred = true
+			}
+
+			continue
+		}
+
+		if _, waiting := pending[diskOf(volume)]; waiting {
+			selection.deferred = true
+
+			continue
+		}
+
+		if err := check(spec.DevPath); err != nil {
+			selection.unavailable[spec.DevPath] = true
+			selection.deferred = true
+
+			continue
+		}
+
+		if !containsDevice(selection.devices, spec.DevPath) {
+			selection.devices = append(selection.devices, spec.DevPath)
+		}
+	}
+
+	slices.Sort(selection.devices)
+
+	return selection
+}
+
+func multipathPVPresent(volumes safe.List[*block.DiscoveredVolume], mapID string) bool {
+	for candidate := range volumes.All() {
+		if diskOf(candidate) == mapID && candidate.TypedSpec().Name == lvmPVSignature && !skipLVMDevice(candidate.TypedSpec()) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Name implements controller.Controller interface.
@@ -64,6 +150,16 @@ func (ctrl *LVMScanController) Name() string {
 // Inputs implements controller.Controller interface.
 func (ctrl *LVMScanController) Inputs() []controller.Input {
 	return []controller.Input{
+		{
+			Namespace: block.NamespaceName,
+			Type:      block.DiscoveredVolumeType,
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: block.NamespaceName,
+			Type:      block.DiskType,
+			Kind:      controller.InputWeak,
+		},
 		{
 			Namespace: storage.NamespaceName,
 			Type:      storage.LVMRefreshRequestType,
@@ -99,79 +195,350 @@ func (ctrl *LVMScanController) Run(ctx context.Context, r controller.Runtime, lo
 
 	var lastObserved int
 
+	retryInterval := ctrl.RetryInterval
+	if retryInterval <= 0 {
+		retryInterval = 5 * time.Second
+	}
+
 	for {
+		var retry <-chan time.Time
+		if ctrl.deferred {
+			retry = time.After(retryInterval)
+		}
+
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-r.EventCh():
+		case <-retry:
 		}
 
-		req, err := safe.ReaderGetByID[*storage.LVMRefreshRequest](ctx, r, storage.RefreshID)
-		if err != nil && !state.IsNotFoundError(err) {
-			return fmt.Errorf("get LVM refresh request: %w", err)
-		}
-
-		// Coalesce: skip when the counter hasn't advanced since the last scan.
-		if req == nil || req.TypedSpec().Request == lastObserved {
-			continue
-		}
-
-		observed := req.TypedSpec().Request
-
-		if err := ctrl.scan(ctx, r, logger); err != nil {
+		observed, attempted, err := ctrl.scanIfRequested(ctx, r, logger, lastObserved)
+		if err != nil {
 			return err
 		}
 
-		lastObserved = observed
+		if attempted {
+			lastObserved = observed
+		}
 	}
 }
 
-// lvmScanTimeout bounds a single vgs/pvs/lvs run, so a device that never
-// answers doesn't stop LVM status refreshes on the node for good.
+func (ctrl *LVMScanController) scanIfRequested(ctx context.Context, r controller.Runtime, logger *zap.Logger, lastObserved int) (int, bool, error) {
+	req, err := safe.ReaderGetByID[*storage.LVMRefreshRequest](ctx, r, storage.RefreshID)
+	if err != nil && !state.IsNotFoundError(err) {
+		return 0, false, fmt.Errorf("get LVM refresh request: %w", err)
+	}
+
+	if req == nil || req.TypedSpec().Request == lastObserved && !ctrl.deferred {
+		return 0, false, nil
+	}
+
+	observed := req.TypedSpec().Request
+
+	if err := ctrl.scan(ctx, r, logger); err != nil {
+		return 0, false, err
+	}
+
+	return observed, true, nil
+}
+
+var excludedLVMDevice = regexp.MustCompile(`^/dev/(drbd|nbd|rbd|zd)[0-9]+(p[0-9]+)?$`)
+
+const lvmPVSignature = "lvm2-pv"
+
+func skipLVMDevice(spec *block.DiscoveredVolumeSpec) bool {
+	return spec.DevPath == "" || excludedLVMDevice.MatchString(spec.DevPath)
+}
+
 const lvmScanTimeout = time.Minute
 
 func (ctrl *LVMScanController) scan(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
+	ctrl.deferred = false
+
+	volumes, err := safe.ReaderListAll[*block.DiscoveredVolume](ctx, r)
+	if err != nil {
+		return fmt.Errorf("list discovered volumes: %w", err)
+	}
+
+	disks, err := safe.ReaderListAll[*block.Disk](ctx, r)
+	if err != nil {
+		return fmt.Errorf("list disks for LVM scan: %w", err)
+	}
+
+	selection := selectLVMPhysicalVolumes(volumes, disks, ctrl.availability)
+	devices := selection.devices
+	incomplete := selection.deferred
+	ctrl.deferred = incomplete
+
+	for path := range selection.unavailable {
+		logger.Warn("deferring unavailable LVM physical volume", zap.String("device", path))
+	}
+
+	if len(devices) == 0 {
+		if incomplete {
+			return ctrl.protectPreviousVGs(ctx, r)
+		}
+
+		return ctrl.applyReports(ctx, r, nil, nil, nil)
+	}
+
+	if incomplete {
+		return ctrl.scanPartial(ctx, r, logger, devices)
+	}
+
+	return ctrl.scanEligible(ctx, r, logger, devices, false)
+}
+
+func (ctrl *LVMScanController) scanPartial(ctx context.Context, r controller.Runtime, logger *zap.Logger, devices []string) error {
+	// Revoke affected readiness before any LVM command can block on this list.
+	if err := ctrl.protectOmittedPVs(ctx, r, devices); err != nil {
+		return err
+	}
+
+	return ctrl.scanEligible(ctx, r, logger, devices, true)
+}
+
+func (ctrl *LVMScanController) scanEligible(ctx context.Context, r controller.Runtime, logger *zap.Logger, devices []string, incomplete bool) error {
 	scanCtx, cancel := context.WithTimeout(ctx, lvmScanTimeout)
 	defer cancel()
 
-	vgs, err := ctrl.LVM.VGS(scanCtx)
+	vgs, pvs, lvs, complete, err := ctrl.scanReports(scanCtx, r, logger, devices)
+	if err != nil {
+		return err
+	}
+
+	if !complete {
+		return nil
+	}
+
+	if incomplete {
+		return ctrl.applyPartialReports(ctx, r, devices, vgs, pvs, lvs)
+	}
+
+	return ctrl.applyReports(ctx, r, vgs, pvs, lvs)
+}
+
+func (ctrl *LVMScanController) scanReports(ctx context.Context, r controller.Runtime, logger *zap.Logger, devices []string) ([]lvm.VG, []lvm.PV, []lvm.LV, bool, error) {
+	vgs, err := ctrl.LVM.VGS(ctx, lvm.VGSOptions{Devices: devices})
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			logger.Debug("lvm binary not found; skipping LVM scan")
 
+			return nil, nil, nil, false, nil
+		}
+
+		return nil, nil, nil, false, fmt.Errorf("vgs: %w", err)
+	}
+
+	if !ctrl.recheckScanDevices(devices) {
+		ctrl.deferred = true
+
+		return nil, nil, nil, false, ctrl.protectPreviousVGs(ctx, r)
+	}
+
+	pvs, err := ctrl.LVM.PVS(ctx, lvm.PVSOptions{Devices: devices})
+	if err != nil {
+		return nil, nil, nil, false, fmt.Errorf("pvs: %w", err)
+	}
+
+	if !ctrl.recheckScanDevices(devices) {
+		ctrl.deferred = true
+
+		return nil, nil, nil, false, ctrl.protectPreviousVGs(ctx, r)
+	}
+
+	lvs, err := ctrl.LVM.LVS(ctx, lvm.LVSOptions{Devices: devices})
+	if err != nil {
+		return nil, nil, nil, false, fmt.Errorf("lvs: %w", err)
+	}
+
+	if !ctrl.recheckScanDevices(devices) {
+		ctrl.deferred = true
+
+		return nil, nil, nil, false, ctrl.protectPreviousVGs(ctx, r)
+	}
+
+	return vgs, pvs, lvs, true, nil
+}
+
+func (ctrl *LVMScanController) applyPartialReports(ctx context.Context, r controller.Runtime, devices []string, vgs []lvm.VG, pvs []lvm.PV, lvs []lvm.LV) error {
+	// An incomplete list cannot authorize cleanup or publication of a partially
+	// observed VG. Retain the old rows but mark affected groups non-ready.
+	oldPVs, err := safe.ReaderListAll[*storage.LVMPhysicalVolumeStatus](ctx, r)
+	if err != nil {
+		return fmt.Errorf("list previous LVM physical volumes: %w", err)
+	}
+
+	protected := map[string]bool{}
+
+	for old := range oldPVs.All() {
+		name := old.TypedSpec().VGName
+		if name != "" && !containsDevice(devices, old.TypedSpec().Device) {
+			protected[name] = true
+		}
+	}
+
+	filteredVGs := completeVGReports(vgs, pvs, protected)
+	for name := range protected {
+		if err := ctrl.markVGPartial(ctx, r, name); err != nil {
+			return err
+		}
+	}
+
+	return ctrl.applyReportsWithoutCleanup(ctx, r, filteredVGs, filterProtectedPVs(pvs, protected), filterProtectedLVs(lvs, protected))
+}
+
+func filterProtectedPVs(pvs []lvm.PV, protected map[string]bool) []lvm.PV {
+	filtered := pvs[:0]
+	for _, pv := range pvs {
+		if !protected[pv.VGName] {
+			filtered = append(filtered, pv)
+		}
+	}
+
+	return filtered
+}
+
+func filterProtectedLVs(lvs []lvm.LV, protected map[string]bool) []lvm.LV {
+	filtered := lvs[:0]
+	for _, lv := range lvs {
+		if !protected[lv.VGName] {
+			filtered = append(filtered, lv)
+		}
+	}
+
+	return filtered
+}
+
+func completeVGReports(vgs []lvm.VG, pvs []lvm.PV, protected map[string]bool) []lvm.VG {
+	counts := uniqueVGMemberCounts(pvs)
+
+	filteredVGs := vgs[:0]
+	for _, vg := range vgs {
+		n, countErr := strconv.Atoi(vg.PVCount)
+		if protected[vg.Name] || vg.Partial != "" || vg.MissingPVCount != "" && vg.MissingPVCount != "0" || countErr != nil || n != counts[vg.Name] {
+			protected[vg.Name] = true
+
+			continue
+		}
+
+		filteredVGs = append(filteredVGs, vg)
+	}
+
+	return filteredVGs
+}
+
+func uniqueVGMemberCounts(pvs []lvm.PV) map[string]int {
+	counts := map[string]int{}
+	seen := map[string]bool{}
+
+	for _, pv := range pvs {
+		key := pv.VGName + "\x00" + devKey(pv.Device)
+		if pv.UUID != "" && !seen[key] {
+			seen[key] = true
+			counts[pv.VGName]++
+		}
+	}
+
+	return counts
+}
+
+func (ctrl *LVMScanController) markVGPartial(ctx context.Context, r controller.Runtime, name string) error {
+	old, err := safe.ReaderGetByID[*storage.LVMVolumeGroupStatus](ctx, r, name)
+	if err != nil {
+		if state.IsNotFoundError(err) {
 			return nil
 		}
 
-		return fmt.Errorf("vgs: %w", err)
+		return fmt.Errorf("get protected VG %q: %w", name, err)
 	}
 
-	pvs, err := ctrl.LVM.PVS(scanCtx)
+	if err := safe.WriterModify(ctx, r, old, func(status *storage.LVMVolumeGroupStatus) error {
+		status.TypedSpec().Partial = "partial"
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("mark VG %q partial: %w", name, err)
+	}
+
+	return nil
+}
+
+func (ctrl *LVMScanController) protectOmittedPVs(ctx context.Context, r controller.Runtime, devices []string) error {
+	oldPVs, err := safe.ReaderListAll[*storage.LVMPhysicalVolumeStatus](ctx, r)
 	if err != nil {
-		return fmt.Errorf("pvs: %w", err)
+		return fmt.Errorf("list previous LVM physical volumes: %w", err)
 	}
 
-	lvs, err := ctrl.LVM.LVS(scanCtx)
+	for old := range oldPVs.All() {
+		if old.TypedSpec().VGName != "" && !containsDevice(devices, old.TypedSpec().Device) {
+			if err := ctrl.markVGPartial(ctx, r, old.TypedSpec().VGName); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (ctrl *LVMScanController) protectPreviousVGs(ctx context.Context, r controller.Runtime) error {
+	oldVGs, err := safe.ReaderListAll[*storage.LVMVolumeGroupStatus](ctx, r)
 	if err != nil {
-		return fmt.Errorf("lvs: %w", err)
+		return fmt.Errorf("list previous LVM volume groups: %w", err)
 	}
 
-	if err := ctrl.applyVGs(ctx, r, vgs); err != nil {
+	for vg := range oldVGs.All() {
+		if err := ctrl.markVGPartial(ctx, r, vg.Metadata().ID()); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (ctrl *LVMScanController) recheckScanDevices(devices []string) bool {
+	for _, device := range devices {
+		if ctrl.availability(device) != nil {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (ctrl *LVMScanController) applyReportsWithoutCleanup(ctx context.Context, r controller.Runtime, vgs []lvm.VG, pvs []lvm.PV, lvs []lvm.LV) error {
+	if err := ctrl.applyVGs(ctx, r, vgs, false); err != nil {
 		return err
 	}
 
-	if err := ctrl.applyPVs(ctx, r, pvs); err != nil {
+	if err := ctrl.applyPVs(ctx, r, pvs, false); err != nil {
 		return err
 	}
 
-	if err := ctrl.applyLVs(ctx, r, lvs); err != nil {
+	return ctrl.applyLVs(ctx, r, lvs, false)
+}
+
+func (ctrl *LVMScanController) applyReports(ctx context.Context, r controller.Runtime, vgs []lvm.VG, pvs []lvm.PV, lvs []lvm.LV) error {
+	if err := ctrl.applyVGs(ctx, r, vgs, true); err != nil {
+		return err
+	}
+
+	if err := ctrl.applyPVs(ctx, r, pvs, true); err != nil {
+		return err
+	}
+
+	if err := ctrl.applyLVs(ctx, r, lvs, true); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (ctrl *LVMScanController) applyVGs(ctx context.Context, r controller.Runtime, vgs []lvm.VG) error {
-	r.StartTrackingOutputs()
+func (ctrl *LVMScanController) applyVGs(ctx context.Context, r controller.Runtime, vgs []lvm.VG, cleanup bool) error {
+	if cleanup {
+		r.StartTrackingOutputs()
+	}
 
 	for _, vg := range vgs {
 		if err := safe.WriterModify(
@@ -214,15 +581,19 @@ func (ctrl *LVMScanController) applyVGs(ctx context.Context, r controller.Runtim
 		}
 	}
 
-	if err := safe.CleanupOutputs[*storage.LVMVolumeGroupStatus](ctx, r); err != nil {
-		return fmt.Errorf("cleanup vg outputs: %w", err)
+	if cleanup {
+		if err := safe.CleanupOutputs[*storage.LVMVolumeGroupStatus](ctx, r); err != nil {
+			return fmt.Errorf("cleanup vg outputs: %w", err)
+		}
 	}
 
 	return nil
 }
 
-func (ctrl *LVMScanController) applyPVs(ctx context.Context, r controller.Runtime, pvs []lvm.PV) error {
-	r.StartTrackingOutputs()
+func (ctrl *LVMScanController) applyPVs(ctx context.Context, r controller.Runtime, pvs []lvm.PV, cleanup bool) error {
+	if cleanup {
+		r.StartTrackingOutputs()
+	}
 
 	for _, pv := range pvs {
 		// `pvs -a` enumerates every block device on the host; rows that are
@@ -265,15 +636,19 @@ func (ctrl *LVMScanController) applyPVs(ctx context.Context, r controller.Runtim
 		}
 	}
 
-	if err := safe.CleanupOutputs[*storage.LVMPhysicalVolumeStatus](ctx, r); err != nil {
-		return fmt.Errorf("cleanup pv outputs: %w", err)
+	if cleanup {
+		if err := safe.CleanupOutputs[*storage.LVMPhysicalVolumeStatus](ctx, r); err != nil {
+			return fmt.Errorf("cleanup pv outputs: %w", err)
+		}
 	}
 
 	return nil
 }
 
-func (ctrl *LVMScanController) applyLVs(ctx context.Context, r controller.Runtime, lvs []lvm.LV) error {
-	r.StartTrackingOutputs()
+func (ctrl *LVMScanController) applyLVs(ctx context.Context, r controller.Runtime, lvs []lvm.LV, cleanup bool) error {
+	if cleanup {
+		r.StartTrackingOutputs()
+	}
 
 	for _, lv := range lvs {
 		key := lv.FullName
@@ -335,8 +710,10 @@ func (ctrl *LVMScanController) applyLVs(ctx context.Context, r controller.Runtim
 		}
 	}
 
-	if err := safe.CleanupOutputs[*storage.LVMLogicalVolumeStatus](ctx, r); err != nil {
-		return fmt.Errorf("cleanup lv outputs: %w", err)
+	if cleanup {
+		if err := safe.CleanupOutputs[*storage.LVMLogicalVolumeStatus](ctx, r); err != nil {
+			return fmt.Errorf("cleanup lv outputs: %w", err)
+		}
 	}
 
 	return nil

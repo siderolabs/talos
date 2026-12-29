@@ -15,6 +15,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/gen/xerrors"
 	"github.com/siderolabs/go-blockdevice/v2/blkid"
+	blockdev "github.com/siderolabs/go-blockdevice/v2/block"
 	"go.uber.org/zap"
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/block/internal/deviceprobe"
@@ -31,6 +32,9 @@ const (
 
 	// failedProbeRetryInterval is the interval to probe a device again after an unexpected failure.
 	failedProbeRetryInterval = 10 * time.Second
+
+	// unavailableRetryInterval is the interval to check again a device which can't be safely opened right now.
+	unavailableRetryInterval = 2 * time.Second
 )
 
 // DiscoveryController provides a filesystem/partition discovery for blockdevices.
@@ -43,6 +47,9 @@ type DiscoveryController struct {
 
 	// ProbeTimeout is the time after which the discovery refresh doesn't wait for a probe, defaults to a minute.
 	ProbeTimeout time.Duration
+
+	// CheckAvailability overrides the live pre-open check of the default probe when provided.
+	CheckAvailability func(string) error
 }
 
 // Name implements controller.Controller interface.
@@ -88,7 +95,7 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 
 	d := &discovery{
 		ctrl:     ctrl,
-		observed: map[string]int{},
+		observed: map[string]deviceIdentity{},
 		pending:  map[string]time.Time{},
 		running:  map[string]*runningProbe{},
 		refresh:  map[string]struct{}{},
@@ -126,10 +133,10 @@ func (ctrl *DiscoveryController) Run(ctx context.Context, r controller.Runtime, 
 type discovery struct {
 	ctrl *DiscoveryController
 
-	// observed holds the last observed generation of each device.
+	// observed holds the last observed generation and major of each device.
 	//
-	// when the generation of a device changes, the device might have changed and might need to be re-probed.
-	observed map[string]int
+	// when either of them changes, the device might have changed and might need to be re-probed.
+	observed map[string]deviceIdentity
 
 	// pending holds the devices to be probed, with the earliest time to do that.
 	pending map[string]time.Time
@@ -163,7 +170,7 @@ type probeOutcome struct {
 
 // observeDevices schedules the probes for new, changed and removed devices.
 //
-//nolint:gocyclo
+//nolint:gocyclo,cyclop
 func (d *discovery) observeDevices(ctx context.Context, r controller.Reader) error {
 	refreshRequest, err := safe.ReaderGetByID[*block.DiscoveryRefreshRequest](ctx, r, block.RefreshID)
 	if err != nil && !state.IsNotFoundError(err) {
@@ -195,16 +202,25 @@ func (d *discovery) observeDevices(ctx context.Context, r controller.Reader) err
 		id := device.Metadata().ID()
 		allDevices[id] = struct{}{}
 
-		if device.TypedSpec().Parent != "" {
+		// DRBD devices are never probed, not even on behalf of their parent
+		if device.TypedSpec().Parent != "" && device.TypedSpec().Major != blockdev.DRBDMajor {
 			parents[id] = device.TypedSpec().Parent
 		}
 
-		if !refresh && device.TypedSpec().Generation == d.observed[id] {
+		identity := deviceIdentity{generation: device.TypedSpec().Generation, major: device.TypedSpec().Major}
+
+		previous, observed := d.observed[id]
+		if !refresh && observed && previous == identity {
 			continue
 		}
 
+		if observed && previous.major != identity.major {
+			// this is another device with the same name, so the probe of the old one doesn't matter anymore
+			delete(d.running, id)
+		}
+
 		d.pending[id] = time.Time{}
-		d.observed[id] = device.TypedSpec().Generation
+		d.observed[id] = identity
 
 		if refresh {
 			d.refresh[id] = struct{}{}
@@ -280,11 +296,13 @@ func (d *discovery) startProbes(ctx context.Context, r controller.ReaderWriter, 
 		}
 
 		device, err := safe.ReaderGetByID[*block.Device](ctx, r, id)
-		if err != nil {
-			if !state.IsNotFoundError(err) {
-				return fmt.Errorf("failed to get device: %w", err)
-			}
+		if err != nil && !state.IsNotFoundError(err) {
+			return fmt.Errorf("failed to get device: %w", err)
+		}
 
+		// a read from a suspended DRBD device might block forever in the kernel, so DRBD devices are never opened,
+		// and their volumes are dropped the same way as the volumes of the removed devices (and of the RAM disks)
+		if err != nil || device.TypedSpec().Major == blockdev.DRBDMajor || device.TypedSpec().Major == 1 {
 			delete(d.pending, id)
 			delete(d.refresh, id)
 
@@ -322,7 +340,7 @@ func (d *discovery) startProbe(ctx context.Context, logger *zap.Logger, device *
 
 	probeFunc := d.ctrl.Probe
 	if probeFunc == nil {
-		probeFunc = deviceprobe.Probe
+		probeFunc = d.ctrl.probeAvailable
 	}
 
 	probe := &runningProbe{
@@ -342,6 +360,26 @@ func (d *discovery) startProbe(ctx context.Context, logger *zap.Logger, device *
 		case <-ctx.Done():
 		}
 	}()
+}
+
+// probeAvailable probes the device unless it is known to be unable to serve reads.
+func (ctrl *DiscoveryController) probeAvailable(logger *zap.Logger, id string) (*deviceprobe.Result, error) {
+	devPath := filepath.Join("/dev", id)
+
+	checkAvailability := ctrl.CheckAvailability
+	if checkAvailability == nil {
+		checkAvailability = blockdev.CheckReadAvailability
+	}
+
+	if err := checkAvailability(devPath); err != nil {
+		if deviceMissing(devPath, err) {
+			return nil, xerrors.NewTaggedf[deviceprobe.GoneTag]("blockdevice %s is gone: %w", devPath, err)
+		}
+
+		return nil, xerrors.NewTaggedf[deviceprobe.UnavailableTag]("blockdevice %s is unavailable: %w", devPath, err)
+	}
+
+	return deviceprobe.Probe(logger, id)
 }
 
 func (d *discovery) probeTimeout() time.Duration {
@@ -384,6 +422,8 @@ func (d *discovery) conflictingProbe(device *block.Device) *runningProbe {
 }
 
 // finishProbe publishes the outcome of the probe.
+//
+//nolint:gocyclo
 func (d *discovery) finishProbe(ctx context.Context, r controller.ReaderWriter, logger *zap.Logger, outcome probeOutcome) error {
 	id := outcome.probe.device.Metadata().ID()
 	logger = logger.With(zap.String("device", id))
@@ -417,6 +457,14 @@ func (d *discovery) finishProbe(ctx context.Context, r controller.ReaderWriter, 
 		// a transient condition which is expected to clear on its own, so scan the device again shortly
 		d.pending[id] = time.Time{}
 		delete(d.refresh, id)
+	case xerrors.TagIs[deviceprobe.UnavailableTag](err):
+		logger.Debug("device unavailable, deferring discovery", zap.Error(err))
+
+		// the device must not hold up the refresh (and the boot), and what is known about it is kept
+		d.pending[id] = time.Now().Add(unavailableRetryInterval)
+		delete(d.refresh, id)
+
+		return nil
 	case xerrors.TagIs[deviceprobe.FailureTag](err), xerrors.TagIs[deviceprobe.GoneTag](err):
 		failed = true
 

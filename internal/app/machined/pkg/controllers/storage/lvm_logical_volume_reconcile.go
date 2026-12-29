@@ -14,10 +14,12 @@ import (
 	"github.com/cosi-project/runtime/pkg/controller"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/hashicorp/go-multierror"
+	blockdevice "github.com/siderolabs/go-blockdevice/v2/block"
 	"go.uber.org/zap"
 
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
+	blockres "github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -50,6 +52,8 @@ type LVMLogicalVolumeProvisioner interface {
 type LVMLogicalVolumeReconcileController struct {
 	V1Alpha1Mode machineruntime.Mode
 	LVM          LVMLogicalVolumeProvisioner
+	// CheckAvailability overrides the live block check for synthetic controller fixtures.
+	CheckAvailability func(string) error
 }
 
 // Name implements controller.Controller interface.
@@ -78,6 +82,16 @@ func (ctrl *LVMLogicalVolumeReconcileController) Inputs() []controller.Input {
 		{
 			Namespace: storage.NamespaceName,
 			Type:      storage.LVMPhysicalVolumeStatusType,
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: storage.NamespaceName,
+			Type:      storage.LVMVolumeGroupSpecType,
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: blockres.NamespaceName,
+			Type:      blockres.DiscoveredVolumeType,
 			Kind:      controller.InputWeak,
 		},
 	}
@@ -123,7 +137,7 @@ func (ctrl *LVMLogicalVolumeReconcileController) Run(ctx context.Context, r cont
 		}
 
 		// VGs present on disk; LVs can only be created in an assembled VG.
-		vgPresent := map[string]struct{}{}
+		vgPresent := map[string]*storage.LVMVolumeGroupStatus{}
 
 		vgStatuses, err := safe.ReaderListAll[*storage.LVMVolumeGroupStatus](ctx, r)
 		if err != nil {
@@ -135,7 +149,7 @@ func (ctrl *LVMLogicalVolumeReconcileController) Run(ctx context.Context, r cont
 		vgSizeBytes := map[string]uint64{}
 
 		for vg := range vgStatuses.All() {
-			vgPresent[vg.TypedSpec().Name] = struct{}{}
+			vgPresent[vg.TypedSpec().Name] = vg
 			vgSizeBytes[vg.TypedSpec().Name] = parseSizeBytes(vg.TypedSpec().Size)
 		}
 
@@ -171,12 +185,43 @@ func (ctrl *LVMLogicalVolumeReconcileController) Run(ctx context.Context, r cont
 			pvCountByVG[pv.TypedSpec().VGName]++
 		}
 
+		vgSpecs, err := safe.ReaderListAll[*storage.LVMVolumeGroupSpec](ctx, r)
+		if err != nil {
+			return fmt.Errorf("list LVMVolumeGroupSpec: %w", err)
+		}
+
+		configured := map[string][]string{}
+		for vg := range vgSpecs.All() {
+			configured[vg.TypedSpec().Name] = vg.TypedSpec().PhysicalVolumes
+		}
+
+		volumes, err := safe.ReaderListAll[*blockres.DiscoveredVolume](ctx, r)
+		if err != nil {
+			return fmt.Errorf("list DiscoveredVolume: %w", err)
+		}
+
+		discovered := map[string]*blockres.DiscoveredVolume{}
+
+		for volume := range volumes.All() {
+			if volume.TypedSpec().DevPath != "" {
+				discovered[devKey(volume.TypedSpec().DevPath)] = volume
+			}
+		}
+
+		members := map[string][]string{}
+
+		for pv := range pvStatuses.All() {
+			if pv.TypedSpec().VGName != "" && pv.TypedSpec().Device != "" && pv.TypedSpec().Missing == "" {
+				members[pv.TypedSpec().VGName] = append(members[pv.TypedSpec().VGName], pv.TypedSpec().Device)
+			}
+		}
+
 		r.StartTrackingOutputs()
 
 		var reconcileErrs *multierror.Error
 
 		for spec := range lvSpecs.All() {
-			validationMsg, err := ctrl.reconcileLV(ctx, logger, spec.TypedSpec(), vgPresent, vgSizeBytes, lvObservedSize, pvCountByVG)
+			validationMsg, err := ctrl.reconcileLV(ctx, logger, spec.TypedSpec(), vgPresent, configured, members, discovered, vgSizeBytes, lvObservedSize, pvCountByVG)
 			if err != nil {
 				reconcileErrs = multierror.Append(reconcileErrs, fmt.Errorf("reconcile LV %q/%q: %w", spec.TypedSpec().VGName, spec.TypedSpec().Name, err))
 			}
@@ -233,18 +278,26 @@ func (ctrl *LVMLogicalVolumeReconcileController) reconcileLV(
 	ctx context.Context,
 	logger *zap.Logger,
 	spec *storage.LVMLogicalVolumeSpecSpec,
-	vgPresent map[string]struct{},
+	vgPresent map[string]*storage.LVMVolumeGroupStatus,
+	configured map[string][]string,
+	members map[string][]string,
+	discovered map[string]*blockres.DiscoveredVolume,
 	vgSizeBytes map[string]uint64,
 	lvObservedSize map[string]uint64,
 	pvCountByVG map[string]int,
 ) (string, error) {
-	if _, ok := vgPresent[spec.VGName]; !ok {
-		// VG not assembled yet; wait for a later event.
-		return "", nil
+	check := ctrl.CheckAvailability
+	if check == nil {
+		check = blockdevice.CheckAvailability
+	}
+
+	devices, ready, err := lvVGDevices(spec.VGName, vgPresent[spec.VGName], configured[spec.VGName], members[spec.VGName], discovered, check)
+	if err != nil || !ready {
+		return "", err
 	}
 
 	if observed, ok := lvObservedSize[lvID(spec.VGName+"/"+spec.Name)]; ok {
-		return ctrl.maybeResizeLV(ctx, logger, spec, vgSizeBytes[spec.VGName], observed)
+		return ctrl.maybeResizeLV(ctx, logger, spec, devices, vgSizeBytes[spec.VGName], observed, check)
 	}
 
 	pvCount := pvCountByVG[spec.VGName]
@@ -271,7 +324,12 @@ func (ctrl *LVMLogicalVolumeReconcileController) reconcileLV(
 		zap.Uint32("stripes", stripes),
 	)
 
+	if err := checkVGDevices(devices, check); err != nil {
+		return "", err
+	}
+
 	if err := ctrl.LVM.LVCreate(ctx, spec.VGName, spec.Name, lvm.LVCreateOptions{
+		Devices:       devices,
 		Type:          spec.Type.String(),
 		Mirrors:       mirrors,
 		Stripes:       stripes,
@@ -293,6 +351,49 @@ func (ctrl *LVMLogicalVolumeReconcileController) reconcileLV(
 	}
 
 	return "", nil
+}
+
+func checkVGDevices(devices []string, check func(string) error) error {
+	for _, device := range devices {
+		if err := check(device); err != nil {
+			return fmt.Errorf("recheck VG member %q: %w", device, err)
+		}
+	}
+
+	return nil
+}
+
+func lvVGDevices(name string, vg *storage.LVMVolumeGroupStatus, configured, members []string, discovered map[string]*blockres.DiscoveredVolume, check func(string) error) ([]string, bool, error) {
+	if !lvVGComplete(vg, configured, members, discovered) {
+		return nil, false, nil
+	}
+
+	for _, device := range members {
+		volume := discovered[devKey(device)]
+		if device == "" || volume == nil || volume.TypedSpec().Name != "" && volume.TypedSpec().Name != lvmPVSignature {
+			return nil, false, nil
+		}
+
+		if err := check(device); err != nil {
+			return nil, false, fmt.Errorf("check VG %q member %q: %w", name, device, err)
+		}
+	}
+
+	return append([]string(nil), members...), true, nil
+}
+
+func lvVGComplete(vg *storage.LVMVolumeGroupStatus, configured, members []string, discovered map[string]*blockres.DiscoveredVolume) bool {
+	if vg == nil || vg.TypedSpec().Partial != "" || vg.TypedSpec().MissingPVCount != "" && vg.TypedSpec().MissingPVCount != "0" || len(members) == 0 {
+		return false
+	}
+
+	for _, device := range configured {
+		if !containsDevice(members, device) || discovered[devKey(device)] == nil {
+			return false
+		}
+	}
+
+	return vg.TypedSpec().PVCount == "" || vg.TypedSpec().PVCount == strconv.Itoa(len(members))
 }
 
 // resolveRAIDParams resolves the mirror/stripe counts for the LV's layout
@@ -358,8 +459,10 @@ func (ctrl *LVMLogicalVolumeReconcileController) maybeResizeLV(
 	ctx context.Context,
 	logger *zap.Logger,
 	spec *storage.LVMLogicalVolumeSpecSpec,
+	devices []string,
 	vgSize uint64,
 	observed uint64,
+	check func(string) error,
 ) (string, error) {
 	// observed == 0 means the size could not be parsed yet; don't act on it.
 	if observed == 0 {
@@ -382,10 +485,10 @@ func (ctrl *LVMLogicalVolumeReconcileController) maybeResizeLV(
 			target /= 2
 		}
 
-		opts = lvm.LVExtendOptions{SizePercentVG: spec.SizePercentVG}
+		opts = lvm.LVExtendOptions{Devices: devices, SizePercentVG: spec.SizePercentVG}
 	case spec.SizeBytes > 0:
 		target = spec.SizeBytes
-		opts = lvm.LVExtendOptions{SizeBytes: spec.SizeBytes}
+		opts = lvm.LVExtendOptions{Devices: devices, SizeBytes: spec.SizeBytes}
 	default:
 		return "", nil
 	}
@@ -401,17 +504,11 @@ func (ctrl *LVMLogicalVolumeReconcileController) maybeResizeLV(
 			zap.Uint64("target_bytes", target),
 		)
 
-		if err := ctrl.LVM.LVExtend(ctx, spec.VGName, spec.Name, opts); err != nil {
-			if errors.Is(err, exec.ErrNotFound) {
-				logger.Warn("lvm binary not found; skipping LVM provisioning")
-
-				return "", nil
-			}
-
-			return "", fmt.Errorf("lvextend: %w", err)
+		if err := checkVGDevices(devices, check); err != nil {
+			return "", err
 		}
 
-		return "", nil
+		return ctrl.extendLV(ctx, logger, spec, opts)
 	case target*100 < observed*(100-resizeSlackPercent):
 		// Shrink requested: unsupported. Surface as a validation error.
 		msg := fmt.Sprintf(
@@ -432,4 +529,23 @@ func (ctrl *LVMLogicalVolumeReconcileController) maybeResizeLV(
 		// Within slack: nothing to do.
 		return "", nil
 	}
+}
+
+func (ctrl *LVMLogicalVolumeReconcileController) extendLV(
+	ctx context.Context,
+	logger *zap.Logger,
+	spec *storage.LVMLogicalVolumeSpecSpec,
+	opts lvm.LVExtendOptions,
+) (string, error) {
+	if err := ctrl.LVM.LVExtend(ctx, spec.VGName, spec.Name, opts); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			logger.Warn("lvm binary not found; skipping LVM provisioning")
+
+			return "", nil
+		}
+
+		return "", fmt.Errorf("lvextend: %w", err)
+	}
+
+	return "", nil
 }

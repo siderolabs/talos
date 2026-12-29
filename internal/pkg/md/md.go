@@ -14,20 +14,23 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/siderolabs/go-blockdevice/v2/block"
 	"github.com/siderolabs/go-cmd/pkg/cmd"
 )
 
 // MD provides methods for managing MD (software RAID) arrays.
 type MD struct {
-	mdadm       string
-	sysBlockDir string
+	mdadm             string
+	sysBlockDir       string
+	checkAvailability func(string) error
 }
 
 // New creates a new MD instance, resolving the mdadm binary.
 func New(opts ...Option) (*MD, error) {
 	md := &MD{
-		mdadm:       "/sbin/mdadm",
-		sysBlockDir: "/sys/block",
+		mdadm:             "/sbin/mdadm",
+		sysBlockDir:       "/sys/block",
+		checkAvailability: block.CheckAvailability,
 	}
 
 	for _, opt := range opts {
@@ -52,6 +55,16 @@ func WithMdadmPath(path string) Option {
 func WithSysBlockDir(path string) Option {
 	return func(md *MD) {
 		md.sysBlockDir = path
+	}
+}
+
+// WithAvailabilityCheck sets the member admission check used before MD reads and mutations.
+// A nil check is ignored. The default checks live block-device availability.
+func WithAvailabilityCheck(check func(string) error) Option {
+	return func(md *MD) {
+		if check != nil {
+			md.checkAvailability = check
+		}
 	}
 }
 

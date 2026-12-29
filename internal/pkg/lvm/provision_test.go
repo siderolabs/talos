@@ -6,6 +6,9 @@ package lvm_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,6 +28,41 @@ func newLVM(t *testing.T) *lvm.LVM {
 	require.NoError(t, err)
 
 	return l
+}
+
+func TestProvisioningCommandsConstrainDevices(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lvm")
+	log := filepath.Join(t.TempDir(), "arguments")
+	require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$LVM_TEST_LOG\"\n"), 0o700))
+	t.Setenv("LVM_TEST_LOG", log)
+
+	l, err := lvm.New(lvm.WithLVMPath(path), lvm.WithSELinuxLabel(""))
+	require.NoError(t, err)
+
+	ctx := context.Background()
+	require.NoError(t, l.PVCreate(ctx, "/dev/a"))
+	require.NoError(t, l.VGCreate(ctx, "data", "/dev/a", "/dev/b"))
+	require.NoError(t, l.VGExtend(ctx, "data", []string{"/dev/a", "/dev/b"}, "/dev/b"))
+	require.NoError(t, l.LVCreate(ctx, "data", "vol", lvm.LVCreateOptions{
+		Devices:   []string{"/dev/a", "/dev/b"},
+		SizeBytes: 1024,
+	}))
+	require.NoError(t, l.LVExtend(ctx, "data", "vol", lvm.LVExtendOptions{
+		Devices:   []string{"/dev/a", "/dev/b"},
+		SizeBytes: 2048,
+	}))
+
+	data, err := os.ReadFile(log)
+	require.NoError(t, err)
+
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	require.Equal(t, []string{
+		"pvcreate --devices /dev/a /dev/a",
+		"vgcreate --yes --devices /dev/a,/dev/b data /dev/a /dev/b",
+		"vgextend --yes --devices /dev/a,/dev/b data /dev/b",
+		"lvcreate --devices /dev/a,/dev/b -n vol -L 1024b data",
+		"lvextend --devices /dev/a,/dev/b -L 2048b data/vol",
+	}, lines)
 }
 
 func TestPVCreateRejectsEmptyDevice(t *testing.T) {
@@ -54,7 +92,7 @@ func TestVGCreateRejectsNoPVs(t *testing.T) {
 func TestVGExtendRejectsEmptyVG(t *testing.T) {
 	l := newLVM(t)
 
-	err := l.VGExtend(context.Background(), "", "/dev/sda")
+	err := l.VGExtend(context.Background(), "", []string{"/dev/sda"}, "/dev/sda")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "vg must be non-empty")
 }
@@ -62,7 +100,7 @@ func TestVGExtendRejectsEmptyVG(t *testing.T) {
 func TestVGExtendRejectsNoPVs(t *testing.T) {
 	l := newLVM(t)
 
-	err := l.VGExtend(context.Background(), "vg0")
+	err := l.VGExtend(context.Background(), "vg0", []string{"/dev/sda"})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "at least one physical volume is required")
 }

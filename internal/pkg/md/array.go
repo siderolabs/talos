@@ -275,10 +275,92 @@ func (md *MD) IsSyncing(device string) (bool, error) {
 	return action != "" && action != SyncActionIdle, nil
 }
 
+// checkMembers checks the attached, non-faulty members without opening the MD node.
+// In particular, an inactive array cannot pass an availability check on its own node.
+func (md *MD) checkMembers(device string) error {
+	resolved, err := filepath.EvalSymlinks(device)
+	if err != nil {
+		// Synthetic sysfs tests do not create the /dev/mdN node.
+		if md.sysBlockDir == "/sys/block" || filepath.Dir(device) != "/dev" || !strings.HasPrefix(filepath.Base(device), "md") {
+			return fmt.Errorf("resolve MD device %s: %w", device, err)
+		}
+
+		resolved = device
+	}
+
+	mdDir := filepath.Join(md.sysBlockDir, filepath.Base(resolved), "md")
+
+	entries, err := os.ReadDir(mdDir)
+	if err != nil {
+		return fmt.Errorf("list MD members of %s: %w", device, err)
+	}
+
+	members := 0
+
+	for _, entry := range entries {
+		if err := md.checkMemberEntry(mdDir, entry.Name(), &members); err != nil {
+			return err
+		}
+	}
+
+	if members == 0 {
+		return fmt.Errorf("MD array %s has no accessible members", device)
+	}
+
+	return nil
+}
+
+func (md *MD) checkMemberEntry(mdDir, entry string, members *int) error {
+	name, ok := strings.CutPrefix(entry, "dev-")
+	if !ok {
+		return nil
+	}
+
+	state, err := os.ReadFile(filepath.Join(mdDir, entry, "state"))
+	if err != nil {
+		return fmt.Errorf("read MD member state %s: %w", name, err)
+	}
+
+	memberStates := strings.Split(strings.TrimSpace(string(state)), ",")
+	if slices.Contains(memberStates, "blocked") {
+		return fmt.Errorf("MD member %s is blocked", name)
+	}
+
+	if slices.Contains(memberStates, "faulty") {
+		return nil
+	}
+
+	if len(memberStates) == 1 && memberStates[0] == "" {
+		return fmt.Errorf("MD member %s has unknown state", name)
+	}
+
+	*members++
+
+	if err := md.checkAvailability(filepath.Join("/dev", name)); err != nil {
+		return fmt.Errorf("check MD member %s: %w", name, err)
+	}
+
+	return nil
+}
+
+func (md *MD) checkDevices(devices []string) error {
+	for _, device := range devices {
+		if err := md.checkAvailability(device); err != nil {
+			return fmt.Errorf("check MD member %s: %w", device, err)
+		}
+	}
+
+	return nil
+}
+
 // RunArray force-starts an assembled but inactive array.
 func (md *MD) RunArray(ctx context.Context, device string) error {
 	if device == "" {
 		return fmt.Errorf("%w: device must be set", ErrInvalidArgument)
+	}
+
+	if err := md.checkMembers(device); err != nil {
+		return err
 	}
 
 	_, err := md.run(ctx, "--run", device)
@@ -306,6 +388,10 @@ func (md *MD) Create(ctx context.Context, name string, opts CreateOptions) (stri
 
 	if len(opts.Devices) == 0 {
 		return "", fmt.Errorf("%w: at least one device is required", ErrInvalidArgument)
+	}
+
+	if err := md.checkDevices(opts.Devices); err != nil {
+		return "", err
 	}
 
 	node := md.freeMDNode()
@@ -350,6 +436,14 @@ func (md *MD) Add(ctx context.Context, device string, members ...string) error {
 		return fmt.Errorf("%w: at least one member is required", ErrInvalidArgument)
 	}
 
+	if err := md.checkMembers(device); err != nil {
+		return err
+	}
+
+	if err := md.checkDevices(members); err != nil {
+		return err
+	}
+
 	_, err := md.run(ctx, append([]string{"--add", device}, members...)...)
 
 	return err
@@ -363,6 +457,10 @@ func (md *MD) Grow(ctx context.Context, device string, raidDevices int) error {
 
 	if raidDevices < 1 {
 		return fmt.Errorf("%w: raid devices must be positive", ErrInvalidArgument)
+	}
+
+	if err := md.checkMembers(device); err != nil {
+		return err
 	}
 
 	_, err := md.run(ctx, "--grow", device, "--raid-devices="+strconv.Itoa(raidDevices))
@@ -454,6 +552,10 @@ func wipeSuperblock(ctx context.Context, member string) error {
 
 // DetailDevice returns parsed mdadm --detail --export information for an array.
 func (md *MD) DetailDevice(ctx context.Context, device string) (Detail, error) {
+	if err := md.checkMembers(device); err != nil {
+		return Detail{}, err
+	}
+
 	out, err := md.run(ctx, "--detail", "--export", device)
 	if err != nil {
 		return Detail{}, err

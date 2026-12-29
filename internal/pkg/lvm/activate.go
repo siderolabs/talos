@@ -7,6 +7,7 @@ package lvm
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -24,8 +25,12 @@ const UdevKeyVGNameComplete = "LVM_VG_NAME_COMPLETE"
 //
 // The event auto-activation mode is what udev rules invoke; using it from a
 // controller mirrors the udev path and keeps locking semantics consistent.
-func (lvm *LVM) VGChangeActivate(ctx context.Context, vgName string) error {
-	if _, err := lvm.run(ctx, "vgchange", "-aay", "--autoactivation", "event", vgName); err != nil {
+func (lvm *LVM) VGChangeActivate(ctx context.Context, vgName string, devices []string) error {
+	if err := lvm.checkDevices(devices); err != nil {
+		return err
+	}
+
+	if _, err := lvm.run(ctx, "vgchange", "-aay", "--autoactivation", "event", "--devices", strings.Join(devices, ","), vgName); err != nil {
 		return fmt.Errorf("activate volume group %q: %w", vgName, err)
 	}
 
@@ -39,7 +44,15 @@ func (lvm *LVM) VGChangeActivate(ctx context.Context, vgName string) error {
 // See lvmautoactivation(7) for the protocol. The caller typically looks for
 // LVM_VG_NAME_COMPLETE to learn which VG (if any) is now fully assembled and
 // ready for activation.
-func (lvm *LVM) PVScanAutoActivation(ctx context.Context, devicePath string) (map[string]string, error) {
+func (lvm *LVM) PVScanAutoActivation(ctx context.Context, devicePath string, devices []string) (map[string]string, error) {
+	if !slices.Contains(devices, devicePath) {
+		return nil, fmt.Errorf("pvscan device %q is not in approved device list", devicePath)
+	}
+
+	if err := lvm.checkDevices(devices); err != nil {
+		return nil, err
+	}
+
 	out, err := lvm.run(
 		ctx,
 		"pvscan",
@@ -49,13 +62,17 @@ func (lvm *LVM) PVScanAutoActivation(ctx context.Context, devicePath string) (ma
 		"--vgonline",
 		"--autoactivation", "event",
 		"--udevoutput",
+		"--devices", strings.Join(devices, ","),
 		devicePath,
 	)
 	if err != nil {
+		if checkErr := lvm.checkDevices(devices); checkErr != nil {
+			return nil, fmt.Errorf("pvscan %q: %w", devicePath, checkErr)
+		}
 		// --udevoutput suppresses LVM's log messages, so the failure carries no
 		// reason. A plain `pvscan --cache` repeats the same online-file update
 		// with logging on, so its error says why (e.g. a duplicate PVID).
-		if _, diagErr := lvm.run(ctx, "pvscan", "--cache", devicePath); diagErr != nil {
+		if _, diagErr := lvm.run(ctx, "pvscan", "--cache", "--devices", strings.Join(devices, ","), devicePath); diagErr != nil {
 			err = diagErr
 		}
 
@@ -63,6 +80,20 @@ func (lvm *LVM) PVScanAutoActivation(ctx context.Context, devicePath string) (ma
 	}
 
 	return parseUdevOutput(out), nil
+}
+
+func (lvm *LVM) checkDevices(devices []string) error {
+	if len(devices) == 0 || lvm.checkAvailability == nil {
+		return fmt.Errorf("LVM activation requires a nonempty validated device list")
+	}
+
+	for _, device := range devices {
+		if err := lvm.checkAvailability(device); err != nil {
+			return fmt.Errorf("LVM device %q unavailable: %w", device, err)
+		}
+	}
+
+	return nil
 }
 
 // ForgetOnlinePV removes the pvscan online record naming the device, the way

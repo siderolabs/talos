@@ -7,6 +7,7 @@ package lvm
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // VG represents a volume group as reported by `vgs --reportformat json`.
@@ -43,10 +44,14 @@ type VG struct {
 	Tags             Tags   `json:"vg_tags"`
 }
 
+type VGSOptions struct {
+	Devices []string
+}
+
 // VGS runs `lvm vgs -a -o +all --reportformat json --units b --nosuffix`
 // and returns the parsed records.
-func (lvm *LVM) VGS(ctx context.Context) ([]VG, error) {
-	out, err := lvm.run(ctx, "vgs", commonReportArgs...)
+func (lvm *LVM) VGS(ctx context.Context, opts VGSOptions) ([]VG, error) {
+	out, err := lvm.run(ctx, "vgs", commonReportArgs(opts.Devices)...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +89,7 @@ func (lvm *LVM) VGCreate(ctx context.Context, vg string, pvs ...string) error {
 		return fmt.Errorf("at least one physical volume is required")
 	}
 
-	args := append([]string{"--yes", vg}, pvs...)
+	args := append([]string{"--yes", "--devices", strings.Join(pvs, ","), vg}, pvs...)
 
 	_, err := lvm.run(ctx, "vgcreate", args...)
 
@@ -101,7 +106,7 @@ func (lvm *LVM) VGCreate(ctx context.Context, vg string, pvs ...string) error {
 //
 // Errors propagate through (*LVM).run which normalises them to the sentinels
 // declared in errors.go.
-func (lvm *LVM) VGExtend(ctx context.Context, vg string, pvs ...string) error {
+func (lvm *LVM) VGExtend(ctx context.Context, vg string, devices []string, pvs ...string) error {
 	if vg == "" {
 		return fmt.Errorf("vg must be non-empty")
 	}
@@ -110,7 +115,11 @@ func (lvm *LVM) VGExtend(ctx context.Context, vg string, pvs ...string) error {
 		return fmt.Errorf("at least one physical volume is required")
 	}
 
-	args := append([]string{"--yes", vg}, pvs...)
+	if len(devices) == 0 {
+		return fmt.Errorf("at least one visible device is required")
+	}
+
+	args := append([]string{"--yes", "--devices", strings.Join(devices, ","), vg}, pvs...)
 
 	_, err := lvm.run(ctx, "vgextend", args...)
 
