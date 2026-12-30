@@ -27,7 +27,29 @@ import (
 )
 
 // DHCP4ClientFactory creates a DHCPv4 client for the link.
-type DHCP4ClientFactory func(linkName string, opts ...nclient4.ClientOpt) (*nclient4.Client, error)
+//
+// serverAddr is the destination for the client's packets, or nil to use
+// the broadcast default. unicastAddr, when non-nil, is the local address
+// the client socket must be bound to for unicast renewals; creating that
+// socket is the factory's responsibility, so test factories only ever
+// receive the destination settings and never create real sockets.
+type DHCP4ClientFactory func(linkName string, serverAddr, unicastAddr *net.UDPAddr) (*nclient4.Client, error)
+
+// defaultDHCP4ClientFactory creates a client on the link's raw sockets.
+func defaultDHCP4ClientFactory(linkName string, serverAddr, unicastAddr *net.UDPAddr) (*nclient4.Client, error) {
+	var opts []nclient4.ClientOpt
+
+	if serverAddr != nil {
+		opts = append(opts, nclient4.WithServerAddr(serverAddr))
+	}
+
+	// WithUnicast must be specified manually, WithServerAddr is not enough.
+	if unicastAddr != nil {
+		opts = append(opts, nclient4.WithUnicast(unicastAddr))
+	}
+
+	return nclient4.New(linkName, opts...)
+}
 
 // DHCP4 implements the DHCPv4 network operator.
 type DHCP4 struct {
@@ -60,7 +82,7 @@ func NewDHCP4(
 	logger *zap.Logger, linkName string, config network.DHCP4OperatorSpec, platform runtime.Platform, state state.State, clientFactory DHCP4ClientFactory,
 ) *DHCP4 {
 	if clientFactory == nil {
-		clientFactory = nclient4.New
+		clientFactory = defaultDHCP4ClientFactory
 	}
 
 	return &DHCP4{
@@ -124,7 +146,14 @@ func (d *DHCP4) knownHostname(hostname network.HostnameStatusSpec) bool {
 
 // waitForNetworkReady waits for the network to be ready and the leased address to
 // be assigned to the associated so that unicast operations can bind successfully.
-func (d *DHCP4) waitForNetworkReady(ctx context.Context) error {
+func (d *DHCP4) waitForNetworkReady(ctx context.Context, renewAt time.Time) error {
+	if !renewAt.IsZero() {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithDeadline(ctx, renewAt)
+		defer cancel()
+	}
+
 	// If an IP address has been registered, wait for the address association to be ready
 	if addresses := d.AddressSpecs(); len(addresses) > 0 {
 		_, err := d.state.WatchFor(
@@ -150,22 +179,63 @@ func (d *DHCP4) waitForNetworkReady(ctx context.Context) error {
 	return nil
 }
 
+const minDHCP4RenewDuration = 5 * time.Second // Protect from renewing too often.
+
+type dhcp4Timers struct {
+	renew, rebind, expires time.Time
+}
+
+// Interpret server timers relative to the ACK, even if applying the address takes time.
+// With no usable timer options keep the previous half-lease and discovery behavior.
+func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration) dhcp4Timers {
+	t1 := lease.ACK.IPAddressRenewalTime(0)
+	t2 := lease.ACK.IPAddressRebindingTime(0)
+
+	if (t1 == 0 && t2 == 0) || t1 >= lifetime || t2 >= lifetime {
+		return dhcp4Timers{}
+	}
+
+	// RFC 2131, section 4.4.5: prefer the default for an omitted timer
+	// unless that would violate the server's other timer.
+	if t1 == 0 {
+		t1 = lifetime / 2
+		if t1 >= t2 {
+			t1 = t2 / 2
+		}
+	}
+
+	if t2 == 0 {
+		t2 = lifetime - lifetime/8
+		if t2 <= t1 {
+			t2 = t1 + (lifetime-t1)/2
+		}
+	}
+
+	if t1 >= t2 || t2 <= minDHCP4RenewDuration {
+		return dhcp4Timers{}
+	}
+
+	return dhcp4Timers{
+		renew:   lease.CreationTime.Add(max(t1, minDHCP4RenewDuration)),
+		rebind:  lease.CreationTime.Add(t2),
+		expires: lease.CreationTime.Add(lifetime),
+	}
+}
+
 // Run the operator loop.
 //
 //nolint:gocyclo,cyclop
 func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
-	const (
-		minRenewDuration = 5 * time.Second  // Protect from renewing too often
-		nakRestartDelay  = 10 * time.Second // RFC 2131, section 3.1: wait a minimum of ten seconds before restarting after a DHCPNAK to avoid excessive network traffic
-	)
+	const nakRestartDelay = 10 * time.Second // RFC 2131, section 3.1: wait at least ten seconds after a DHCPNAK.
 
 	dhcpStartTime := time.Now() // Time when client began address acquisition or renewal process
-	renewInterval := minRenewDuration
+	renewInterval := minDHCP4RenewDuration
 
 	// Never send the hostname on the first iteration, to have a chance to query the hostname from the DHCP server.
 	// If the DHCP server doesn't provide a hostname, or if the hostname is overridden e.g. via machine config.
 	// we'll restart the sequence and send the hostname.
 	var hostname network.HostnameStatusSpec
+	var timers dhcp4Timers
 
 	hostnameWatchCh, err := d.setupHostnameWatch(ctx)
 	if err != nil && !errors.Is(err, context.Canceled) {
@@ -173,11 +243,31 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 	}
 
 	for {
+		// A timed-out renewal can still be retried, but an expired address
+		// must no longer be used (RFC 2131, section 4.4.5).
+		if !timers.expires.IsZero() && !time.Now().Before(timers.expires) {
+			d.lease = nil
+			d.clearAddressConfig()
+			timers = dhcp4Timers{}
+			dhcpStartTime = time.Now()
+			renewInterval = minDHCP4RenewDuration
+
+			if !channel.SendWithContext(ctx, notifyCh, struct{}{}) {
+				return
+			}
+		}
+
+		deadline := timers.rebind
+		rebind := !deadline.IsZero() && !time.Now().Before(deadline)
+		if rebind || d.lease == nil {
+			deadline = timers.expires
+		}
+
 		// Track if we need to acquire a new lease
 		newLease := d.lease == nil
 
 		// Perform a lease request or renewal
-		leaseTime, err := d.requestRenew(ctx, hostname, uint16(time.Since(dhcpStartTime).Seconds()))
+		leaseTime, err := d.requestRenew(ctx, hostname, uint16(time.Since(dhcpStartTime).Seconds()), deadline, rebind)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			d.logger.Warn("DHCP request/renew failed", zap.Error(err), zap.String("link", d.linkName))
 		}
@@ -185,6 +275,11 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 		nak := isNak(err)
 
 		if err == nil || nak {
+			timers = dhcp4Timers{}
+			if err == nil {
+				timers = dhcp4LeaseTimers(d.lease, leaseTime)
+			}
+
 			// Notify the underlying controller about the new lease (or about the rejected one being dropped)
 			if !channel.SendWithContext(ctx, notifyCh, struct{}{}) {
 				return
@@ -192,30 +287,43 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 
 			if err == nil && newLease {
 				// Wait for networking to be established before transitioning to unicast operations
-				if err = d.waitForNetworkReady(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				if err = d.waitForNetworkReady(ctx, timers.renew); err != nil && !errors.Is(err, context.Canceled) {
 					d.logger.Warn("failed to wait for networking to become ready", zap.Error(err))
 				}
 			}
 		}
 
+		var next time.Time
+
 		switch {
 		case leaseTime > 0:
 			renewInterval = leaseTime / 2
+			next = timers.renew
 		case nak:
 			// RFC 2131, section 3.1: if the client receives a DHCPNAK message, the client restarts the configuration process.
 			renewInterval = nakRestartDelay
 			dhcpStartTime = time.Now()
+		case !deadline.IsZero():
+			// Retry halfway to T2 or expiry, at least a minute apart,
+			// without delaying the next state transition (RFC 2131, section 4.4.5).
+			next = time.Now().Add(max(time.Until(deadline)/2, time.Minute))
+			if next.After(deadline) {
+				next = deadline
+			}
 		default:
 			renewInterval /= 2
 		}
 
-		renewInterval = max(renewInterval, minRenewDuration)
+		if next.IsZero() {
+			renewInterval = max(renewInterval, minDHCP4RenewDuration)
+			next = time.Now().Add(renewInterval)
+		}
 
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(renewInterval):
+			case <-time.After(time.Until(next)):
 				if leaseTime != 0 {
 					// set the dhcpStartTime as the process of renewal has begun.
 					dhcpStartTime = time.Now()
@@ -265,6 +373,7 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 				// a major concern, since a single network should not host multiple competing DHCP
 				// servers in the first place.
 				d.lease = nil
+				timers = dhcp4Timers{expires: timers.expires}
 
 				d.logger.Debug(
 					"restarting DHCP sequence due to hostname change",
@@ -362,40 +471,70 @@ func (d *DHCP4) clearAddressConfig() {
 	d.routes = nil
 }
 
-func (d *DHCP4) newClient() (*nclient4.Client, error) {
-	var clientOpts []nclient4.ClientOpt
+func (d *DHCP4) newClient(rebind bool) (*nclient4.Client, error) {
+	var serverAddr, unicastAddr *net.UDPAddr
 
 	// We have an existing lease, target the server with unicast.
-	if d.lease != nil && d.lease.ACK.ServerIdentifier() != nil {
+	if !rebind && d.lease != nil && d.lease.ACK.ServerIdentifier() != nil {
 		// RFC 2131, section 4.3.2:
 		//     DHCPREQUEST generated during RENEWING state:
 		//     ... This message will be unicast, so no relay
 		//     agents will be involved in its transmission.
-		clientOpts = append(
-			clientOpts,
-			nclient4.WithServerAddr(&net.UDPAddr{
-				IP:   d.lease.ACK.ServerIdentifier(),
-				Port: nclient4.ServerPort,
-			}),
-			// WithUnicast must be specified manually, WithServerAddr is not enough
-			nclient4.WithUnicast(&net.UDPAddr{
-				IP:   d.lease.ACK.YourIPAddr,
-				Port: nclient4.ClientPort,
-			}),
-		)
+		serverAddr = &net.UDPAddr{
+			IP:   d.lease.ACK.ServerIdentifier(),
+			Port: nclient4.ServerPort,
+		}
+		unicastAddr = &net.UDPAddr{
+			IP:   d.lease.ACK.YourIPAddr,
+			Port: nclient4.ClientPort,
+		}
 	}
 
 	// Create a new client, the caller is responsible for closing it
-	return d.clientFactory(d.linkName, clientOpts...)
+	return d.clientFactory(d.linkName, serverAddr, unicastAddr)
 }
 
-//nolint:gocyclo
-func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatusSpec, secs uint16) (time.Duration, error) {
+// At T2 broadcast a DHCPREQUEST with ciaddr set. Client.Renew filters
+// replies by the original server identifier, but any server may now answer.
+func (d *DHCP4) rebind(ctx context.Context, client *nclient4.Client, mods []dhcpv4.Modifier) (*nclient4.Lease, error) {
+	req, err := dhcpv4.NewRenewFromAck(d.lease.ACK, dhcpv4.PrependModifiers(mods,
+		dhcpv4.WithOption(dhcpv4.OptMaxMessageSize(nclient4.MaxMessageSize)))...)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := client.SendAndRead(ctx, nclient4.DefaultServers, req, func(reply *dhcpv4.DHCPv4) bool {
+		return reply.ServerIdentifier() != nil && (reply.MessageType() == dhcpv4.MessageTypeNak ||
+			(reply.MessageType() == dhcpv4.MessageTypeAck && reply.YourIPAddr.Equal(req.ClientIPAddr)))
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.MessageType() == dhcpv4.MessageTypeNak {
+		return nil, &nclient4.ErrNak{Offer: d.lease.Offer, Nak: resp}
+	}
+
+	// Future renewals must match the server that acknowledged the rebind.
+	return &nclient4.Lease{Offer: resp, ACK: resp, CreationTime: time.Now()}, nil
+}
+
+//nolint:gocyclo,cyclop
+func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatusSpec, secs uint16, deadline time.Time, rebind bool) (time.Duration, error) {
+	if !deadline.IsZero() {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
+
 	opts := []dhcpv4.OptionCode{
 		dhcpv4.OptionClasslessStaticRoute,
 		dhcpv4.OptionDomainNameServer,
 		dhcpv4.OptionDNSDomainSearchList,
 		dhcpv4.OptionNTPServers,
+		dhcpv4.OptionRenewTimeValue,
+		dhcpv4.OptionRebindingTimeValue,
 	}
 
 	if d.requestMTU {
@@ -447,7 +586,7 @@ func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatu
 
 	mods = append(mods, clientIdentifierModes...)
 
-	client, err := d.newClient()
+	client, err := d.newClient(rebind)
 	if err != nil {
 		return 0, err
 	}
@@ -456,8 +595,12 @@ func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatu
 	defer client.Close()
 
 	addresses := d.AddressSpecs()
+	previous := d.lease
 
 	switch {
+	case rebind:
+		d.logger.Debug("DHCP REBIND", zap.String("link", d.linkName))
+		d.lease, err = d.rebind(ctx, client, mods)
 	case d.lease != nil && d.lease.ACK.ServerIdentifier() != nil:
 		d.logger.Debug("DHCP RENEW", zap.String("link", d.linkName))
 		d.lease, err = client.Renew(ctx, d.lease, mods...)
@@ -491,7 +634,6 @@ func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatu
 	}
 
 	if err != nil {
-		// explicitly clear the lease on failure to start with the discovery sequence next time
 		d.lease = nil
 
 		// The server explicitly rejected the lease, so the address (and the routes sourced from it)
@@ -500,6 +642,9 @@ func (d *DHCP4) requestRenew(ctx context.Context, hostname network.HostnameStatu
 		// On other errors (e.g. timeout) keep the network configuration, as the DHCP server might be temporarily down.
 		if isNak(err) {
 			d.clearAddressConfig()
+		} else if !deadline.IsZero() {
+			// A timeout is not a rejection. Keep ciaddr through T2 and up to expiry.
+			d.lease = previous
 		}
 
 		return 0, err
