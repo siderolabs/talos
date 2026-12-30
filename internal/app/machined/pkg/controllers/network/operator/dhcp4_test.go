@@ -5,6 +5,7 @@
 package operator_test
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/netip"
@@ -139,17 +140,12 @@ func (srv *fakeDHCPServer) handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		mods = append(mods, dhcpv4.WithOption(dhcpv4.OptRebindingTimeValue(srv.t2)))
 	}
 
-	leaseTime := srv.leaseTime
-	if leaseTime == 0 {
-		leaseTime = 10 * time.Minute
-	}
-
 	resp, err := dhcpv4.NewReplyFromRequest(req, append(
 		mods,
 		dhcpv4.WithServerIP(serverID),
 		dhcpv4.WithOption(dhcpv4.OptServerIdentifier(serverID)),
 		dhcpv4.WithOption(dhcpv4.OptSubnetMask(net.CIDRMask(24, 32))),
-		dhcpv4.WithOption(dhcpv4.OptIPAddressLeaseTime(leaseTime)),
+		dhcpv4.WithOption(dhcpv4.OptIPAddressLeaseTime(cmp.Or(srv.leaseTime, 10*time.Minute))),
 		dhcpv4.WithRouter(dhcpServerID),
 	)...)
 	if err != nil {
@@ -307,7 +303,9 @@ func TestDHCP4RenewalTimers(t *testing.T) {
 				_, notifyCh := runDHCP4(t, srv, "192.168.50.101/24")
 
 				<-notifyCh
+
 				start := time.Now()
+
 				<-notifyCh
 				assert.Equal(t, tc.want, time.Since(start))
 
@@ -332,6 +330,7 @@ func TestDHCP4RenewalWithPendingAddress(t *testing.T) {
 		_, notifyCh := runDHCP4(t, srv)
 
 		<-notifyCh
+
 		start := time.Now()
 
 		// No ready address is published. Waiting for it must not postpone T1.
@@ -347,6 +346,7 @@ func TestDHCP4Rebind(t *testing.T) {
 		d, notifyCh := runDHCP4(t, srv, "192.168.50.101/24")
 
 		<-notifyCh
+
 		start := time.Now()
 
 		// Replies from a different server are only acceptable once T2 has elapsed.
@@ -404,7 +404,9 @@ func TestDHCP4UpdatedLeaseExpiry(t *testing.T) {
 				d, notifyCh := runDHCP4(t, srv, "192.168.50.101/24")
 
 				<-notifyCh
+
 				start := time.Now()
+
 				srv.setLease(tc.server, tc.lease, tc.t1, tc.t2)
 				<-notifyCh
 				require.Equal(t, tc.ackAt, time.Since(start))
@@ -441,7 +443,9 @@ func TestDHCP4ShortLeaseExpiry(t *testing.T) {
 				// Waiting for address readiness must not outlive this short lease.
 				d, notifyCh := runDHCP4(t, srv)
 				<-notifyCh
+
 				start := time.Now()
+
 				srv.setSilent(true)
 				assertDHCP4Address(t, d, "192.168.50.101/24")
 
@@ -464,7 +468,9 @@ func TestDHCP4RebindNAK(t *testing.T) {
 		d, notifyCh := runDHCP4(t, srv, "192.168.50.101/24", "192.168.50.150/24")
 
 		<-notifyCh
+
 		start := time.Now()
+
 		srv.setSilent(true)
 		time.Sleep(110 * time.Second)
 		assertDHCP4Address(t, d, "192.168.50.101/24")
@@ -503,6 +509,7 @@ func TestDHCP4RebindExpiry(t *testing.T) {
 		assertDHCP4Address(t, d, "192.168.50.101/24")
 
 		beforeExpiry := time.Now()
+
 		<-notifyCh
 		assert.Equal(t, time.Second, time.Since(beforeExpiry))
 		assert.Empty(t, d.AddressSpecs())
@@ -607,11 +614,14 @@ func TestDHCP4HostnameChangeNearExpiry(t *testing.T) {
 		srv := &fakeDHCPServer{reservation: dhcpFirstIP, t1: time.Minute, t2: 2 * time.Minute}
 		d, notifyCh, st := runDHCP4WithState(t, srv, "192.168.50.101/24")
 		<-notifyCh
+
 		start := time.Now()
+
 		srv.setSilent(true)
 
 		// Coalescing hostname events normally takes a second.
 		time.Sleep(10*time.Minute - 500*time.Millisecond)
+
 		status := network.NewHostnameStatus(network.NamespaceName, network.HostnameID)
 		status.TypedSpec().Hostname = "renamed"
 		require.NoError(t, st.Create(t.Context(), status))
@@ -633,7 +643,9 @@ func TestDHCP4HostnameChangeKeepsLeaseExpiry(t *testing.T) {
 		d, notifyCh, st := runDHCP4WithState(t, srv, "192.168.50.101/24")
 
 		<-notifyCh
+
 		start := time.Now()
+
 		assertDHCP4Address(t, d, "192.168.50.101/24")
 
 		// The server stops answering, and the hostname changes 10s into

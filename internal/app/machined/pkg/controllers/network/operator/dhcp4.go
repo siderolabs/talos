@@ -186,7 +186,7 @@ type dhcp4Timers struct {
 }
 
 // Interpret server timers relative to the ACK, even if applying the address takes time.
-// A renewal or rebind can omit both options without cancelling lease expiry.
+// A renewal or rebind can omit both options without canceling lease expiry.
 func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration, keepExpiry bool) dhcp4Timers {
 	t1 := lease.ACK.IPAddressRenewalTime(0)
 	t2 := lease.ACK.IPAddressRebindingTime(0)
@@ -200,7 +200,11 @@ func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration, keepExpiry 
 		return dhcp4Timers{}
 	}
 
-	expires := lease.CreationTime.Add(lifetime)
+	return dhcp4RenewalTimers(lease.CreationTime, lifetime, t1, t2)
+}
+
+func dhcp4RenewalTimers(start time.Time, lifetime, t1, t2 time.Duration) dhcp4Timers {
+	expires := start.Add(lifetime)
 	if lifetime <= minDHCP4RenewDuration {
 		// There is no time to renew. Bound both the readiness wait and the
 		// next wakeup by expiry, even for a lease shorter than the minimum.
@@ -229,8 +233,8 @@ func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration, keepExpiry 
 	}
 
 	return dhcp4Timers{
-		renew:   lease.CreationTime.Add(max(t1, minDHCP4RenewDuration)),
-		rebind:  lease.CreationTime.Add(t2),
+		renew:   start.Add(max(t1, minDHCP4RenewDuration)),
+		rebind:  start.Add(t2),
 		expires: expires,
 	}
 }
@@ -248,6 +252,7 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 	// If the DHCP server doesn't provide a hostname, or if the hostname is overridden e.g. via machine config.
 	// we'll restart the sequence and send the hostname.
 	var hostname network.HostnameStatusSpec
+
 	var timers dhcp4Timers
 
 	hostnameWatchCh, err := d.setupHostnameWatch(ctx)
@@ -261,6 +266,7 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 		if !timers.expires.IsZero() && !time.Now().Before(timers.expires) {
 			d.lease = nil
 			d.clearAddressConfig()
+
 			timers = dhcp4Timers{}
 			dhcpStartTime = time.Now()
 			renewInterval = minDHCP4RenewDuration
@@ -271,6 +277,7 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 		}
 
 		deadline := timers.rebind
+
 		rebind := !deadline.IsZero() && !time.Now().Before(deadline)
 		if rebind || d.lease == nil {
 			deadline = timers.expires
