@@ -186,20 +186,37 @@ type dhcp4Timers struct {
 }
 
 // Interpret server timers relative to the ACK, even if applying the address takes time.
-// With no usable timer options keep the previous half-lease and discovery behavior.
-func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration) dhcp4Timers {
+// A renewal or rebind can omit both options without cancelling lease expiry.
+func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration, keepExpiry bool) dhcp4Timers {
 	t1 := lease.ACK.IPAddressRenewalTime(0)
 	t2 := lease.ACK.IPAddressRebindingTime(0)
 
-	if (t1 == 0 && t2 == 0) || t1 >= lifetime || t2 >= lifetime {
+	if t1 >= lifetime || t2 >= lifetime || (t2 != 0 && t1 >= t2) {
+		t1, t2 = 0, 0
+	}
+
+	// Keep the original discovery behavior for leases that never had usable timers.
+	if lifetime <= 0 || (t1 == 0 && t2 == 0 && !keepExpiry) {
 		return dhcp4Timers{}
+	}
+
+	expires := lease.CreationTime.Add(lifetime)
+	if lifetime <= minDHCP4RenewDuration {
+		// There is no time to renew. Bound both the readiness wait and the
+		// next wakeup by expiry, even for a lease shorter than the minimum.
+		return dhcp4Timers{renew: expires, expires: expires}
+	}
+
+	// If we cannot renew before T2, use the default schedule but keep expiry.
+	if t2 != 0 && t2 <= minDHCP4RenewDuration {
+		t1, t2 = 0, 0
 	}
 
 	// RFC 2131, section 4.4.5: prefer the default for an omitted timer
 	// unless that would violate the server's other timer.
 	if t1 == 0 {
 		t1 = lifetime / 2
-		if t1 >= t2 {
+		if t2 != 0 && t1 >= t2 {
 			t1 = t2 / 2
 		}
 	}
@@ -211,14 +228,10 @@ func dhcp4LeaseTimers(lease *nclient4.Lease, lifetime time.Duration) dhcp4Timers
 		}
 	}
 
-	if t1 >= t2 || t2 <= minDHCP4RenewDuration {
-		return dhcp4Timers{}
-	}
-
 	return dhcp4Timers{
 		renew:   lease.CreationTime.Add(max(t1, minDHCP4RenewDuration)),
 		rebind:  lease.CreationTime.Add(t2),
-		expires: lease.CreationTime.Add(lifetime),
+		expires: expires,
 	}
 }
 
@@ -275,9 +288,10 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 		nak := isNak(err)
 
 		if err == nil || nak {
-			timers = dhcp4Timers{}
-			if err == nil {
-				timers = dhcp4LeaseTimers(d.lease, leaseTime)
+			if nak {
+				timers = dhcp4Timers{}
+			} else {
+				timers = dhcp4LeaseTimers(d.lease, leaseTime, !newLease && !timers.expires.IsZero())
 			}
 
 			// Notify the underlying controller about the new lease (or about the rejected one being dropped)
@@ -332,12 +346,12 @@ func (d *DHCP4) Run(ctx context.Context, notifyCh chan<- struct{}) {
 				// Attempt to drain the hostname watch channel coalescing multiple events into a single
 				// change to the DHCP.
 			drainLoop:
-				for {
+				for time.Now().Before(next) {
 					select {
 					case event = <-hostnameWatchCh:
 					case <-ctx.Done():
 						return
-					case <-time.After(time.Second):
+					case <-time.After(min(time.Second, time.Until(next))):
 						break drainLoop
 					}
 				}

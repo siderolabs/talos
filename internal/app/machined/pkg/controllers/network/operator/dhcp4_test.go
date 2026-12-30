@@ -38,6 +38,7 @@ type fakeDHCPServer struct {
 	mu           sync.Mutex
 	reservation  net.IP
 	serverID     net.IP
+	leaseTime    time.Duration
 	t1, t2       time.Duration
 	silent       bool
 	naks         int
@@ -45,11 +46,11 @@ type fakeDHCPServer struct {
 	destinations []*net.UDPAddr
 }
 
-func (srv *fakeDHCPServer) setTimers(serverID net.IP, t1, t2 time.Duration) {
+func (srv *fakeDHCPServer) setLease(serverID net.IP, leaseTime, t1, t2 time.Duration) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 
-	srv.serverID, srv.t1, srv.t2 = serverID, t1, t2
+	srv.serverID, srv.leaseTime, srv.t1, srv.t2 = serverID, leaseTime, t1, t2
 }
 
 func (srv *fakeDHCPServer) setReservation(ip net.IP) {
@@ -138,12 +139,17 @@ func (srv *fakeDHCPServer) handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		mods = append(mods, dhcpv4.WithOption(dhcpv4.OptRebindingTimeValue(srv.t2)))
 	}
 
+	leaseTime := srv.leaseTime
+	if leaseTime == 0 {
+		leaseTime = 10 * time.Minute
+	}
+
 	resp, err := dhcpv4.NewReplyFromRequest(req, append(
 		mods,
 		dhcpv4.WithServerIP(serverID),
 		dhcpv4.WithOption(dhcpv4.OptServerIdentifier(serverID)),
 		dhcpv4.WithOption(dhcpv4.OptSubnetMask(net.CIDRMask(24, 32))),
-		dhcpv4.WithOption(dhcpv4.OptIPAddressLeaseTime(10*time.Minute)),
+		dhcpv4.WithOption(dhcpv4.OptIPAddressLeaseTime(leaseTime)),
 		dhcpv4.WithRouter(dhcpServerID),
 	)...)
 	if err != nil {
@@ -344,7 +350,7 @@ func TestDHCP4Rebind(t *testing.T) {
 		start := time.Now()
 
 		// Replies from a different server are only acceptable once T2 has elapsed.
-		srv.setTimers(net.IPv4(192, 168, 50, 2).To4(), 2*time.Minute, 8*time.Minute)
+		srv.setLease(net.IPv4(192, 168, 50, 2).To4(), 10*time.Minute, 2*time.Minute, 8*time.Minute)
 		<-notifyCh
 		assert.Equal(t, 70*time.Second, time.Since(start))
 		assertDHCP4Address(t, d, "192.168.50.101/24")
@@ -378,6 +384,78 @@ func TestDHCP4Rebind(t *testing.T) {
 		assert.True(t, last.IP.Equal(net.IPv4(192, 168, 50, 2).To4()), "renewal after rebind destination = %v", last)
 		assert.Equal(t, nclient4.ServerPort, last.Port)
 	})
+}
+
+func TestDHCP4UpdatedLeaseExpiry(t *testing.T) {
+	otherServer := net.IPv4(192, 168, 50, 2).To4()
+
+	for _, tc := range []struct {
+		name                 string
+		server               net.IP
+		ackAt, lease, t1, t2 time.Duration
+	}{
+		{"renew without timers", dhcpServerID, time.Minute, 2 * time.Minute, 0, 0},
+		{"rebind without timers", otherServer, 70 * time.Second, 2 * time.Minute, 0, 0},
+		{"rebind with short lease", otherServer, 70 * time.Second, 4 * time.Second, time.Second, 3 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				srv := &fakeDHCPServer{reservation: dhcpFirstIP, t1: time.Minute, t2: 70 * time.Second}
+				d, notifyCh := runDHCP4(t, srv, "192.168.50.101/24")
+
+				<-notifyCh
+				start := time.Now()
+				srv.setLease(tc.server, tc.lease, tc.t1, tc.t2)
+				<-notifyCh
+				require.Equal(t, tc.ackAt, time.Since(start))
+				srv.setSilent(true)
+
+				// Only the new ACK sets the deadline, even when it omits T1 and T2.
+				time.Sleep(tc.lease - time.Second)
+				assertDHCP4Address(t, d, "192.168.50.101/24")
+
+				select {
+				case <-notifyCh:
+					assert.Equal(t, tc.ackAt+tc.lease, time.Since(start))
+					assert.Empty(t, d.AddressSpecs())
+					assert.Empty(t, d.RouteSpecs())
+				case <-time.After(2 * time.Second):
+					t.Fatal("expired lease was not removed")
+				}
+			})
+		})
+	}
+}
+
+func TestDHCP4ShortLeaseExpiry(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		lease, t1, t2 time.Duration
+	}{
+		{"expiry before minimum interval", 4 * time.Second, time.Second, 3 * time.Second},
+		{"T2 at minimum interval", 6 * time.Second, 2 * time.Second, 5 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				srv := &fakeDHCPServer{reservation: dhcpFirstIP, leaseTime: tc.lease, t1: tc.t1, t2: tc.t2}
+				// Waiting for address readiness must not outlive this short lease.
+				d, notifyCh := runDHCP4(t, srv)
+				<-notifyCh
+				start := time.Now()
+				srv.setSilent(true)
+				assertDHCP4Address(t, d, "192.168.50.101/24")
+
+				select {
+				case <-notifyCh:
+					assert.Equal(t, tc.lease, time.Since(start))
+					assert.Empty(t, d.AddressSpecs())
+					assert.Empty(t, d.RouteSpecs())
+				case <-time.After(tc.lease + time.Second):
+					t.Fatal("address readiness delayed lease expiry")
+				}
+			})
+		})
+	}
 }
 
 func TestDHCP4RebindNAK(t *testing.T) {
@@ -521,6 +599,27 @@ func TestDHCP4ServerDown(t *testing.T) {
 		assert.Equal(t, dhcpv4.MessageTypeRequest, request.MessageType())
 		assert.Equal(t, dhcpSecondIP, request.RequestedIPAddress().To4())
 		assert.Equal(t, dhcpServerID, request.ServerIdentifier().To4())
+	})
+}
+
+func TestDHCP4HostnameChangeNearExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := &fakeDHCPServer{reservation: dhcpFirstIP, t1: time.Minute, t2: 2 * time.Minute}
+		d, notifyCh, st := runDHCP4WithState(t, srv, "192.168.50.101/24")
+		<-notifyCh
+		start := time.Now()
+		srv.setSilent(true)
+
+		// Coalescing hostname events normally takes a second.
+		time.Sleep(10*time.Minute - 500*time.Millisecond)
+		status := network.NewHostnameStatus(network.NamespaceName, network.HostnameID)
+		status.TypedSpec().Hostname = "renamed"
+		require.NoError(t, st.Create(t.Context(), status))
+
+		<-notifyCh
+		assert.Equal(t, 10*time.Minute, time.Since(start))
+		assert.Empty(t, d.AddressSpecs())
+		assert.Empty(t, d.RouteSpecs())
 	})
 }
 
