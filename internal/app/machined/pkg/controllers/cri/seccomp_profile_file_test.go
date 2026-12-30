@@ -16,14 +16,59 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/cri"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	criseccompresource "github.com/siderolabs/talos/pkg/machinery/resources/cri"
-	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
+	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
 
+const seccompProfilesMountStatusID = "cri.SeccompProfileFileController-/var/lib/kubelet/seccomp/profiles"
+
+func (suite *CRISeccompProfileFileSuite) TestNoKubelet() {
+	profile := criseccompresource.NewSeccompProfile("audit.json")
+	profile.TypedSpec().Name = "audit.json"
+	profile.TypedSpec().Value = map[string]any{"defaultAction": "SCMP_ACT_LOG"}
+	suite.Create(profile)
+
+	suite.Create(block.NewVolumeMountStatus(block.NamespaceName, seccompProfilesMountStatusID))
+
+	profilePath := suite.seccompProfilesDirectory + "/audit.json"
+
+	suite.Never(func() bool {
+		_, err := os.Stat(profilePath)
+
+		return err == nil
+	}, 500*time.Millisecond, 100*time.Millisecond, "profile must not be written while the kubelet is disabled")
+
+	ctest.AssertNoResource[*block.VolumeMountRequest](suite, seccompProfilesMountStatusID)
+
+	suite.Create(k8s.NewKubeletSpec(k8s.NamespaceName, k8s.KubeletID))
+
+	ctest.AssertResources(suite, []string{
+		"cri.SeccompProfileFileController-/var/lib",
+		"cri.SeccompProfileFileController-KUBELET",
+		"cri.SeccompProfileFileController-/var/lib/kubelet/seccomp",
+		seccompProfilesMountStatusID,
+	}, func(*block.VolumeMountRequest, *assert.Assertions) {})
+
+	suite.EventuallyWithT(func(collect *assert.CollectT) {
+		assert.FileExists(collect, profilePath)
+	}, time.Second, 100*time.Millisecond)
+
+	ctest.AssertResource(suite, seccompProfilesMountStatusID, func(ms *block.VolumeMountStatus, asrt *assert.Assertions) {
+		asrt.True(ms.Metadata().Finalizers().Has("cri.SeccompProfileFileController"), "the directory must stay mounted while profiles are written")
+	})
+
+	_, err := suite.State().Teardown(suite.Ctx(), block.NewVolumeMountStatus(block.NamespaceName, seccompProfilesMountStatusID).Metadata())
+	suite.Require().NoError(err)
+
+	ctest.AssertResource(suite, seccompProfilesMountStatusID, func(ms *block.VolumeMountStatus, asrt *assert.Assertions) {
+		asrt.True(ms.Metadata().Finalizers().Empty(), "a torn down mount must be released so it can be unmounted")
+	})
+}
+
 func (suite *CRISeccompProfileFileSuite) TestReconcileSeccompProfileFile() {
-	// need to mock mountStatus so that the controller moves ahead with the actual code
-	mountStatus := runtimeres.NewMountStatus(runtimeres.NamespaceName, "EPHEMERAL")
-	suite.Create(mountStatus)
+	suite.Create(k8s.NewKubeletSpec(k8s.NamespaceName, k8s.KubeletID))
+	suite.Create(block.NewVolumeMountStatus(block.NamespaceName, seccompProfilesMountStatusID))
 
 	for _, tt := range []struct {
 		seccompProfileName  string
@@ -97,16 +142,17 @@ func (suite *CRISeccompProfileFileSuite) TestReconcileSeccompProfileFile() {
 }
 
 func TestSeccompProfileFileSuite(t *testing.T) {
-	seccompProfiesDirectory := t.TempDir()
+	s := &CRISeccompProfileFileSuite{}
 
-	suite.Run(t, &CRISeccompProfileFileSuite{
-		AfterSetup: func(suite *ctest.DefaultSuite) {
-			suite.Require().NoError(suite.Runtime().RegisterController(&cri.SeccompProfileFileController{
-				SeccompProfilesDirectory: seccompProfiesDirectory,
-			}))
-		},
-		seccompProfilesDirectory: seccompProfiesDirectory,
-	})
+	s.AfterSetup = func(suite *ctest.DefaultSuite) {
+		s.seccompProfilesDirectory = suite.T().TempDir()
+
+		suite.Require().NoError(suite.Runtime().RegisterController(&cri.SeccompProfileFileController{
+			SeccompProfilesDirectory: s.seccompProfilesDirectory,
+		}))
+	}
+
+	suite.Run(t, s)
 }
 
 type CRISeccompProfileFileSuite struct {

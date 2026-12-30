@@ -21,15 +21,17 @@ import (
 	"github.com/siderolabs/gen/optional"
 	"go.uber.org/zap"
 
-	runtimetalos "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/cri"
-	runtimeres "github.com/siderolabs/talos/pkg/machinery/resources/runtime"
+	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 )
 
 // SeccompProfileFileController manages the Seccomp Profiles on the host.
+//
+// The profiles are written into a kubelet volume, so the controller is active only when the kubelet is enabled.
+// Talos containers embed the profile content and don't need the files.
 type SeccompProfileFileController struct {
-	V1Alpha1Mode             runtimetalos.Mode
 	SeccompProfilesDirectory string
 }
 
@@ -40,30 +42,46 @@ func (ctrl *SeccompProfileFileController) Name() string {
 
 // Inputs implements controller.StatsController interface.
 func (ctrl *SeccompProfileFileController) Inputs() []controller.Input {
-	return nil
+	return []controller.Input{
+		{
+			Namespace: k8s.NamespaceName,
+			Type:      k8s.KubeletSpecType,
+			ID:        optional.Some(k8s.KubeletID),
+			Kind:      controller.InputWeak,
+		},
+		{
+			Namespace: block.NamespaceName,
+			Type:      block.VolumeMountStatusType,
+			ID:        optional.Some(ctrl.volumeMountRequestID(constants.SeccompProfilesDirectory)),
+			Kind:      controller.InputStrong,
+		},
+		{
+			Namespace: cri.NamespaceName,
+			Type:      cri.SeccompProfileType,
+			Kind:      controller.InputWeak,
+		},
+	}
 }
 
 // Outputs implements controller.StatsController interface.
 func (ctrl *SeccompProfileFileController) Outputs() []controller.Output {
-	return nil
+	return []controller.Output{
+		{
+			Type: block.VolumeMountRequestType,
+			Kind: controller.OutputShared,
+		},
+	}
+}
+
+// volumeMountRequestID returns the ID of the volume mount request (and the matching volume mount status) for the volume.
+func (ctrl *SeccompProfileFileController) volumeMountRequestID(volumeID string) resource.ID {
+	return ctrl.Name() + "-" + volumeID
 }
 
 // Run implements controller.StatsController interface.
 //
 //nolint:gocyclo,cyclop
 func (ctrl *SeccompProfileFileController) Run(ctx context.Context, r controller.Runtime, _ *zap.Logger) error {
-	// initially, wait for /var to be mounted
-	if err := r.UpdateInputs([]controller.Input{
-		{
-			Namespace: runtimeres.NamespaceName,
-			Type:      runtimeres.MountStatusType,
-			ID:        optional.Some(constants.EphemeralPartitionLabel),
-			Kind:      controller.InputWeak,
-		},
-	}); err != nil {
-		return err
-	}
-
 	for {
 		select {
 		case <-ctx.Done():
@@ -71,40 +89,58 @@ func (ctrl *SeccompProfileFileController) Run(ctx context.Context, r controller.
 		case <-r.EventCh():
 		}
 
-		_, err := safe.ReaderGet[*runtimeres.MountStatus](ctx, r, resource.NewMetadata(runtimeres.NamespaceName, runtimeres.MountStatusType, constants.EphemeralPartitionLabel, resource.VersionUndefined))
-		if err != nil {
+		// the kubelet is enabled once its spec exists, see KubeletServiceController
+		if _, err := safe.ReaderGetByID[*k8s.KubeletSpec](ctx, r, k8s.KubeletID); err != nil {
 			if state.IsNotFoundError(err) {
-				// in container mode EPHEMERAL is always mounted
-				if ctrl.V1Alpha1Mode != runtimetalos.ModeContainer {
-					// wait for the EPHEMERAL to be mounted
-					continue
-				}
-			} else {
-				return fmt.Errorf("error getting ephemeral mount status: %w", err)
+				continue
+			}
+
+			return fmt.Errorf("error getting kubelet spec: %w", err)
+		}
+
+		// the mount controller doesn't mount parents on its own, so request the whole chain
+		for _, volumeID := range []string{
+			"/var/lib",
+			constants.KubeletDataVolumeID,
+			"/var/lib/kubelet/seccomp",
+			constants.SeccompProfilesDirectory,
+		} {
+			if err := safe.WriterModify(
+				ctx, r,
+				block.NewVolumeMountRequest(block.NamespaceName, ctrl.volumeMountRequestID(volumeID)),
+				func(v *block.VolumeMountRequest) error {
+					v.TypedSpec().Requester = ctrl.Name()
+					v.TypedSpec().VolumeID = volumeID
+
+					return nil
+				},
+			); err != nil {
+				return fmt.Errorf("error creating volume mount request for %q: %w", volumeID, err)
 			}
 		}
 
-		break
-	}
+		mountStatus, err := safe.ReaderGetByID[*block.VolumeMountStatus](ctx, r, ctrl.volumeMountRequestID(constants.SeccompProfilesDirectory))
+		if err != nil {
+			if state.IsNotFoundError(err) {
+				continue
+			}
 
-	// normal reconcile loop
-	if err := r.UpdateInputs([]controller.Input{
-		{
-			Namespace: cri.NamespaceName,
-			Type:      cri.SeccompProfileType,
-			Kind:      controller.InputWeak,
-		},
-	}); err != nil {
-		return err
-	}
+			return fmt.Errorf("error getting seccomp profiles volume mount status: %w", err)
+		}
 
-	r.QueueReconcile()
+		// the finalizer keeps the directory mounted while profiles are written
+		if mountStatus.Metadata().Phase() == resource.PhaseTearingDown {
+			if err = r.RemoveFinalizer(ctx, mountStatus.Metadata(), ctrl.Name()); err != nil {
+				return fmt.Errorf("error removing finalizer from seccomp profiles volume mount status: %w", err)
+			}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-r.EventCh():
+			continue
+		}
+
+		if !mountStatus.Metadata().Finalizers().Has(ctrl.Name()) {
+			if err = r.AddFinalizer(ctx, mountStatus.Metadata(), ctrl.Name()); err != nil {
+				return fmt.Errorf("error adding finalizer to seccomp profiles volume mount status: %w", err)
+			}
 		}
 
 		list, err := safe.ReaderListAll[*cri.SeccompProfile](ctx, r)
