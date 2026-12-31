@@ -6,6 +6,7 @@ package factory
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -14,12 +15,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
 
 	grpc_recovery "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	_ "github.com/siderolabs/proto-codec/codec" // register codec v2
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
 
@@ -42,8 +45,19 @@ type Options struct {
 	UnaryInterceptors  []grpc.UnaryServerInterceptor
 	StreamInterceptors []grpc.StreamServerInterceptor
 	Reflection         bool
+	TLSConfig          *tls.Config
+	MaxConnections     int
+	MaxReadBytes       int
 	logPrefix          string
 	logDestination     io.Writer
+	limiter            *connLimiter
+}
+
+// Server is a gRPC server which should be stopped with ServerGracefulStop.
+type Server struct {
+	*grpc.Server
+
+	limiter *connLimiter
 }
 
 // Option is the functional option func.
@@ -81,6 +95,43 @@ func Network(o string) Option {
 func ServerOptions(o ...grpc.ServerOption) Option {
 	return func(args *Options) {
 		args.ServerOptions = append(args.ServerOptions, o...)
+	}
+}
+
+// WithTLSConfig sets the TLS config of the server.
+//
+// It should be used instead of grpc.Creds for the servers listening on the network,
+// as it also limits the size and the number of the TLS handshakes in progress.
+func WithTLSConfig(config *tls.Config) Option {
+	if config == nil {
+		// don't fall back to serving without TLS
+		panic("TLS config is required")
+	}
+
+	return func(args *Options) {
+		args.TLSConfig = config
+	}
+}
+
+// WithMaxConnections limits the number of open connections, it requires WithTLSConfig.
+//
+// When the limit is reached, the oldest connection is closed to accept the new one, so it should be used only for
+// the servers which don't authenticate the clients with TLS, and which don't have long-lived connections.
+func WithMaxConnections(n int) Option {
+	return func(args *Options) {
+		args.MaxConnections = n
+	}
+}
+
+// WithMaxReadBytes limits the total number of bytes read from all open connections, it requires WithMaxConnections.
+//
+// gRPC might use several times more memory than the size of the data received (e.g. if it is split into many small frames),
+// and this limits the memory usage no matter what is sent.
+//
+// When the limit is reached, the connection which has sent the most is closed.
+func WithMaxReadBytes(n int) Option {
+	return func(args *Options) {
+		args.MaxReadBytes = n
 	}
 }
 
@@ -173,10 +224,30 @@ func NewDefaultOptions(setters ...Option) *Options {
 		)
 	}
 
+	if opts.MaxConnections > 0 && opts.TLSConfig == nil {
+		panic("WithMaxConnections requires WithTLSConfig")
+	}
+
+	if opts.MaxReadBytes > 0 && opts.MaxConnections == 0 {
+		panic("WithMaxReadBytes requires WithMaxConnections")
+	}
+
+	if opts.TLSConfig != nil {
+		opts.limiter = newConnLimiter(credentials.NewTLS(opts.TLSConfig), opts.MaxConnections, opts.MaxReadBytes)
+		opts.ServerOptions = append(opts.ServerOptions, grpc.Creds(opts.limiter))
+	}
+
+	// the last option wins, so put the defaults first to allow overriding them
+	opts.ServerOptions = slices.Concat(
+		[]grpc.ServerOption{
+			grpc.InitialWindowSize(65535 * 32),
+			grpc.InitialConnWindowSize(65535 * 16),
+		},
+		opts.ServerOptions,
+	)
+
 	opts.ServerOptions = append(
 		opts.ServerOptions,
-		grpc.InitialWindowSize(65535*32),
-		grpc.InitialConnWindowSize(65535*16),
 		grpc.ChainUnaryInterceptor(opts.UnaryInterceptors...),
 		grpc.ChainStreamInterceptor(opts.StreamInterceptors...),
 	)
@@ -185,7 +256,7 @@ func NewDefaultOptions(setters ...Option) *Options {
 }
 
 // NewServer builds grpc server and binds it to the Registrator.
-func NewServer(r Registrator, setters ...Option) *grpc.Server {
+func NewServer(r Registrator, setters ...Option) *Server {
 	opts := NewDefaultOptions(setters...)
 
 	server := grpc.NewServer(opts.ServerOptions...)
@@ -195,7 +266,10 @@ func NewServer(r Registrator, setters ...Option) *grpc.Server {
 		reflection.Register(server)
 	}
 
-	return server
+	return &Server{
+		Server:  server,
+		limiter: opts.limiter,
+	}
 }
 
 // NewListener builds listener for grpc server.
@@ -252,7 +326,11 @@ func ListenAndServe(ctx context.Context, r Registrator, setters ...Option) (err 
 // ServerGracefulStop the server with a timeout.
 //
 // Core gRPC doesn't support timeouts.
-func ServerGracefulStop(server *grpc.Server, shutdownCtx context.Context) { //nolint:revive
+func ServerGracefulStop(server *Server, shutdownCtx context.Context) { //nolint:revive
+	if server.limiter != nil {
+		server.limiter.stop()
+	}
+
 	stopped := make(chan struct{})
 
 	go func() {
@@ -263,6 +341,10 @@ func ServerGracefulStop(server *grpc.Server, shutdownCtx context.Context) { //no
 
 	select {
 	case <-shutdownCtx.Done():
+		if server.limiter != nil {
+			server.limiter.stopAll()
+		}
+
 		server.Stop()
 	case <-stopped:
 		server.Stop()

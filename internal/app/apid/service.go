@@ -18,7 +18,6 @@ import (
 	"github.com/siderolabs/grpc-proxy/proxy"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 
 	apidbackend "github.com/siderolabs/talos/internal/app/apid/pkg/backend"
 	"github.com/siderolabs/talos/internal/app/apid/pkg/director"
@@ -119,7 +118,7 @@ func runService(ctx context.Context, resources state.State, config *runtime.APIS
 		return fmt.Errorf("error creating listener: %w", err)
 	}
 
-	networkServer := func() *grpc.Server {
+	networkServer := func() *factory.Server {
 		injector := &authz.Injector{
 			Mode:    authz.Enabled,
 			Verbose: true,
@@ -137,10 +136,8 @@ func runService(ctx context.Context, resources state.State, config *runtime.APIS
 		return factory.NewServer(
 			router,
 			factory.WithDefaultLog(),
+			factory.WithTLSConfig(serverTLSConfig),
 			factory.ServerOptions(
-				grpc.Creds(
-					credentials.NewTLS(serverTLSConfig),
-				),
 				grpc.ForceServerCodecV2(proxy.Codec()),
 				grpc.UnknownServiceHandler(
 					proxy.TransparentHandler(
