@@ -362,13 +362,15 @@ func TestBGPInstanceConfigValidate(t *testing.T) {
 				cfg.BGPVRF = "vrf-workload"
 				cfg.BGPLocalASN = 65001
 				cfg.BGPNeighborConfigs = []network.BGPNeighborConfig{{
-					NeighborAddressConfig: meta.Addr{Addr: netip.MustParseAddr("192.0.2.1")},
-					NeighborBFDConfig:     &network.BGPBFDConfig{},
+					NeighborLinkConfig: "enp0s1",
+					NeighborBFDConfig: &network.BGPBFDConfig{
+						BFDTransmitInterval: 100 * time.Millisecond,
+						BFDReceiveInterval:  100 * time.Millisecond,
+					},
 				}}
 
 				return cfg
 			},
-			expectedError: "neighbor[0]: bfd is not supported for VRF-bound BGP instances",
 		},
 		{
 			name: "graceful restart notification without enabled",
