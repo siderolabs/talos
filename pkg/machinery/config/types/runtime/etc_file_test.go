@@ -87,6 +87,11 @@ func TestEtcFileValidate(t *testing.T) {
 			expectedError: `user etc file "xattr.conf" is managed by Talos`,
 		},
 		{
+			name:          "modprobe.conf",
+			configName:    "modprobe.conf",
+			expectedError: `user etc file "modprobe.conf" is managed by Talos`,
+		},
+		{
 			name:          "cri prefix",
 			configName:    "cri/conf.d/foo.part",
 			expectedError: `user etc file "cri/conf.d/foo.part" is managed by Talos`,

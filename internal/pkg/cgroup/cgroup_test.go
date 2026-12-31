@@ -29,9 +29,10 @@ func TestCPUWeightDefaults(t *testing.T) {
 	t.Parallel()
 
 	for name, millicores := range map[string]int{
-		constants.CgroupSystemDebug: constants.CgroupSystemDebugMillicores,
-		constants.CgroupExtensions:  constants.CgroupExtensionsMillicores,
-		constants.CgroupInstaller:   constants.CgroupInstallerMillicores,
+		constants.CgroupSystemDebug:    constants.CgroupSystemDebugMillicores,
+		constants.CgroupExtensions:     constants.CgroupExtensionsMillicores,
+		constants.CgroupInstaller:      constants.CgroupInstallerMillicores,
+		constants.CgroupUsermodeHelper: constants.CgroupUsermodeHelperMillicores,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

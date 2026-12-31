@@ -567,6 +567,28 @@ FROM machined-build-${TARGETARCH} AS machined-build
 FROM scratch AS machined
 COPY --link --from=machined-build /machined /machined
 
+# The usermode-helper target builds the kernel static usermode helper binary.
+
+FROM talos-base AS usermode-helper-build-amd64
+WORKDIR /src/internal/app/usermode-helper
+ARG GO_BUILDFLAGS
+ARG GO_LDFLAGS
+ARG GOAMD64
+RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=amd64 GOAMD64=${GOAMD64} go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS}" -o /usermode-helper
+RUN chmod +x /usermode-helper
+
+FROM talos-base AS usermode-helper-build-arm64
+WORKDIR /src/internal/app/usermode-helper
+ARG GO_BUILDFLAGS
+ARG GO_LDFLAGS
+RUN --mount=type=cache,target=/.cache,id=talos/.cache GOOS=linux GOARCH=arm64 go build ${GO_BUILDFLAGS} -ldflags "${GO_LDFLAGS}" -o /usermode-helper
+RUN chmod +x /usermode-helper
+
+FROM usermode-helper-build-${TARGETARCH} AS usermode-helper-build
+
+FROM scratch AS usermode-helper
+COPY --link --from=usermode-helper-build /usermode-helper /usermode-helper
+
 # The labeled-squashfs target builds a build-time helper that walks the rootfs,
 # resolves each path's SELinux context against file_contexts, and invokes
 # mksquashfs with the labels supplied as pseudo-file definitions. This avoids
@@ -833,6 +855,7 @@ COPY --link --from=pkg-kmod-amd64 /usr/bin/kmod /rootfs/usr/bin/modprobe
 COPY --link --from=pkg-kmod-amd64 usr/share/spdx/kmod.spdx.json /rootfs/usr/share/spdx/kmod.spdx.json
 COPY --link --from=modules-amd64 /usr/lib/modules /rootfs/usr/lib/modules
 COPY --link --from=machined-build-amd64 /machined /rootfs/usr/bin/init
+COPY --link --from=usermode-helper-build-amd64 /usermode-helper /rootfs/usr/bin/usermode-helper
 
 RUN <<END
     # the orderly_poweroff call by the kernel will call '/sbin/poweroff'
@@ -926,6 +949,7 @@ COPY --link --from=pkg-kmod-arm64 /usr/bin/kmod /rootfs/usr/bin/modprobe
 COPY --link --from=pkg-kmod-arm64 /usr/share/spdx/kmod.spdx.json /rootfs/usr/share/spdx/kmod.spdx.json
 COPY --link --from=modules-arm64 /usr/lib/modules /rootfs/usr/lib/modules
 COPY --link --from=machined-build-arm64 /machined /rootfs/usr/bin/init
+COPY --link --from=usermode-helper-build-arm64 /usermode-helper /rootfs/usr/bin/usermode-helper
 
 RUN <<END
     # the orderly_poweroff call by the kernel will call '/sbin/poweroff'

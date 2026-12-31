@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/siderolabs/talos/internal/app/modprobe"
-	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
 )
 
 func TestModuleNameFromArgs(t *testing.T) {
@@ -131,29 +130,6 @@ func TestLookupModule(t *testing.T) {
 
 	_, err = modprobe.LookupModule(t.TempDir(), "btrfs")
 	require.Error(t, err)
-}
-
-func TestParametersFor(t *testing.T) {
-	t.Parallel()
-
-	newSpec := func(name string, parameters ...string) *runtime.KernelModuleSpec {
-		spec := runtime.NewKernelModuleSpec(runtime.NamespaceName, name)
-		spec.TypedSpec().Name = name
-		spec.TypedSpec().Parameters = parameters
-
-		return spec
-	}
-
-	specs := []*runtime.KernelModuleSpec{
-		newSpec("dm-thin-pool", "foo=bar", "baz=1"),
-		newSpec("tc90522"),
-	}
-
-	assert.Equal(t, []string{"foo=bar", "baz=1"}, modprobe.ParametersFor(specs, "dm-thin-pool"))
-	assert.Equal(t, []string{"foo=bar", "baz=1"}, modprobe.ParametersFor(specs, "dm_thin_pool"))
-	assert.Empty(t, modprobe.ParametersFor(specs, "tc90522"))
-	assert.Empty(t, modprobe.ParametersFor(specs, "drbd_transport_tcp"))
-	assert.Empty(t, modprobe.ParametersFor(nil, "dm-thin-pool"))
 }
 
 func TestValidModuleName(t *testing.T) {
