@@ -4,7 +4,11 @@
 
 package config
 
-import "github.com/siderolabs/crypto/x509"
+import (
+	"time"
+
+	"github.com/siderolabs/crypto/x509"
+)
 
 // LegacyCRICustomizationConfigName is the name assigned to the legacy
 // /etc/cri/conf.d/20-customization.part machine file.
@@ -52,6 +56,7 @@ type RegistryMirrorConfig interface {
 type RegistryEndpointConfig interface {
 	Endpoint() string
 	OverridePath() bool
+	DialTimeout() time.Duration
 }
 
 // RegistryAuthConfig specifies authentication configuration for a registry.

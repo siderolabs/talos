@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	stdx509 "crypto/x509"
 	"fmt"
+	"time"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/resource/meta"
@@ -106,8 +107,9 @@ func (r *RegistryMirrorConfig) Endpoints() []config2.RegistryEndpointConfig {
 //
 //gotagsrewrite:gen
 type RegistryEndpointConfig struct {
-	EndpointEndpoint     string `yaml:"endpoint" protobuf:"1"`
-	EndpointOverridePath bool   `yaml:"overridePath" protobuf:"2"`
+	EndpointEndpoint     string        `yaml:"endpoint" protobuf:"1"`
+	EndpointOverridePath bool          `yaml:"overridePath" protobuf:"2"`
+	EndpointDialTimeout  time.Duration `yaml:"dialTimeout,omitempty" protobuf:"3"`
 }
 
 // Endpoint implements the Registries interface.
@@ -118,6 +120,11 @@ func (r RegistryEndpointConfig) Endpoint() string {
 // OverridePath implements the Registries interface.
 func (r RegistryEndpointConfig) OverridePath() bool {
 	return r.EndpointOverridePath
+}
+
+// DialTimeout implements the Registries interface.
+func (r RegistryEndpointConfig) DialTimeout() time.Duration {
+	return r.EndpointDialTimeout
 }
 
 // RegistryAuthConfig specifies authentication configuration for a registry.

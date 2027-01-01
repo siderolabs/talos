@@ -122,6 +122,10 @@ func GenerateHosts(cfg cri.Registries, basePath string) (*HostsConfig, error) {
 				OverridePath: endpoint.OverridePath(),
 			}
 
+			if dialTimeout := endpoint.DialTimeout(); dialTimeout > 0 {
+				hostEntry.DialTimeout = dialTimeout.String()
+			}
+
 			configureEndpoint(u.Host, directoryName, &hostEntry.HostToml, directory)
 
 			hostsConfig.HostEntries = append(hostsConfig.HostEntries, hostEntry)
@@ -329,4 +333,5 @@ type HostToml struct {
 	CACert       string      `toml:"ca,omitempty"`
 	Client       [][2]string `toml:"client,omitempty"`
 	SkipVerify   bool        `toml:"skip_verify,omitempty"`
+	DialTimeout  string      `toml:"dial_timeout,omitempty"`
 }

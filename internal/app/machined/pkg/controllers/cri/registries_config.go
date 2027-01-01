@@ -100,6 +100,7 @@ func (ctrl *RegistriesConfigController) Run(ctx context.Context, r controller.Ru
 								return cri.RegistryEndpointConfig{
 									EndpointEndpoint:     endpoint.Endpoint(),
 									EndpointOverridePath: endpoint.OverridePath(),
+									EndpointDialTimeout:  endpoint.DialTimeout(),
 								}
 							},
 						),

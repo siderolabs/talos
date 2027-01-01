@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/siderolabs/gen/ensure"
 	"github.com/stretchr/testify/assert"
@@ -34,6 +35,7 @@ func TestRegistryMirrorConfigMarshalStability(t *testing.T) {
 		{
 			EndpointURL:          meta.URL{URL: ensure.Value(url.Parse("http://my-harbor/v2/registry-k8s.io/"))},
 			EndpointOverridePath: new(true),
+			EndpointDialTimeout:  5 * time.Second,
 		},
 	}
 
@@ -66,6 +68,7 @@ func TestRegistryMirrorConfigUnmarshal(t *testing.T) {
 			{
 				EndpointURL:          meta.URL{URL: ensure.Value(url.Parse("http://my-harbor/v2/registry-k8s.io/"))},
 				EndpointOverridePath: new(true),
+				EndpointDialTimeout:  5 * time.Second,
 			},
 		},
 	}, docs[0])
@@ -118,6 +121,22 @@ func TestRegistryMirrorConfigValidate(t *testing.T) {
 			},
 
 			expectedError: "endpoints[0].url has unsupported scheme: \"ftp\"",
+		},
+		{
+			name: "negative dialTimeout",
+			cfg: func() *cri.RegistryMirrorConfigV1Alpha1 {
+				cfg := cri.NewRegistryMirrorConfigV1Alpha1("docker.io")
+				cfg.RegistryEndpoints = []cri.RegistryEndpoint{
+					{
+						EndpointURL:         meta.URL{URL: ensure.Value(url.Parse("https://my-registry.local:5000"))},
+						EndpointDialTimeout: -time.Second,
+					},
+				}
+
+				return cfg
+			},
+
+			expectedError: "endpoints[0].dialTimeout must not be negative",
 		},
 		{
 			name: "valid empty endpoints",

@@ -2562,6 +2562,14 @@
           "description": "Use endpoint path as supplied, without adding /v2/ suffix.\n",
           "markdownDescription": "Use endpoint path as supplied, without adding `/v2/` suffix.",
           "x-intellij-html-description": "\u003cp\u003eUse endpoint path as supplied, without adding \u003ccode\u003e/v2/\u003c/code\u003e suffix.\u003c/p\u003e\n"
+        },
+        "dialTimeout": {
+          "type": "string",
+          "pattern": "^[-+]?(((\\d+(\\.\\d*)?|\\d*(\\.\\d+)+)([nuµm]?s|m|h))|0)+$",
+          "title": "dialTimeout",
+          "description": "Optional timeout for dialing the registry mirror endpoint.\nField format accepts any Go time.Duration format (‘5s’, ‘500ms’, ‘1m’).\nWhen unset or zero, containerd’s default (30s) is used.\n",
+          "markdownDescription": "Optional timeout for dialing the registry mirror endpoint.\nField format accepts any Go time.Duration format ('5s', '500ms', '1m').\nWhen unset or zero, containerd's default (30s) is used.",
+          "x-intellij-html-description": "\u003cp\u003eOptional timeout for dialing the registry mirror endpoint.\nField format accepts any Go time.Duration format (\u0026lsquo;5s\u0026rsquo;, \u0026lsquo;500ms\u0026rsquo;, \u0026lsquo;1m\u0026rsquo;).\nWhen unset or zero, containerd\u0026rsquo;s default (30s) is used.\u003c/p\u003e\n"
         }
       },
       "additionalProperties": false,
