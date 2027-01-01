@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	machineruntime "github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
@@ -41,9 +43,9 @@ func prettySize(raw string) string {
 // LVMScanner is the subset of internal/pkg/lvm.LVM used by LVMScanController.
 // Splitting it out lets tests inject a fake without touching /sbin/lvm.
 type LVMScanner interface {
-	VGS(ctx context.Context) ([]lvm.VG, error)
-	PVS(ctx context.Context) ([]lvm.PV, error)
-	LVS(ctx context.Context) ([]lvm.LV, error)
+	VGS(ctx context.Context, opts lvm.VGSOptions) ([]lvm.VG, error)
+	PVS(ctx context.Context, opts lvm.PVSOptions) ([]lvm.PV, error)
+	LVS(ctx context.Context, opts lvm.LVSOptions) ([]lvm.LV, error)
 }
 
 // LVMScanController owns LVMVolumeGroupStatus / LVMPhysicalVolumeStatus /
@@ -64,6 +66,11 @@ func (ctrl *LVMScanController) Name() string {
 // Inputs implements controller.Controller interface.
 func (ctrl *LVMScanController) Inputs() []controller.Input {
 	return []controller.Input{
+		{
+			Namespace: block.NamespaceName,
+			Type:      block.DiscoveredVolumeType,
+			Kind:      controller.InputWeak,
+		},
 		{
 			Namespace: storage.NamespaceName,
 			Type:      storage.LVMRefreshRequestType,
@@ -126,15 +133,36 @@ func (ctrl *LVMScanController) Run(ctx context.Context, r controller.Runtime, lo
 	}
 }
 
-// lvmScanTimeout bounds a single vgs/pvs/lvs run, so a device that never
-// answers doesn't stop LVM status refreshes on the node for good.
+var excludedLVMDevice = regexp.MustCompile(`^/dev/(drbd|nbd|rbd|zd)[0-9]+(p[0-9]+)?$`)
+
+func skipLVMDevice(spec *block.DiscoveredVolumeSpec) bool {
+	return spec.DevPath == "" || excludedLVMDevice.MatchString(spec.DevPath)
+}
+
 const lvmScanTimeout = time.Minute
 
 func (ctrl *LVMScanController) scan(ctx context.Context, r controller.Runtime, logger *zap.Logger) error {
+	volumes, err := safe.ReaderListAll[*block.DiscoveredVolume](ctx, r)
+	if err != nil {
+		return fmt.Errorf("list discovered volumes: %w", err)
+	}
+
+	var devices []string
+
+	for volume := range volumes.All() {
+		if spec := volume.TypedSpec(); spec.Name == "lvm2-pv" && !skipLVMDevice(spec) {
+			devices = append(devices, spec.DevPath)
+		}
+	}
+
+	if len(devices) == 0 {
+		return ctrl.applyReports(ctx, r, nil, nil, nil)
+	}
+
 	scanCtx, cancel := context.WithTimeout(ctx, lvmScanTimeout)
 	defer cancel()
 
-	vgs, err := ctrl.LVM.VGS(scanCtx)
+	vgs, err := ctrl.LVM.VGS(scanCtx, lvm.VGSOptions{Devices: devices})
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			logger.Debug("lvm binary not found; skipping LVM scan")
@@ -145,16 +173,20 @@ func (ctrl *LVMScanController) scan(ctx context.Context, r controller.Runtime, l
 		return fmt.Errorf("vgs: %w", err)
 	}
 
-	pvs, err := ctrl.LVM.PVS(scanCtx)
+	pvs, err := ctrl.LVM.PVS(scanCtx, lvm.PVSOptions{Devices: devices})
 	if err != nil {
 		return fmt.Errorf("pvs: %w", err)
 	}
 
-	lvs, err := ctrl.LVM.LVS(scanCtx)
+	lvs, err := ctrl.LVM.LVS(scanCtx, lvm.LVSOptions{Devices: devices})
 	if err != nil {
 		return fmt.Errorf("lvs: %w", err)
 	}
 
+	return ctrl.applyReports(ctx, r, vgs, pvs, lvs)
+}
+
+func (ctrl *LVMScanController) applyReports(ctx context.Context, r controller.Runtime, vgs []lvm.VG, pvs []lvm.PV, lvs []lvm.LV) error {
 	if err := ctrl.applyVGs(ctx, r, vgs); err != nil {
 		return err
 	}

@@ -147,6 +147,27 @@ func (suite *LVMActivationSuite) assertActivatedThroughMap() {
 	suite.Assert().ElementsMatch([]string{"/dev/sdi", "/dev/sdj"}, suite.lvm.forgotten)
 }
 
+func (suite *LVMActivationSuite) TestExcludedPVs() {
+	for _, id := range []string{"drbd1000", "nbd0p1", "rbd0", "zd16p2", "vda1"} {
+		suite.createPV(id)
+	}
+
+	suite.startController()
+	suite.Require().Eventually(func() bool {
+		suite.lvm.mu.Lock()
+		defer suite.lvm.mu.Unlock()
+
+		return slices.Contains(suite.lvm.autoScans, "/dev/vda1")
+	}, 2*time.Second, 50*time.Millisecond)
+
+	suite.lvm.mu.Lock()
+	defer suite.lvm.mu.Unlock()
+
+	for _, path := range suite.lvm.autoScans {
+		suite.Equal("/dev/vda1", path)
+	}
+}
+
 func (suite *LVMActivationSuite) TestMultipathActivatesThroughMap() {
 	suite.createPathDisk("sdi")
 	suite.createPathDisk("sdj")

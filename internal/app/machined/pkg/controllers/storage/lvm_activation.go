@@ -165,7 +165,7 @@ func (ctrl *LVMActivationController) Run(ctx context.Context, r controller.Runti
 		pathPVs := map[string][]string{}
 
 		for dv := range discoveredVolumes.All() {
-			if dv.TypedSpec().Name != "lvm2-pv" {
+			if skipLVMDevice(dv.TypedSpec()) || dv.TypedSpec().Name != "lvm2-pv" {
 				continue
 			}
 
@@ -177,6 +177,10 @@ func (ctrl *LVMActivationController) Run(ctx context.Context, r controller.Runti
 		var multiErr error
 
 		for dv := range discoveredVolumes.All() {
+			if skipLVMDevice(dv.TypedSpec()) {
+				continue
+			}
+
 			if dv.TypedSpec().Name != "lvm2-pv" {
 				// Only activate pre-existing LVM volumes, not ones just formatted.
 				ctrl.seenVolumes[dv.Metadata().ID()] = struct{}{}

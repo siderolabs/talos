@@ -16,35 +16,43 @@ import (
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/ctest"
 	storagectrl "github.com/siderolabs/talos/internal/app/machined/pkg/controllers/storage"
 	"github.com/siderolabs/talos/internal/pkg/lvm"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	storageres "github.com/siderolabs/talos/pkg/machinery/resources/storage"
 )
 
 // fakeScanner returns canned vgs/pvs/lvs results for LVMScanController tests.
 type fakeScanner struct {
-	mu sync.Mutex
+	mu    sync.Mutex
+	calls [][]string
 
 	vgs []lvm.VG
 	pvs []lvm.PV
 	lvs []lvm.LV
 }
 
-func (f *fakeScanner) VGS(context.Context) ([]lvm.VG, error) {
+func (f *fakeScanner) VGS(_ context.Context, opts lvm.VGSOptions) ([]lvm.VG, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	f.calls = append(f.calls, opts.Devices)
 
 	return append([]lvm.VG(nil), f.vgs...), nil
 }
 
-func (f *fakeScanner) PVS(context.Context) ([]lvm.PV, error) {
+func (f *fakeScanner) PVS(_ context.Context, opts lvm.PVSOptions) ([]lvm.PV, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	f.calls = append(f.calls, opts.Devices)
 
 	return append([]lvm.PV(nil), f.pvs...), nil
 }
 
-func (f *fakeScanner) LVS(context.Context) ([]lvm.LV, error) {
+func (f *fakeScanner) LVS(_ context.Context, opts lvm.LVSOptions) ([]lvm.LV, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	f.calls = append(f.calls, opts.Devices)
 
 	return append([]lvm.LV(nil), f.lvs...), nil
 }
@@ -53,6 +61,7 @@ func (f *fakeScanner) set(vgs []lvm.VG, pvs []lvm.PV, lvs []lvm.LV) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	f.calls = nil
 	f.vgs, f.pvs, f.lvs = vgs, pvs, lvs
 }
 
@@ -65,6 +74,15 @@ type LVMScanSuite struct {
 func (suite *LVMScanSuite) SetupTest() {
 	suite.scanner.set(nil, nil, nil)
 	suite.DefaultSuite.SetupTest()
+}
+
+func (suite *LVMScanSuite) discover(id, name string) *block.DiscoveredVolume {
+	volume := block.NewDiscoveredVolume(block.NamespaceName, id)
+	volume.TypedSpec().DevPath = "/dev/" + id
+	volume.TypedSpec().Name = name
+	suite.Create(volume)
+
+	return volume
 }
 
 func (suite *LVMScanSuite) bumpRefresh(req int) {
@@ -91,6 +109,16 @@ func (suite *LVMScanSuite) TestEmitsStatusesFromScanResults() {
 		lvUUID = "00000000-1111-2222-3333-61a88916eddf"
 	)
 
+	suite.discover("sda1", "lvm2-pv")
+	suite.discover("dm-0", "lvm2-pv")
+	suite.discover("sda", "gpt")
+	suite.discover("sdb", "xfs")
+	suite.discover("sdc", "")
+	suite.discover("drbd1000", "lvm2-pv")
+	suite.discover("nbd0", "lvm2-pv")
+	suite.discover("rbd0", "lvm2-pv")
+	suite.discover("zd0", "lvm2-pv")
+
 	suite.scanner.set(
 		[]lvm.VG{{Name: "vg0", UUID: vgUUID, Size: "1000"}},
 		[]lvm.PV{{Device: "/dev/sda1", VGName: "vg0", UUID: pvUUID, Size: "500"}},
@@ -114,6 +142,15 @@ func (suite *LVMScanSuite) TestEmitsStatusesFromScanResults() {
 		asrt.Equal("vg0", lv.TypedSpec().VGName)
 		asrt.Equal(lvUUID, lv.TypedSpec().UUID)
 	})
+
+	suite.scanner.mu.Lock()
+	defer suite.scanner.mu.Unlock()
+
+	suite.Require().Len(suite.scanner.calls, 3)
+
+	for _, devices := range suite.scanner.calls {
+		suite.ElementsMatch([]string{"/dev/sda1", "/dev/dm-0"}, devices)
+	}
 }
 
 func (suite *LVMScanSuite) TestFiltersOrphanPVsWithEmptyUUID() {
@@ -121,6 +158,7 @@ func (suite *LVMScanSuite) TestFiltersOrphanPVsWithEmptyUUID() {
 	// empty UUID and must not produce resources.
 	const orphanPVUUID = "00000000-1111-2222-3333-dbad2ea86b86"
 
+	suite.discover("sdb1", "lvm2-pv")
 	suite.scanner.set(
 		nil,
 		[]lvm.PV{
@@ -140,6 +178,7 @@ func (suite *LVMScanSuite) TestFiltersOrphanPVsWithEmptyUUID() {
 }
 
 func (suite *LVMScanSuite) TestStaleResourcesAreCleanedUp() {
+	pv := suite.discover("sda1", "lvm2-pv")
 	suite.scanner.set(
 		[]lvm.VG{{Name: "vg0", UUID: "00000000-1111-2222-3333-a9a231487d2c"}},
 		nil,
@@ -150,12 +189,17 @@ func (suite *LVMScanSuite) TestStaleResourcesAreCleanedUp() {
 
 	ctest.AssertResource(suite, "vg0", func(*storageres.LVMVolumeGroupStatus, *assert.Assertions) {})
 
-	// VG disappears on next scan; status resource should be cleaned up.
-	suite.scanner.set(nil, nil, nil)
+	suite.discover("nbd0p1", "lvm2-pv")
+	suite.Destroy(pv)
 
 	suite.bumpRefresh(2)
 
 	ctest.AssertNoResource[*storageres.LVMVolumeGroupStatus](suite, "vg0")
+
+	suite.scanner.mu.Lock()
+	defer suite.scanner.mu.Unlock()
+
+	suite.Len(suite.scanner.calls, 3)
 }
 
 func TestLVMScanSuite(t *testing.T) {

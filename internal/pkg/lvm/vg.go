@@ -43,10 +43,14 @@ type VG struct {
 	Tags             Tags   `json:"vg_tags"`
 }
 
+type VGSOptions struct {
+	Devices []string
+}
+
 // VGS runs `lvm vgs -a -o +all --reportformat json --units b --nosuffix`
 // and returns the parsed records.
-func (lvm *LVM) VGS(ctx context.Context) ([]VG, error) {
-	out, err := lvm.run(ctx, "vgs", commonReportArgs...)
+func (lvm *LVM) VGS(ctx context.Context, opts VGSOptions) ([]VG, error) {
+	out, err := lvm.run(ctx, "vgs", commonReportArgs(opts.Devices)...)
 	if err != nil {
 		return nil, err
 	}
