@@ -265,6 +265,7 @@ func (ctrl *Controller) Run(ctx context.Context, drainer *runtime.Drainer) error
 		&cluster.AffiliateMergeController{},
 		cluster.NewConfigController(),
 		&cluster.DiscoveryServiceController{},
+		&cluster.NodeTopologyController{},
 		&cluster.EndpointController{},
 		cluster.NewInfoController(),
 		&cluster.KubernetesPullController{},

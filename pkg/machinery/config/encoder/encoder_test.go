@@ -5,6 +5,7 @@
 package encoder_test
 
 import (
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -542,6 +543,34 @@ func (suite *EncoderSuite) TestConcurrent() {
 	}
 
 	wg.Wait()
+}
+
+func (suite *EncoderSuite) TestNonStringMapKeyOrder() {
+	type doc struct {
+		Networks map[netip.Prefix]string `yaml:"networks"`
+	}
+
+	in := doc{Networks: map[netip.Prefix]string{}}
+
+	for _, p := range []string{"172.21.0.0/16", "10.0.0.0/8", "192.168.0.0/24", "172.20.0.0/16", "fd00::/64"} {
+		in.Networks[netip.MustParsePrefix(p)] = p
+	}
+
+	expected := `networks:
+    10.0.0.0/8: 10.0.0.0/8
+    172.20.0.0/16: 172.20.0.0/16
+    172.21.0.0/16: 172.21.0.0/16
+    192.168.0.0/24: 192.168.0.0/24
+    fd00::/64: fd00::/64
+`
+
+	// repeat, as map iteration is randomized
+	for range 20 {
+		out, err := encoder.NewEncoder(in, encoder.WithComments(encoder.CommentsAll)).Encode()
+		suite.Require().NoError(err)
+
+		suite.Assert().Equal(expected, string(out))
+	}
 }
 
 func decodeToMap(data []byte) (map[any]any, error) {

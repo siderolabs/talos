@@ -525,6 +525,7 @@ func pbAffiliate(affiliate *cluster.AffiliateSpec) *pb.Affiliate {
 		OperatingSystem: affiliate.OperatingSystem,
 		Kubespan:        kubeSpan,
 		ControlPlane:    controlPlaneToPb(affiliate.ControlPlane),
+		Topology:        topologyToPb(affiliate.Topology),
 	}
 }
 
@@ -535,6 +536,18 @@ func controlPlaneToPb(data *cluster.ControlPlane) *pb.ControlPlane {
 	}
 
 	return &pb.ControlPlane{ApiServerPort: uint32(data.APIServerPort)}
+}
+
+func topologyToPb(data *cluster.TopologySpec) *pb.Topology {
+	if data == nil {
+		return nil
+	}
+
+	return &pb.Topology{
+		Provider: data.Provider,
+		Region:   data.Region,
+		Zone:     data.Zone,
+	}
 }
 
 // affiliateToPbEndpoint converts the affiliate's own KubeSpan endpoints into protobuf form, returning nil when
@@ -631,6 +644,7 @@ func NewAffiliateSpec(affiliate *pb.Affiliate, endpoints []*pb.Endpoint) cluster
 		OperatingSystem: affiliate.OperatingSystem,
 		MachineType:     takeResult(machine.ParseType(affiliate.MachineType)), // ignore parse error (machine.TypeUnknown)
 		ControlPlane:    controlPlaneFromPb(affiliate.ControlPlane),
+		Topology:        topologyFromPb(affiliate.Topology),
 	}
 
 	result.Addresses = make([]netip.Addr, 0, len(affiliate.Addresses))
@@ -689,6 +703,18 @@ func controlPlaneFromPb(plane *pb.ControlPlane) *cluster.ControlPlane {
 	}
 
 	return &cluster.ControlPlane{APIServerPort: int(plane.ApiServerPort)}
+}
+
+func topologyFromPb(topology *pb.Topology) *cluster.TopologySpec {
+	if topology == nil {
+		return nil
+	}
+
+	return &cluster.TopologySpec{
+		Provider: topology.Provider,
+		Region:   topology.Region,
+		Zone:     topology.Zone,
+	}
 }
 
 func takeResult[T any](arg1 T, _ error) T {

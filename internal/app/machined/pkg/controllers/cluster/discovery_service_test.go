@@ -92,6 +92,7 @@ func (suite *DiscoveryServiceSuite) TestReconcile() {
 			ExcludeAdvertisedNetworks: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")},
 		},
 		ControlPlane: &cluster.ControlPlane{APIServerPort: 6443},
+		Topology:     &cluster.TopologySpec{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"},
 	}
 	suite.Create(localAffiliate)
 
@@ -151,6 +152,7 @@ func (suite *DiscoveryServiceSuite) TestReconcile() {
 				},
 			},
 			ControlPlane: &pb.ControlPlane{ApiServerPort: 6443},
+			Topology:     &pb.Topology{Provider: "aws", Region: "us-east-1", Zone: "us-east-1a"},
 		}, affiliates[0].Affiliate))
 		suite.Assert().True(proto.Equal(
 			&pb.Endpoint{
