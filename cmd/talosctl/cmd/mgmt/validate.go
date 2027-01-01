@@ -11,14 +11,16 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/runtime"
 	"github.com/siderolabs/talos/pkg/cli"
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 )
 
 var (
-	validateConfigArg string
-	validateModeArg   string
-	validateStrictArg bool
+	validateConfigArg       string
+	validateModeArg         string
+	validateStrictArg       bool
+	validateTalosVersionArg string
 )
 
 // validateCmd reads in a userData file and attempts to parse it.
@@ -41,6 +43,14 @@ var validateCmd = &cobra.Command{
 		opts := []validation.Option{validation.WithLocal()}
 		if validateStrictArg {
 			opts = append(opts, validation.WithStrict())
+		}
+
+		if validateTalosVersionArg != "" {
+			if _, err = config.ParseContractFromVersion(validateTalosVersionArg); err != nil {
+				return fmt.Errorf("invalid talos-version: %w", err)
+			}
+
+			opts = append(opts, validation.WithTalosVersion(validateTalosVersionArg))
 		}
 
 		warnings, err := cfg.ValidateAsClient(mode, opts...)
@@ -69,5 +79,12 @@ func init() {
 	)
 	cli.Should(validateCmd.MarkFlagRequired("mode"))
 	validateCmd.Flags().BoolVarP(&validateStrictArg, "strict", "", false, "treat validation warnings as errors")
+	validateCmd.Flags().StringVar(
+		&validateTalosVersionArg,
+		"talos-version",
+		"",
+		"the Talos version the config is for (e.g. v1.14): "+
+			"warn about each deprecated field that version has replaced",
+	)
 	addCommand(validateCmd)
 }

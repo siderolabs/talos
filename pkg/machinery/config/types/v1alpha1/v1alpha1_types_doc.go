@@ -39,7 +39,10 @@ func (Config) Doc() *encoder.Doc {
 					"no",
 				},
 			},
-			{},
+			{
+				Deprecated:      "Not supported anymore.",
+				DeprecatedSince: "v1.5",
+			},
 			{
 				Name:        "machine",
 				Type:        "MachineConfig",
@@ -113,19 +116,58 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Extra certificate subject alternative names for the machine's certificate.\nBy default, all non-loopback interface IPs are automatically added to the certificate's SANs.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Extra certificate subject alternative names for the machine's certificate." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeControllerManagerConfig`/`KubeSchedulerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeStaticPodConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "All fields within NetworkConfig are deprecated. Use multi-document network config types instead: HostnameConfig, LinkConfig, ResolverConfig, StaticHostConfig, KubeSpanConfig.",
+				DeprecatedSince: "v1.13",
+			},
+			{
+				Deprecated:      "Use 'UserVolumeConfig' instead.",
+				DeprecatedSince: "v1.10",
+			},
+			{
+				Deprecated:      "Use the 'UnattendedInstallConfig' multi-document config instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use dedicated configuration documents such as EtcFileConfig and CRICustomizationConfig instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'EnvironmentConfig' instead.",
+				DeprecatedSince: "v1.13",
+			},
+			{
+				Deprecated:      "Use 'TimeSyncConfig' instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use 'SysctlConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'SysfsConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `Registry*Config` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `VolumeConfig` instead.",
+				DeprecatedSince: "v1.11",
+			},
 			{
 				Name:        "features",
 				Type:        "FeaturesConfig",
@@ -133,7 +175,10 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Features describe individual Talos features that can be switched on or off.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Features describe individual Talos features that can be switched on or off." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
+			{
+				Deprecated:      "Use `UdevRulesConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "logging",
 				Type:        "LoggingConfig",
@@ -141,12 +186,30 @@ func (MachineConfig) Doc() *encoder.Doc {
 				Description: "Configures the logging system.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Configures the logging system." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use 'KernelModuleConfig' instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use SeccompProfileConfig documents instead.",
+				DeprecatedSince: "v1.15",
+			},
+			{
+				Deprecated:      "Use the CRIBaseRuntimeSpecConfig configuration document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 		},
 	}
 
@@ -174,11 +237,26 @@ func (ClusterConfig) Doc() *encoder.Doc {
 			},
 		},
 		Fields: []encoder.Doc{
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use 'DiscoveryIdentityConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryIdentityConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeClusterConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeClusterConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeNetworkConfig` and `KubeFlannelCNIConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "token",
 				Type:        "string",
@@ -186,19 +264,58 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "The [bootstrap token](https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/) used to join the cluster.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "The [bootstrap token](https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/) used to join the cluster." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeEtcdEncryptionConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeEtcdEncryptionConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAggregatorCAConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeServiceAccountConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAPIServerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeControllerManagerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeProxyConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeSchedulerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' instead",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `EtcdCAConfig` and `EtcdMemberConfig` instead.",
+				DeprecatedSince: "v1.15",
+			},
+			{
+				Deprecated:      "Use `KubeCoreDNSConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "externalCloudProvider",
 				Type:        "ExternalCloudProviderConfig",
@@ -206,9 +323,18 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "External cloud provider configuration.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "External cloud provider configuration." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use `KubeExternalManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeExternalManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeInlineManifestConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "adminKubeconfig",
 				Type:        "AdminKubeconfigConfig",
@@ -216,8 +342,14 @@ func (ClusterConfig) Doc() *encoder.Doc {
 				Description: "Settings for admin kubeconfig generation.\nCertificate lifetime can be configured.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Settings for admin kubeconfig generation." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
+			{
+				Deprecated:      "use `allowSchedulingOnControlPlanes` instead, or `KubeNodeConfig` since Talos v1.14.",
+				DeprecatedSince: "v1.2",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
 		},
 	}
 
@@ -331,10 +463,22 @@ func (FeaturesConfig) Doc() *encoder.Doc {
 			},
 		},
 		Fields: []encoder.Doc{
-			{},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Ignored, RBAC is always enabled.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "use HostnameConfig instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "use KubeTalosAPIAccessConfig instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Ignored, the check is always enabled.",
+				DeprecatedSince: "v1.12",
+			},
 			{
 				Name:        "trustdCheckExtKeyUsage",
 				Type:        "bool",
@@ -349,9 +493,18 @@ func (FeaturesConfig) Doc() *encoder.Doc {
 				Description: "Enable XFS project quota support for EPHEMERAL partition and user disks.\nAlso enables kubelet tracking of ephemeral disk usage in the kubelet via quota.",
 				Comments:    [3]string{"" /* encoder.HeadComment */, "Enable XFS project quota support for EPHEMERAL partition and user disks." /* encoder.LineComment */, "" /* encoder.FootComment */},
 			},
-			{},
-			{},
-			{},
+			{
+				Deprecated:      "Use KubePrismConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use ResolverConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use ImageCacheConfig document instead.",
+				DeprecatedSince: "v1.14",
+			},
 			{
 				Name:        "nodeAddressSortAlgorithm",
 				Type:        "string",
@@ -436,6 +589,327 @@ func (LoggingDestination) Doc() *encoder.Doc {
 	}
 
 	return doc
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (MachineControlPlaneConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use `KubeControllerManagerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeSchedulerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (KubeletConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "removed in multi-doc config.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{},
+			{
+				Deprecated:      "use `KubeletConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "use `KubeNodeConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "locked to true in multi-doc config.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (NetworkConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "use `HostnameConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "use multi-doc network config.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `ResolverConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `ResolverConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `StaticHostConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `KubeSpanConfig` document instead.",
+				DeprecatedSince: "v1.13",
+			},
+			{
+				Deprecated:      "Use `ResolverConfig` instead.",
+				DeprecatedSince: "v1.12",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (InstallConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{},
+			{
+				Deprecated:      "Use Image Factory/imager instead to build a proper installer.",
+				DeprecatedSince: "v1.12",
+			},
+			{},
+			{
+				Deprecated:      "Use custom `InstallImage` instead.",
+				DeprecatedSince: "v1.6",
+			},
+			{
+				Deprecated:      "It never worked.",
+				DeprecatedSince: "v1.5",
+			},
+			{},
+			{},
+			{},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (ControlPlaneConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{
+				Deprecated:      "Use `KubeAPIServerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (APIServerConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{},
+			{},
+			{},
+			{},
+			{
+				Deprecated:      "Ignored, Kubernetes no longer supports PodSecurityPolicy.",
+				DeprecatedSince: "v1.12",
+			},
+			{
+				Deprecated:      "Use `KubeAdmissionControlConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use `KubeAuditPolicyConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{},
+			{
+				Deprecated:      "Use `KubeAuthorizerConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (EtcdConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{},
+			{},
+			{
+				Deprecated:      "use `advertisedSubnets` instead.",
+				DeprecatedSince: "v1.2",
+			},
+			{},
+			{},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (Device) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{},
+			{},
+			{
+				Deprecated:      "Use `addresses` instead.",
+				DeprecatedSince: "v0.12",
+			},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (Vlan) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{},
+			{
+				Deprecated:      "Use `addresses` instead.",
+				DeprecatedSince: "v0.12",
+			},
+			{},
+			{},
+			{},
+			{},
+			{},
+			{},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (ClusterDiscoveryConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (DiscoveryRegistriesConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (RegistryServiceConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use 'DiscoveryServiceConfig' document instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (UdevConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use `UdevRulesConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (KernelConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use multi-doc `KernelModuleConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
+}
+
+// DeprecatedFields implements encoder.DeprecatedFields.
+func (KernelModuleConfig) DeprecatedFields() *encoder.Doc {
+	return &encoder.Doc{
+		Fields: []encoder.Doc{
+			{
+				Deprecated:      "Use multi-doc `KernelModuleConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+			{
+				Deprecated:      "Use multi-doc `KernelModuleConfig` instead.",
+				DeprecatedSince: "v1.14",
+			},
+		},
+	}
 }
 
 // GetFileDoc returns documentation for the file ./v1alpha1_types_doc.go.

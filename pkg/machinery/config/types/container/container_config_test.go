@@ -20,6 +20,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/merge"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/container"
+	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 )
 
 // load parses a single-document machine configuration and returns the container document.
@@ -208,6 +209,60 @@ func TestContainerConfigDeprecatedUserVolumeMount(t *testing.T) {
 			assert.Equal(t, test.expectedDestination, volume.Destination())
 		})
 	}
+}
+
+func TestContainerConfigDeprecationWarnings(t *testing.T) {
+	t.Parallel()
+
+	const (
+		dependsOnWarning  = "container \"nginx\": .dependsOn is deprecated since Talos v1.15: Use `lifecycle.dependsOn` instead."
+		networksWarning   = "container \"nginx\": .lifecycle.dependsOn.networks is deprecated since Talos v1.15: Use `network` instead."
+		userVolumeWarning = "container \"nginx\": .mounts[0].userVolume is deprecated since Talos v1.15: Use `volume` instead."
+	)
+
+	for _, test := range []struct {
+		name     string
+		doc      string
+		expected []string
+	}{
+		{
+			name:     "dependsOn",
+			doc:      "dependsOn:\n  networks: [addresses]\n",
+			expected: []string{dependsOnWarning},
+		},
+		{
+			name:     "networks",
+			doc:      "lifecycle:\n  dependsOn:\n    networks: [addresses]\n",
+			expected: []string{networksWarning},
+		},
+		{
+			name:     "userVolume",
+			doc:      "mounts:\n  - userVolume:\n      name: data\n      destination: /data\n",
+			expected: []string{userVolumeWarning},
+		},
+		{
+			name: "no deprecated fields",
+			doc:  "lifecycle:\n  dependsOn:\n    network: [addresses]\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := load(t, "apiVersion: v1alpha1\nkind: ContainerConfig\nname: nginx\nimage: nginx@sha256:"+strings.Repeat("a", 64)+"\n"+test.doc)
+
+			warnings, err := cfg.Validate(validationMode{}, validation.WithTalosVersion("v1.14"))
+			require.NoError(t, err)
+			assert.Empty(t, warnings)
+
+			warnings, err = cfg.Validate(validationMode{}, validation.WithTalosVersion("v1.15"))
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, warnings)
+		})
+	}
+
+	_, err := load(t, "apiVersion: v1alpha1\nkind: ContainerConfig\nname: nginx\nimage: nginx\n").
+		Validate(validationMode{}, validation.WithTalosVersion("latest"))
+	require.ErrorContains(t, err, "is not a Talos version")
 }
 
 func TestContainerConfigDigestPinnedDoesNotWarn(t *testing.T) {
