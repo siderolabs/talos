@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/siderolabs/talos/cmd/talosctl/cmd/mgmt/cluster"
+	"github.com/siderolabs/talos/cmd/talosctl/cmd/mgmt/compatibility"
 	"github.com/siderolabs/talos/cmd/talosctl/cmd/mgmt/debug"
 	"github.com/siderolabs/talos/cmd/talosctl/cmd/mgmt/gen"
 	"github.com/siderolabs/talos/cmd/talosctl/cmd/mgmt/inject"
@@ -28,6 +29,7 @@ func addCommand(cmd *cobra.Command) {
 
 func init() {
 	addCommand(cluster.Cmd)
+	addCommand(compatibility.Cmd)
 	addCommand(gen.Cmd)
 	addCommand(debug.Cmd)
 	addCommand(inject.Cmd)
