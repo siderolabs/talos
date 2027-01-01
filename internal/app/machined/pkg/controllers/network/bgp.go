@@ -115,12 +115,12 @@ func (ctrl *BGPController) Run(ctx context.Context, r controller.Runtime, logger
 		case <-refreshCh:
 		}
 
-		failed, restarting, err := ctrl.reconcile(ctx, r, logger)
+		failed, pending, err := ctrl.reconcile(ctx, r, logger)
 		if err != nil {
 			return err
 		}
 
-		refreshCh = restartRefresh(restarting)
+		refreshCh = statusRefresh(pending)
 
 		// failed instances and peers are retried here: a controller restart would also stop the healthy ones
 		//
@@ -139,19 +139,19 @@ func (ctrl *BGPController) Run(ctx context.Context, r controller.Runtime, logger
 	}
 }
 
-// bgpRestartRefreshInterval is how often the peer status is refreshed while a peer is restarting.
-const bgpRestartRefreshInterval = 2 * time.Second
+// bgpStatusRefreshInterval is how often the peer status is refreshed while a peer status is pending.
+const bgpStatusRefreshInterval = 2 * time.Second
 
-// restartRefresh returns a channel which triggers a reconcile while a peer is gracefully restarting.
+// statusRefresh returns a channel which triggers a reconcile while a peer status is pending.
 //
 // GoBGP emits no event when a peer's graceful restart ends at End-of-RIB without a best path change,
-// so the peer status is refreshed until no peer is restarting.
-func restartRefresh(restarting bool) <-chan time.Time {
-	if !restarting {
+// nor when a BFD session comes up, so the peer status is refreshed until neither is pending.
+func statusRefresh(pending bool) <-chan time.Time {
+	if !pending {
 		return nil
 	}
 
-	return time.After(bgpRestartRefreshInterval)
+	return time.After(bgpStatusRefreshInterval)
 }
 
 // signal triggers a reconcile from a gobgp watch callback (non-blocking).
@@ -195,10 +195,10 @@ func instanceOutputs(ctx context.Context, name resource.ID, instance *internalbg
 	}
 }
 
-// reconcile reports whether an instance failed and needs a retry, and whether a peer is gracefully restarting.
+// reconcile reports whether an instance failed and needs a retry, and whether a peer status is pending (see statusRefresh).
 //
 //nolint:gocyclo,cyclop
-func (ctrl *BGPController) reconcile(ctx context.Context, r controller.Runtime, logger *zap.Logger) (failed, restarting bool, err error) {
+func (ctrl *BGPController) reconcile(ctx context.Context, r controller.Runtime, logger *zap.Logger) (failed, pending bool, err error) {
 	configs, err := safe.ReaderListAll[*network.BGPInstanceConfig](ctx, r)
 	if err != nil {
 		return false, false, fmt.Errorf("error listing BGP instance configs: %w", err)
@@ -339,8 +339,11 @@ func (ctrl *BGPController) reconcile(ctx context.Context, r controller.Runtime, 
 		output := instanceOutputs(ctx, name, instance)
 		outputs = append(outputs, output)
 
-		restarting = restarting || slices.ContainsFunc(output.peerStatuses, func(status network.BGPPeerStatusSpec) bool {
-			return status.PeerRestarting
+		pending = pending || slices.ContainsFunc(output.peerStatuses, func(status network.BGPPeerStatusSpec) bool {
+			// BFD going down resets the session, which GoBGP does report
+			bfdComingUp := status.State == nethelpers.BGPSessionStateEstablished && status.BFDState != "" && status.BFDState != "up"
+
+			return status.PeerRestarting || bfdComingUp
 		})
 
 		logger.Debug(
@@ -353,7 +356,7 @@ func (ctrl *BGPController) reconcile(ctx context.Context, r controller.Runtime, 
 		)
 	}
 
-	return failed, restarting, ctrl.writeOutputs(ctx, r, outputs)
+	return failed, pending, ctrl.writeOutputs(ctx, r, outputs)
 }
 
 func (ctrl *BGPController) effectiveListenPort() int32 {
