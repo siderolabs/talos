@@ -505,6 +505,10 @@ func (wrapper *registryEndpointWrapper) OverridePath() bool {
 	return wrapper.overridePath
 }
 
+func (wrapper *registryEndpointWrapper) DialTimeout() time.Duration {
+	return 0
+}
+
 // Mirrors implements the Registries interface.
 func (r *RegistriesConfig) Mirrors() map[string]config.RegistryMirrorConfig {
 	mirrors := make(map[string]config.RegistryMirrorConfig, len(r.RegistryMirrors))

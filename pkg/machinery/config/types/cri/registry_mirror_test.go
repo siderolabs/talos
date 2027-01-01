@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/siderolabs/gen/ensure"
 	"github.com/stretchr/testify/assert"
@@ -173,4 +174,36 @@ func (validationMode) RequiresInstall() bool {
 
 func (validationMode) InContainer() bool {
 	return false
+}
+
+func TestRegistryMirrorConfigDialTimeout(t *testing.T) {
+	t.Parallel()
+
+	raw := []byte(`apiVersion: v1alpha1
+kind: RegistryMirrorConfig
+name: docker.io
+endpoints:
+  - url: https://mirror.local:5000
+    dialTimeout: 5s
+`)
+
+	provider, err := configloader.NewFromBytes(raw)
+	require.NoError(t, err)
+
+	docs := provider.Documents()
+	require.Len(t, docs, 1)
+
+	cfg, ok := docs[0].(*cri.RegistryMirrorConfigV1Alpha1)
+	require.True(t, ok)
+
+	_, err = cfg.Validate(validationMode{})
+	require.NoError(t, err)
+
+	endpoints := cfg.Endpoints()
+	require.Len(t, endpoints, 1)
+	assert.Equal(t, 5*time.Second, endpoints[0].DialTimeout())
+
+	cfg.RegistryEndpoints[0].EndpointDialTimeout = -time.Second
+	_, err = cfg.Validate(validationMode{})
+	assert.EqualError(t, err, "endpoints[0].dialTimeout must be non-negative")
 }
