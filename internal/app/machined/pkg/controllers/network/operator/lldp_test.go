@@ -8,14 +8,17 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"math"
 	"net/netip"
 	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/siderolabs/gen/xslices"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/zap"
@@ -23,6 +26,7 @@ import (
 
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/internal/lldp"
 	"github.com/siderolabs/talos/internal/app/machined/pkg/controllers/network/operator"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 )
 
 func tlv(kind uint16, value ...byte) []byte {
@@ -31,10 +35,15 @@ func tlv(kind uint16, value ...byte) []byte {
 
 // advertisement builds an Ethernet LLDP frame carrying the mandatory TLVs.
 func advertisement(ttl uint16, optional ...[]byte) []byte {
+	return advertisementFrom(1, ttl, optional...)
+}
+
+// advertisementFrom builds the advertisement of the neighbor whose chassis MAC has chassis as its last byte.
+func advertisementFrom(chassis byte, ttl uint16, optional ...[]byte) []byte {
 	result := []byte{1, 0x80, 0xc2, 0, 0, 0x0e, 2, 0, 0, 0, 0, 1, 0x88, 0xcc}
 
 	values := make([][]byte, 0, 4+len(optional))
-	values = append(values, tlv(1, 4, 2, 0, 0, 0, 0, 1), tlv(2, 5, 'e', 't', 'h', '0'), tlv(3, byte(ttl>>8), byte(ttl)))
+	values = append(values, tlv(1, 4, 2, 0, 0, 0, 0, chassis), tlv(2, 5, 'e', 't', 'h', '0'), tlv(3, byte(ttl>>8), byte(ttl)))
 	values = append(values, optional...)
 	values = append(values, tlv(0))
 
@@ -210,6 +219,29 @@ func (suite *LLDPOperatorSuite) TestReadFailureWithNeighbors() {
 	suite.testSocketFailure(true, false)
 }
 
+func (suite *LLDPOperatorSuite) TestReadFailureWithPendingNotification() {
+	synctest.Test(suite.T(), func(t *testing.T) {
+		fixture := newLLDPTest(t, nil)
+		defer fixture.cancel()
+
+		fixture.listener.reads <- advertisementResult(120)
+
+		synctest.Wait()
+
+		// The withdrawal comes within the interval of the first report, so it has to wait.
+		fixture.listener.reads <- advertisementResult(0)
+
+		synctest.Wait()
+		require.Empty(t, fixture.op.LLDPNeighborSpecs())
+		require.EqualValues(t, 1, fixture.notifications.Load())
+
+		fixture.listener.reads <- readResult{err: io.ErrUnexpectedEOF}
+
+		synctest.Wait()
+		fixture.assertFailure(2) // the cache is empty, but cleanup still owes the controller the withdrawal
+	})
+}
+
 func (suite *LLDPOperatorSuite) TestDeadlineFailure() {
 	suite.testSocketFailure(false, true)
 }
@@ -369,6 +401,105 @@ func TestLLDPOperatorRepeatedAdvertisement(t *testing.T) {
 		<-time.NewTimer(31 * time.Second).C
 		synctest.Wait()
 		require.Empty(t, op.LLDPNeighborSpecs(), "refreshing stops when advertisements stop")
+	})
+}
+
+func TestLLDPOperatorNeighborLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		listener := newTestListener()
+
+		op, _, cancel := runLLDP(t, func(uint32) (lldp.Listener, error) {
+			return listener, nil
+		})
+		defer cancel()
+
+		send := func(chassis byte, ttl uint16, optional ...[]byte) {
+			listener.reads <- readResult{frame: advertisementFrom(chassis, ttl, optional...)}
+
+			synctest.Wait()
+		}
+
+		chassisIDs := func() []string {
+			return xslices.Map(op.LLDPNeighborSpecs(), func(neighbor network.LLDPNeighborSpec) string { return neighbor.ChassisID })
+		}
+
+		// Chassis 1 and 2 age out after a minute, all others ask for the longest lifetime LLDP has.
+		for chassis := range byte(operator.LLDPMaxNeighbors + 10) {
+			ttl := uint16(math.MaxUint16)
+
+			if chassis < 2 {
+				ttl = 60
+			}
+
+			send(chassis+1, ttl)
+		}
+
+		known := chassisIDs()
+		require.Len(t, known, operator.LLDPMaxNeighbors, "neighbors beyond the limit are not kept")
+		require.Equal(t, "02:00:00:00:00:01", known[0])
+		require.Equal(t, "02:00:00:00:00:40", known[len(known)-1], "the neighbors seen first stay")
+
+		send(3, math.MaxUint16, tlv(5, 's', 'w', '3'))
+		require.Equal(t, known, chassisIDs())
+		require.Equal(t, "sw3", op.LLDPNeighborSpecs()[2].SystemName, "a known neighbor is updated in a full cache")
+
+		send(4, 0)
+		send(operator.LLDPMaxNeighbors+1, math.MaxUint16)
+		require.Len(t, chassisIDs(), operator.LLDPMaxNeighbors)
+		require.NotContains(t, chassisIDs(), "02:00:00:00:00:04")
+		require.Contains(t, chassisIDs(), "02:00:00:00:00:41", "a withdrawal makes room for a new neighbor")
+
+		<-time.NewTimer(time.Minute).C
+		synctest.Wait()
+		require.Len(t, chassisIDs(), operator.LLDPMaxNeighbors-2)
+
+		send(operator.LLDPMaxNeighbors+2, math.MaxUint16)
+		send(operator.LLDPMaxNeighbors+3, math.MaxUint16)
+		send(operator.LLDPMaxNeighbors+4, math.MaxUint16)
+		require.Len(t, chassisIDs(), operator.LLDPMaxNeighbors)
+		require.Contains(t, chassisIDs(), "02:00:00:00:00:43", "expiry makes room for new neighbors")
+		require.NotContains(t, chassisIDs(), "02:00:00:00:00:44")
+	})
+}
+
+func TestLLDPOperatorNotificationRate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newLLDPTest(t, nil)
+		defer fixture.cancel()
+
+		send := func(chassis byte, ttl uint16, optional ...[]byte) {
+			fixture.listener.reads <- readResult{frame: advertisementFrom(chassis, ttl, optional...)}
+
+			synctest.Wait()
+		}
+
+		send(1, 120)
+		require.EqualValues(t, 1, fixture.notifications.Load(), "the first change is reported at once")
+
+		// No frame is a repeat: each adds a neighbor, alters a cached one or withdraws one.
+		for chassis := range byte(8) {
+			send(chassis+2, 120)
+			send(1, 120, tlv(5, 's', 'w', '0'+chassis))
+		}
+
+		send(2, 0)
+		require.Len(t, fixture.op.LLDPNeighborSpecs(), 8)
+		require.EqualValues(t, 1, fixture.notifications.Load(), "changes within the interval do not wake the controller")
+
+		<-time.NewTimer(operator.LLDPNotifyInterval).C
+		synctest.Wait()
+		require.EqualValues(t, 2, fixture.notifications.Load(), "pending changes are reported together without another frame")
+
+		const intervals = 10
+
+		for n := range 10 * intervals {
+			send(1, 120, tlv(5, []byte(strconv.Itoa(n))...))
+
+			<-time.NewTimer(operator.LLDPNotifyInterval / 10).C
+		}
+
+		synctest.Wait()
+		require.EqualValues(t, 2+intervals, fixture.notifications.Load(), "a steady stream of changes is reported once per interval")
 	})
 }
 
