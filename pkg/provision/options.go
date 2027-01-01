@@ -111,6 +111,15 @@ func WithNUMANodes(count int) Option {
 	}
 }
 
+// WithTPM2PPI enables or disables the TPM 2.0 Physical Presence Interface support.
+func WithTPM2PPI(enabled bool) Option {
+	return func(o *Options) error {
+		o.TPM2PPIEnabled = enabled
+
+		return nil
+	}
+}
+
 // WithIOMMU enables or disables IOMMU.
 func WithIOMMU(enabled bool) Option {
 	return func(o *Options) error {
@@ -289,6 +298,9 @@ type Options struct {
 	TPM1_2Enabled bool
 	// Enable TPM 2.0 emulation using swtpm.
 	TPM2Enabled bool
+	// Keep VMs running across guest reboots, so that TPM 2.0 Physical Presence Interface requests
+	// reach the firmware, and confirm the firmware TPM clear prompt.
+	TPM2PPIEnabled bool
 	// Enable IOMMU for VMs and add a new PCI root controller and network interface.
 	IOMMUEnabled bool
 	// Enable BMC (IPMI) emulation using QEMU's built-in BMC simulator.

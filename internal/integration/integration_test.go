@@ -51,6 +51,7 @@ var (
 	virtiofsd           bool
 	nfs                 bool
 	ipmi                bool
+	tpm2PPI             bool
 	numaNodes           int
 	race                bool
 	rotateCA            bool
@@ -165,6 +166,7 @@ func TestIntegration(t *testing.T) {
 				Virtiofsd:               virtiofsd,
 				NFS:                     nfs,
 				IPMI:                    ipmi,
+				TPM2PPI:                 tpm2PPI,
 				NUMANodes:               numaNodes,
 				Race:                    race,
 				RotateCA:                rotateCA,
@@ -249,6 +251,7 @@ func init() {
 	flag.BoolVar(&virtiofsd, "talos.virtiofsd", false, "Marker to skip tests that should not be run without virtiofsd")
 	flag.BoolVar(&nfs, "talos.nfs", false, "enable tests for the embedded NFS server and external volumes")
 	flag.BoolVar(&ipmi, "talos.ipmi", false, "Marker to skip tests that should not be run without an emulated BMC (IPMI)")
+	flag.BoolVar(&tpm2PPI, "talos.tpm2ppi", false, "enable the TPM clear test (requires a cluster created with --with-tpm2-ppi, booted from an ISO)")
 	flag.IntVar(&numaNodes, "talos.numa-nodes", 0, "Expected NUMA nodes per machine, matching cluster create --numa-nodes (0 skips the test)")
 	flag.BoolVar(&skipEphemeralPolicy, "talos.skip-ephemeral-policy", false,
 		"Skip MountsSuite assertions for EPHEMERAL-backed fixture mounts")

@@ -151,6 +151,7 @@ type Qemu struct {
 	WithNFS                   bool
 	WithSiderolinkAgent       flags.Agent
 	WithIOMMU                 bool
+	WithTPM2PPI               bool
 	ConfigInjectionMethod     string
 	Airgapped                 bool
 	ImageCachePath            string

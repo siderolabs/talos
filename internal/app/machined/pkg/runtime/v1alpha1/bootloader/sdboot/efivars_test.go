@@ -406,3 +406,65 @@ func TestSetBootEntry(t *testing.T) {
 		})
 	}
 }
+
+func TestIsMeasuredUKI(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name           string
+		pcrBanks       string
+		pcrKernelImage string
+		expected       bool
+		wantErr        bool
+	}{
+		{
+			name: "no variables",
+		},
+		{
+			name:           "measured into PCR 11",
+			pcrBanks:       "0x00000002",
+			pcrKernelImage: "11",
+			expected:       true,
+		},
+		{
+			name:           "firmware does not report PCR banks",
+			pcrBanks:       "0xffffffff",
+			pcrKernelImage: "11",
+			expected:       true,
+		},
+		{
+			name:           "no TPM in firmware",
+			pcrBanks:       "0x00000000",
+			pcrKernelImage: "11",
+		},
+		{
+			name:     "booted without sd-stub measurement",
+			pcrBanks: "0x00000002",
+		},
+		{
+			name:           "measured into another PCR",
+			pcrBanks:       "0x00000002",
+			pcrKernelImage: "12",
+		},
+		{
+			name:           "malformed PCR banks",
+			pcrBanks:       "garbage",
+			pcrKernelImage: "11",
+			wantErr:        true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			measured, err := sdboot.IsMeasuredUKI(tt.pcrBanks, tt.pcrKernelImage)
+			if tt.wantErr {
+				require.Error(t, err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.expected, measured)
+		})
+	}
+}

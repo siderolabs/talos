@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/netip"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/provision/providers/qemu/internal/numa"
+	"github.com/siderolabs/talos/pkg/provision/providers/qemu/internal/serialprompt"
 	"github.com/siderolabs/talos/pkg/provision/providers/vm"
 )
 
@@ -75,6 +77,7 @@ type LaunchConfig struct {
 	BadRTC                    bool
 	ArchitectureData          Arch
 	IOMMUEnabled              bool
+	TPM2PPIEnabled            bool
 	IPMIEnabled               bool
 	SkipInjectingExtraCmdline bool
 
@@ -118,6 +121,16 @@ type LaunchConfig struct {
 
 	// controller
 	controller *Controller
+}
+
+// tpm2PPIBootMediaSupported reports whether the in-process reset can switch the boot media as a
+// relaunch would: it can switch the ISO, but not drop a USB stick or a direct kernel boot.
+func (config *LaunchConfig) tpm2PPIBootMediaSupported() bool {
+	return config.USBPath == "" && (config.ISOPath != "" || (config.UKIPath == "" && config.KernelImagePath == ""))
+}
+
+func (config *LaunchConfig) qmpPath() string {
+	return filepath.Join(config.StatePath, config.Network.Hostname+".qmp")
 }
 
 // FabricUplink is an additional L2-only BGP test NIC connected via tc-redirect-tap to the node netns.
@@ -191,16 +204,31 @@ func launchVM(config *LaunchConfig) error {
 		"-device", "virtio-rng-pci",
 		"-device", "virtio-balloon,deflate-on-oom=on",
 		"-monitor", fmt.Sprintf("unix:%s,server,nowait", config.MonitorPath),
-		"-no-reboot",
 		"-boot", fmt.Sprintf("order=%s,reboot-timeout=5000", bootOrder),
 		"-smbios", fmt.Sprintf("type=1,uuid=%s", config.NodeUUID),
 		"-chardev", fmt.Sprintf("socket,path=%s/%s.sock,server=on,wait=off,id=qga0", config.StatePath, config.Network.Hostname),
 		"-device", "virtio-serial",
 		"-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
-		"-device", "virtio-keyboard-pci",
 		"-device", "i6300esb,id=watchdog0",
 		"-watchdog-action", "pause",
 	)
+
+	if config.TPM2PPIEnabled {
+		args = append(args,
+			"-action", "reboot=shutdown,shutdown=pause",
+			"-qmp", fmt.Sprintf("unix:%s,server=on,wait=off", config.qmpPath()),
+		)
+	} else {
+		args = append(args, "-no-reboot")
+	}
+
+	// Fedora's OVMF binds virtio-keyboard and drops F12, so the PPI prompt is answered on a USB
+	// keyboard, which only receives keys when it is the sole keyboard
+	if !config.TPM2PPIEnabled {
+		args = append(args, "-device", "virtio-keyboard-pci")
+	} else {
+		args = append(args, "-device", "qemu-xhci,id=ppi-xhci", "-device", "usb-kbd,bus=ppi-xhci.0")
+	}
 
 	memory, err := numa.MemoryArgs(numa.Config{
 		MemShmPath:  config.MemShmPath,
@@ -506,6 +534,11 @@ func launchVM(config *LaunchConfig) error {
 		}
 	}
 
+	// the in-process reset switches the medium, so the drive has to exist from the start
+	if config.TPM2PPIEnabled && config.ISOPath != "" && diskBootable {
+		args = append(args, "-drive", "id=cdrom0,media=cdrom")
+	}
+
 	if (config.UKIPath != "" || config.KernelImagePath != "") && config.USBPath == "" && config.ISOPath == "" {
 		// inject talos.config= into the boot, even if the disk is bootable,
 		// as the tests might wipe just STATE partition relying on Talos being able to
@@ -582,8 +615,21 @@ func runQemu(config *LaunchConfig, args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
+	prompts := make(chan struct{}, 1)
+
+	if config.TPM2PPIEnabled {
+		cmd.Stdout = io.MultiWriter(os.Stdout, &serialprompt.Watcher{Prompt: []byte("Press F12 "), Hit: prompts})
+	}
+
 	if err := startQemuCmd(config, cmd); err != nil {
 		return fmt.Errorf("%w: %w", errQemuStartFailed, err)
+	}
+
+	if config.TPM2PPIEnabled {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go superviseInProcessReset(ctx, config, prompts)
 	}
 
 	startedAt := time.Now()

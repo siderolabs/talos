@@ -263,6 +263,7 @@ type wireOptions struct {
 	UEFIEnabled               bool   `json:"uefi_enabled"`
 	TPM1_2Enabled             bool   `json:"tpm1_2_enabled"`
 	TPM2Enabled               bool   `json:"tpm2_enabled"`
+	TPM2PPIEnabled            bool   `json:"tpm2_ppi_enabled,omitempty"`
 	IOMMUEnabled              bool   `json:"iommu_enabled"`
 	IPMIEnabled               bool   `json:"ipmi_enabled"`
 	NUMANodes                 int    `json:"numa_nodes,omitempty"`
@@ -304,6 +305,7 @@ func MarshalOptions(opts []provision.Option) ([]byte, error) {
 		UEFIEnabled:               o.UEFIEnabled,
 		TPM1_2Enabled:             o.TPM1_2Enabled,
 		TPM2Enabled:               o.TPM2Enabled,
+		TPM2PPIEnabled:            o.TPM2PPIEnabled,
 		IOMMUEnabled:              o.IOMMUEnabled,
 		IPMIEnabled:               o.IPMIEnabled,
 		NUMANodes:                 o.NUMANodes,
@@ -344,6 +346,7 @@ func UnmarshalOptions(b []byte) ([]provision.Option, error) {
 		provision.WithUEFI(w.UEFIEnabled),
 		provision.WithTPM1_2(w.TPM1_2Enabled),
 		provision.WithTPM2(w.TPM2Enabled),
+		provision.WithTPM2PPI(w.TPM2PPIEnabled),
 		provision.WithIOMMU(w.IOMMUEnabled),
 		provision.WithIPMI(w.IPMIEnabled),
 		provision.WithNUMANodes(w.NUMANodes),

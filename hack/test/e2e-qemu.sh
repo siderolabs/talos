@@ -208,7 +208,9 @@ case "${WITH_TRUSTED_BOOT_ISO:-false}" in
     ;;
   *)
     INSTALLER_IMAGE=${INSTALLER_IMAGE}-amd64-secureboot
-    QEMU_FLAGS+=("--iso-path=_out/metal-amd64-secureboot.iso" "--with-tpm2" "--encrypt-ephemeral" "--encrypt-state" "--encrypt-user-volumes" "--disk-encryption-key-types=tpm")
+    QEMU_FLAGS+=("--iso-path=_out/metal-amd64-secureboot.iso" "--with-tpm2" "--with-tpm2-ppi" "--encrypt-ephemeral" "--encrypt-state" "--encrypt-user-volumes" "--disk-encryption-key-types=tpm")
+    # a full reset clears the TPM, then boots the ISO again
+    WITH_TPM2_PPI=true
     ;;
 esac
 

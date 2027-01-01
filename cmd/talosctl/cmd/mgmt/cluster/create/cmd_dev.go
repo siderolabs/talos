@@ -62,6 +62,7 @@ func getCreateCmd(cmdName string, hidden bool) *cobra.Command {
 		tpm2EnabledFlag                 = "with-tpm2"
 		ipmiEnabledFlag                 = "with-ipmi"
 		withIOMMUFlag                   = "with-iommu"
+		withTPM2PPIFlag                 = "with-tpm2-ppi"
 		talosconfigFlag                 = "talosconfig"
 		applyConfigEnabledFlag          = "with-apply-config"
 		wireguardCIDRFlag               = "wireguard-cidr"
@@ -236,6 +237,8 @@ func getCreateCmd(cmdName string, hidden bool) *cobra.Command {
 		qemu.BoolVar(&qOps.UefiEnabled, uefiEnabledFlag, qOps.UefiEnabled, "enable UEFI on x86_64 architecture")
 		qemu.BoolVar(&qOps.Tpm1_2Enabled, tpmEnabledFlag, qOps.Tpm1_2Enabled, "enable TPM 1.2 emulation support using swtpm")
 		qemu.BoolVar(&qOps.Tpm2Enabled, tpm2EnabledFlag, qOps.Tpm2Enabled, "enable TPM 2.0 emulation support using swtpm")
+		qemu.BoolVar(&qOps.WithTPM2PPI, withTPM2PPIFlag, qOps.WithTPM2PPI,
+			"keep VMs running across reboots, so that TPM 2.0 Physical Presence Interface requests reach the firmware, and confirm its TPM clear prompt (requires --with-tpm2)")
 		qemu.IntVar(&qOps.NUMANodes, "numa-nodes", qOps.NUMANodes, "number of NUMA nodes per VM (0 preserves the default topology)")
 		qemu.BoolVar(&qOps.IPMIEnabled, ipmiEnabledFlag, qOps.IPMIEnabled, "enable BMC (IPMI) emulation using QEMU's built-in BMC simulator (amd64 only)")
 		qemu.BoolVar(&qOps.WithIOMMU, withIOMMUFlag, qOps.WithIOMMU, "enable IOMMU support, this also add a new PCI root port and an interface attached to it")

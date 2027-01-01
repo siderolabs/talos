@@ -6,6 +6,7 @@ package qemu
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -25,6 +26,17 @@ func (p *provisioner) Create(ctx context.Context, request provision.ClusterReque
 		if err := opt(&options); err != nil {
 			return nil, err
 		}
+	}
+
+	bootMedia := LaunchConfig{
+		ISOPath:         request.ISOPath,
+		USBPath:         request.USBPath,
+		UKIPath:         request.UKIPath,
+		KernelImagePath: request.KernelPath,
+	}
+
+	if options.TPM2PPIEnabled && (!options.TPM2Enabled || !bootMedia.tpm2PPIBootMediaSupported()) {
+		return nil, errors.New("TPM 2.0 PPI support requires TPM 2.0 emulation, and an ISO or no direct kernel, UKI or USB boot")
 	}
 
 	for _, node := range request.Nodes {

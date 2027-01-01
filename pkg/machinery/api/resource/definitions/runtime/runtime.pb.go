@@ -2042,8 +2042,11 @@ type SecurityStateSpec struct {
 	SecureBootAuthorityFingerprints []string `protobuf:"bytes,9,rep,name=secure_boot_authority_fingerprints,json=secureBootAuthorityFingerprints,proto3" json:"secure_boot_authority_fingerprints,omitempty"`
 	// SELinuxCategories is set when SELinux is enabled and workloads are labeled with MCS categories.
 	SeLinuxCategories bool `protobuf:"varint,10,opt,name=se_linux_categories,json=seLinuxCategories,proto3" json:"se_linux_categories,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// TPMClearUserAction is set when a reset which wipes the whole system disk asks the firmware to clear the TPM,
+	// and says whether the firmware asks for confirmation at the console before clearing it.
+	TpmClearUserAction enums.RuntimeTPMClearState `protobuf:"varint,11,opt,name=tpm_clear_user_action,json=tpmClearUserAction,proto3,enum=talos.resource.definitions.enums.RuntimeTPMClearState" json:"tpm_clear_user_action,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SecurityStateSpec) Reset() {
@@ -2144,6 +2147,13 @@ func (x *SecurityStateSpec) GetSeLinuxCategories() bool {
 		return x.SeLinuxCategories
 	}
 	return false
+}
+
+func (x *SecurityStateSpec) GetTpmClearUserAction() enums.RuntimeTPMClearState {
+	if x != nil {
+		return x.TpmClearUserAction
+	}
+	return enums.RuntimeTPMClearState(0)
 }
 
 // ServicePIDSpec is the spec for the service PID.
@@ -2800,7 +2810,7 @@ const file_resource_definitions_runtime_runtime_proto_rawDesc = "" +
 	"\alicense\x18\x03 \x01(\tR\alicense\x12\x13\n" +
 	"\x05cp_es\x18\x04 \x03(\tR\x04cpEs\x12\x15\n" +
 	"\x06pur_ls\x18\x05 \x03(\tR\x05purLs\x12\x1c\n" +
-	"\textension\x18\x06 \x01(\bR\textension\"\xa2\x05\n" +
+	"\textension\x18\x06 \x01(\bR\textension\"\x8d\x06\n" +
 	"\x11SecurityStateSpec\x12\x1f\n" +
 	"\vsecure_boot\x18\x01 \x01(\bR\n" +
 	"secureBoot\x12=\n" +
@@ -2814,7 +2824,8 @@ const file_resource_definitions_runtime_runtime_proto_rawDesc = "" +
 	"\x0elockdown_state\x18\b \x01(\x0e26.talos.resource.definitions.enums.RuntimeLockdownStateR\rlockdownState\x12K\n" +
 	"\"secure_boot_authority_fingerprints\x18\t \x03(\tR\x1fsecureBootAuthorityFingerprints\x12.\n" +
 	"\x13se_linux_categories\x18\n" +
-	" \x01(\bR\x11seLinuxCategories\"K\n" +
+	" \x01(\bR\x11seLinuxCategories\x12i\n" +
+	"\x15tpm_clear_user_action\x18\v \x01(\x0e26.talos.resource.definitions.enums.RuntimeTPMClearStateR\x12tpmClearUserAction\"K\n" +
 	"\x0eServicePIDSpec\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\x05R\x03pid\x12'\n" +
 	"\x0fmount_namespace\x18\x02 \x01(\tR\x0emountNamespace\"S\n" +
@@ -2914,8 +2925,9 @@ var file_resource_definitions_runtime_runtime_proto_goTypes = []any{
 	(enums.RuntimeSELinuxState)(0),           // 51: talos.resource.definitions.enums.RuntimeSELinuxState
 	(enums.RuntimeFIPSState)(0),              // 52: talos.resource.definitions.enums.RuntimeFIPSState
 	(enums.RuntimeLockdownState)(0),          // 53: talos.resource.definitions.enums.RuntimeLockdownState
-	(enums.RuntimeUnattendedInstallPhase)(0), // 54: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
-	(*durationpb.Duration)(nil),              // 55: google.protobuf.Duration
+	(enums.RuntimeTPMClearState)(0),          // 54: talos.resource.definitions.enums.RuntimeTPMClearState
+	(enums.RuntimeUnattendedInstallPhase)(0), // 55: talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
+	(*durationpb.Duration)(nil),              // 56: google.protobuf.Duration
 }
 var file_resource_definitions_runtime_runtime_proto_depIdxs = []int32{
 	43, // 0: talos.resource.definitions.runtime.CPUPartitionSpecSpec.roots:type_name -> talos.resource.definitions.runtime.CPUPartitionSpecSpec.RootsEntry
@@ -2936,16 +2948,17 @@ var file_resource_definitions_runtime_runtime_proto_depIdxs = []int32{
 	51, // 15: talos.resource.definitions.runtime.SecurityStateSpec.se_linux_state:type_name -> talos.resource.definitions.enums.RuntimeSELinuxState
 	52, // 16: talos.resource.definitions.runtime.SecurityStateSpec.fips_state:type_name -> talos.resource.definitions.enums.RuntimeFIPSState
 	53, // 17: talos.resource.definitions.runtime.SecurityStateSpec.lockdown_state:type_name -> talos.resource.definitions.enums.RuntimeLockdownState
-	50, // 18: talos.resource.definitions.runtime.TrustdServiceConfigSpec.listen_addresses:type_name -> common.NetIP
-	54, // 19: talos.resource.definitions.runtime.UnattendedInstallStatusSpec.phase:type_name -> talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
-	55, // 20: talos.resource.definitions.runtime.WatchdogTimerConfigSpec.timeout:type_name -> google.protobuf.Duration
-	55, // 21: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.timeout:type_name -> google.protobuf.Duration
-	55, // 22: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.feed_interval:type_name -> google.protobuf.Duration
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	54, // 18: talos.resource.definitions.runtime.SecurityStateSpec.tpm_clear_user_action:type_name -> talos.resource.definitions.enums.RuntimeTPMClearState
+	50, // 19: talos.resource.definitions.runtime.TrustdServiceConfigSpec.listen_addresses:type_name -> common.NetIP
+	55, // 20: talos.resource.definitions.runtime.UnattendedInstallStatusSpec.phase:type_name -> talos.resource.definitions.enums.RuntimeUnattendedInstallPhase
+	56, // 21: talos.resource.definitions.runtime.WatchdogTimerConfigSpec.timeout:type_name -> google.protobuf.Duration
+	56, // 22: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.timeout:type_name -> google.protobuf.Duration
+	56, // 23: talos.resource.definitions.runtime.WatchdogTimerStatusSpec.feed_interval:type_name -> google.protobuf.Duration
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_resource_definitions_runtime_runtime_proto_init() }

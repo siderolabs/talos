@@ -35,6 +35,7 @@ import (
 	"github.com/siderolabs/talos/internal/pkg/lockdown"
 	"github.com/siderolabs/talos/internal/pkg/secureboot/eventlog"
 	"github.com/siderolabs/talos/internal/pkg/selinux"
+	"github.com/siderolabs/talos/internal/pkg/tpm"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/fipsmode"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
@@ -197,8 +198,52 @@ func bootTimeState(logger *zap.Logger) (runtimeres.SecurityStateSpec, error) {
 	}
 
 	spec.FIPSState = getFIPSState()
+	spec.TPMClearUserAction = tpmClearUserAction(logger)
 
 	return spec, nil
+}
+
+// tpmClearUserAction reports whether the reset task RequestTPMClear asks the firmware to clear the TPM,
+// and whether the firmware asks for confirmation at the console before clearing it.
+func tpmClearUserAction(logger *zap.Logger) runtimeres.TPMClearState {
+	if _, err := os.Stat(tpm.PPIRequestPath); err != nil {
+		return runtimeres.TPMClearStateNone
+	}
+
+	measured, err := sdboot.MeasuredUKI()
+	if err != nil {
+		logger.Warn("failed to check if the UKI was measured into the TPM", zap.Error(err))
+
+		return runtimeres.TPMClearStateNone
+	}
+
+	if !measured {
+		return runtimeres.TPMClearStateNone
+	}
+
+	operations, err := os.ReadFile(tpm.PPIOperationsPath)
+	if err != nil {
+		logger.Warn("failed to read the TPM PPI operations, assuming the TPM clear needs confirmation", zap.Error(err))
+
+		return runtimeres.TPMClearStateConfirm
+	}
+
+	status, err := tpm.ParsePPIOperationStatus(operations, tpm.PPIOperationClear)
+	if err != nil {
+		logger.Warn("failed to parse the TPM PPI operations, assuming the TPM clear needs confirmation", zap.Error(err))
+
+		return runtimeres.TPMClearStateConfirm
+	}
+
+	switch status { //nolint:exhaustive
+	case tpm.PPIStatusUserNotRequired:
+		return runtimeres.TPMClearStateUnattended
+	case tpm.PPIStatusUserRequired:
+		return runtimeres.TPMClearStateConfirm
+	default:
+		// not implemented, BIOS only or blocked for the OS: the firmware rejects the request
+		return runtimeres.TPMClearStateNone
+	}
 }
 
 // watchState publishes the security state, keeping the kernel lockdown level and the SELinux

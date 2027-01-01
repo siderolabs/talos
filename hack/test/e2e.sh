@@ -84,6 +84,14 @@ function run_talos_integration_test {
       ;;
   esac
 
+  case "${WITH_TPM2_PPI:-false}" in
+    false)
+      ;;
+    *)
+      TEST_TPM2_PPI=("-talos.tpm2ppi")
+      ;;
+  esac
+
   "${INTEGRATION_TEST}" \
     -test.v \
     -talos.failfast \
@@ -101,7 +109,8 @@ function run_talos_integration_test {
     "${TEST_AIRGAPPED[@]}" \
     "${TEST_VIRTIOFSD[@]}" \
     "${TEST_NFS[@]}" \
-    "${TEST_IPMI[@]}"
+    "${TEST_IPMI[@]}" \
+    "${TEST_TPM2_PPI[@]}"
 }
 
 function run_talos_integration_test_docker {

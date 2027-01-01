@@ -1952,6 +1952,11 @@ func (m *SecurityStateSpec) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.TpmClearUserAction != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TpmClearUserAction))
+		i--
+		dAtA[i] = 0x58
+	}
 	if m.SeLinuxCategories {
 		i--
 		if m.SeLinuxCategories {
@@ -3269,6 +3274,9 @@ func (m *SecurityStateSpec) SizeVT() (n int) {
 	}
 	if m.SeLinuxCategories {
 		n += 2
+	}
+	if m.TpmClearUserAction != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TpmClearUserAction))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -8404,6 +8412,25 @@ func (m *SecurityStateSpec) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.SeLinuxCategories = bool(v != 0)
+		case 11:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TpmClearUserAction", wireType)
+			}
+			m.TpmClearUserAction = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TpmClearUserAction |= enums.RuntimeTPMClearState(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

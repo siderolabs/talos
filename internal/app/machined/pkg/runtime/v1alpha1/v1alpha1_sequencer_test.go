@@ -6,11 +6,13 @@
 package v1alpha1
 
 import (
+	"context"
 	"log"
 	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/siderolabs/gen/xslices"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,7 +42,10 @@ func TestNewSequencer(t *testing.T) {
 	}
 }
 
-type resetOptions struct{}
+type resetOptions struct {
+	mode    machineapi.ResetRequest_WipeMode
+	targets []runtime.PartitionTarget
+}
 
 func (resetOptions) GetGraceful() bool {
 	return false
@@ -50,16 +55,16 @@ func (resetOptions) GetReboot() bool {
 	return true
 }
 
-func (resetOptions) GetMode() machineapi.ResetRequest_WipeMode {
-	return machineapi.ResetRequest_ALL
+func (o resetOptions) GetMode() machineapi.ResetRequest_WipeMode {
+	return o.mode
 }
 
 func (resetOptions) GetUserDisksToWipe() []string {
 	return nil
 }
 
-func (resetOptions) GetSystemDiskTargets() []runtime.PartitionTarget {
-	return nil
+func (o resetOptions) GetSystemDiskTargets() []runtime.PartitionTarget {
+	return o.targets
 }
 
 func (resetOptions) GetSystemDiskPaths() []string {
@@ -324,5 +329,72 @@ func TestIsPodMount(t *testing.T) {
 		"/system/run/containerd/io.containerd.runtime.v2.task/system/apid/rootfs": false,
 	} {
 		assert.Equal(t, expected, isPodMount(mountpoint, managed), mountpoint)
+	}
+}
+
+type stateTarget struct{}
+
+func (stateTarget) Wipe(context.Context, func(string, ...any)) error { return nil }
+
+func (stateTarget) GetLabel() string { return "STATE" }
+
+func TestResetClearsTPMOnlyOnFullSystemDiskWipe(t *testing.T) {
+	t.Setenv("PLATFORM", "container")
+
+	state, err := NewState()
+	require.NoError(t, err)
+
+	metalPlatform := &metal.Metal{}
+	state.platform = metalPlatform
+	state.machine.platform = metalPlatform
+
+	rt := NewRuntime(
+		state,
+		NewEvents(1000, 10),
+		logging.NewCircularBufferLoggingManager(log.New(t.Output(), "fallback logger: ", log.Flags())),
+	)
+	sequencer := NewSequencer()
+
+	for _, tt := range []struct {
+		name     string
+		in       resetOptions
+		expected bool
+	}{
+		{
+			name:     "all",
+			in:       resetOptions{mode: machineapi.ResetRequest_ALL},
+			expected: true,
+		},
+		{
+			name:     "system disk",
+			in:       resetOptions{mode: machineapi.ResetRequest_SYSTEM_DISK},
+			expected: true,
+		},
+		{
+			name: "user disks",
+			in:   resetOptions{mode: machineapi.ResetRequest_USER_DISKS},
+		},
+		{
+			name: "system disk partitions",
+			in:   resetOptions{mode: machineapi.ResetRequest_SYSTEM_DISK, targets: []runtime.PartitionTarget{stateTarget{}}},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			names := xslices.Map(sequencer.Reset(rt, tt.in), func(p runtime.Phase) string { return p.Name })
+
+			clearTPM := slices.Index(names, "clearTPM")
+
+			if !tt.expected {
+				assert.Equal(t, -1, clearTPM, "phases: %v", names)
+
+				return
+			}
+
+			require.NotEqual(t, -1, clearTPM, "phases: %v", names)
+
+			// the TPM is cleared after the system disk is wiped, and before the reboot
+			assert.Less(t, slices.Index(names, "reset"), clearTPM, "phases: %v", names)
+			assert.Equal(t, "reboot", names[clearTPM+1], "phases: %v", names)
+		})
 	}
 }
