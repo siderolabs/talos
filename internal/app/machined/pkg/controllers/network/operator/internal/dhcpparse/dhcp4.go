@@ -80,6 +80,21 @@ func ParseDHCP4Ack(ack *dhcpv4.DHCPv4, linkName string, routeMetric uint32, useH
 		//   If the DHCP server returns both a Classless Static Routes option and
 		//   a Router option, the DHCP client MUST ignore the Router option.
 		if len(ack.ClasslessStaticRoute()) > 0 {
+			// The DHCP server may provide an explicit on-link route for a gateway
+			// that also needs a generated host route because it is outside the lease
+			// subnet. Avoid emitting the same host route twice.
+			explicitOnLinkRoutes := map[netip.Addr]struct{}{}
+			for _, route := range ack.ClasslessStaticRoute() {
+				dst, _ := netipx.FromStdIPNet(route.Dest)
+				gw, _ := netipx.FromStdIP(route.Router)
+
+				isHostRoute := dst.IsValid() && dst.Bits() == dst.Addr().BitLen()
+				isOnLink := !gw.IsValid() || gw.IsUnspecified()
+				if isHostRoute && isOnLink {
+					explicitOnLinkRoutes[dst.Addr()] = struct{}{}
+				}
+			}
+
 			// Track gateways for which we've already emitted an on-link route so
 			// we don't add duplicates when several classless routes share a gateway.
 			onLinkGateways := map[netip.Addr]struct{}{}
@@ -108,7 +123,9 @@ func ParseDHCP4Ack(ack *dhcpv4.DHCPv4, linkName string, routeMetric uint32, useH
 				// lease with classless routes via 169.254.0.1. Add an explicit
 				// on-link route to the gateway so those routes can be installed.
 				if gw.IsValid() && !gw.IsUnspecified() && !addr.Contains(gw) {
-					if _, seen := onLinkGateways[gw]; !seen {
+					_, hasExplicitRoute := explicitOnLinkRoutes[gw]
+					_, alreadyAdded := onLinkGateways[gw]
+					if !hasExplicitRoute && !alreadyAdded {
 						onLinkGateways[gw] = struct{}{}
 
 						specs.Routes = append(specs.Routes, network.RouteSpecSpec{
