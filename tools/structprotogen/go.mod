@@ -5,7 +5,7 @@ go 1.26.8
 require (
 	github.com/fatih/structtag v1.2.0
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/tools v0.53.0
+	golang.org/x/tools v0.54.0
 	gopkg.in/typ.v4 v4.4.0
 )
 
